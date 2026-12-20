@@ -1,0 +1,46 @@
+SHELL := /bin/sh
+REV := $(shell cat integrations/tailremote/revision)
+BUILD := .build
+SRC := $(BUILD)/src-$(REV)
+RTC := $(BUILD)/rtc-$(REV)
+TAILREMOTE_REPO ?= https://github.com/weaccess/tailremote.git
+export TAILREMOTE_REPO
+
+.PHONY: build test check lab native e2e
+build: native
+	go build -o $(BUILD)/weremote ./cmd/weremote
+
+$(SRC)/.ready: integrations/tailremote/revision
+	@mkdir -p $(BUILD)
+	@set -eu; test "$$(printf %s '$(REV)' | grep -Ec '^[0-9a-f]{40}$$')" = 1; \
+	git init -q $(BUILD)/mirror; \
+	git -C $(BUILD)/mirror fetch -q --depth=1 "$$TAILREMOTE_REPO" $(REV); \
+	test "$$(git -C $(BUILD)/mirror rev-parse FETCH_HEAD)" = "$(REV)"; \
+	mkdir -p $(SRC); \
+	git -C $(BUILD)/mirror archive -o ../source.tar $(REV) tailrtc web/codec.js LICENSE; \
+	tar -xf $(BUILD)/source.tar -C $(SRC); touch $@
+
+native: $(SRC)/.ready $(BUILD)/pattern/.ready
+	cmake -S $(SRC)/tailrtc -B $(RTC) -DTAILRTC_CRYPTO_BACKEND=openssl -DTAILRTC_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+	cmake --build $(RTC) --parallel 4
+	$(CC) -std=gnu11 -Wall -Wextra -Werror -I$(SRC)/tailrtc/include integrations/tailremote/native/probe.c $(RTC)/libtailrtc.a -Wl,--wrap=bind -lssl -lcrypto -lpthread -lm -o $(BUILD)/probe
+	cp $(SRC)/web/codec.js $(BUILD)/codec.js
+	cp $(SRC)/LICENSE $(BUILD)/TAILREMOTE-LICENSE
+
+$(BUILD)/pattern/.ready:
+	mkdir -p $(BUILD)/pattern
+	ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=s=640x360:r=10 -frames:v 30 -c:v libx264 -profile:v baseline -preset ultrafast -tune zerolatency -g 1 -x264-params repeat-headers=1 -f image2 -start_number 0 $(BUILD)/pattern/%02d.h264
+	touch $@
+
+lab: build
+	@$(BUILD)/weremote
+
+test:
+	go vet ./...
+	go test -race ./...
+
+e2e: build
+	python3 tests/connectivity.py
+
+check: test e2e
+	ctest --test-dir $(RTC) --output-on-failure

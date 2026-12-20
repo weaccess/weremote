@@ -1,0 +1,153 @@
+// Package gateway provides an ephemeral, loopback-only TURN relay per lab session.
+package gateway
+
+import (
+	"crypto/rand"
+	"errors"
+	"io"
+	"net"
+	"sync"
+
+	"github.com/pion/turn/v4"
+)
+
+const loopback = "127.0.0.1"
+const realm = "lab.weremote.invalid"
+
+type ICE struct {
+	URLs       string `json:"urls"`
+	Username   string `json:"username"`
+	Credential string `json:"credential"`
+}
+
+type Relay struct {
+	server  *turn.Server
+	mu      sync.Mutex
+	closed  bool
+	port    int
+	sockets []io.Closer
+}
+
+func Start() (*Relay, ICE, error) {
+	ln, err := net.Listen("tcp4", loopback+":0")
+	if err != nil {
+		return nil, ICE{}, err
+	}
+	r := &Relay{}
+	ice := ICE{"turn:" + ln.Addr().String() + "?transport=tcp", rand.Text(), rand.Text()}
+	r.server, err = turn.NewServer(turn.ServerConfig{
+		Realm: realm,
+		AuthHandler: func(user, domain string, _ net.Addr) ([]byte, bool) {
+			if user != ice.Username || domain != realm {
+				return nil, false
+			}
+			return turn.GenerateAuthKey(user, realm, ice.Credential), true
+		},
+		ListenerConfigs: []turn.ListenerConfig{{
+			Listener: &listener{ln, r}, RelayAddressGenerator: r,
+			PermissionHandler: func(_ net.Addr, ip net.IP) bool { return ip.String() == loopback },
+		}},
+	})
+	if err != nil {
+		ln.Close()
+		return nil, ICE{}, err
+	}
+	return r, ice, nil
+}
+
+// Bind once, to the native answer's port. No peer can be selected by the viewer.
+func (r *Relay) Bind(port int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if port < 1024 || port > 65535 || r.port != 0 || r.closed {
+		return errors.New("invalid lab peer")
+	}
+	r.port = port
+	return nil
+}
+
+func (r *Relay) allows(addr net.Addr) bool {
+	peer, ok := addr.(*net.UDPAddr)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return ok && !r.closed && r.port != 0 && peer.Port == r.port && peer.IP.String() == loopback
+}
+
+// Closing the listener alone leaves existing TCP connections alive.
+func (r *Relay) Close() {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
+	r.closed = true
+	sockets := r.sockets
+	r.mu.Unlock()
+	r.server.Close()
+	for _, s := range sockets {
+		s.Close()
+	}
+}
+
+func (r *Relay) track(c io.Closer) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || len(r.sockets) >= 16 {
+		c.Close()
+		return false
+	}
+	r.sockets = append(r.sockets, c)
+	return true
+}
+
+type listener struct {
+	net.Listener
+	relay *Relay
+}
+
+func (l *listener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil && !l.relay.track(c) {
+		return nil, net.ErrClosed
+	}
+	return c, err
+}
+
+func (*Relay) Validate() error { return nil }
+func (*Relay) AllocateConn(string, int) (net.Conn, net.Addr, error) {
+	return nil, nil, errors.New("TCP peers disabled")
+}
+func (r *Relay) AllocatePacketConn(_ string, requested int) (net.PacketConn, net.Addr, error) {
+	if requested != 0 {
+		return nil, nil, errors.New("port reservation disabled")
+	}
+	c, err := net.ListenPacket("udp4", loopback+":0")
+	if err != nil {
+		return nil, nil, err
+	}
+	if !r.track(c) {
+		return nil, nil, net.ErrClosed
+	}
+	return &filtered{c, r}, c.LocalAddr(), nil
+}
+
+// TURN permissions are IP-based. Filter the UDP port in both directions as well.
+type filtered struct {
+	net.PacketConn
+	relay *Relay
+}
+
+func (f *filtered) ReadFrom(p []byte) (int, net.Addr, error) {
+	for {
+		n, addr, err := f.PacketConn.ReadFrom(p)
+		if err != nil || f.relay.allows(addr) {
+			return n, addr, err
+		}
+	}
+}
+func (f *filtered) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if !f.relay.allows(addr) {
+		return 0, errors.New("unauthorized peer")
+	}
+	return f.PacketConn.WriteTo(p, addr)
+}

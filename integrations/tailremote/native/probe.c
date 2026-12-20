@@ -1,0 +1,71 @@
+// Local test endpoint. There are no screen capture or input injection APIs here.
+#include "tailrtc.h"
+#include <arpa/inet.h>
+#include <errno.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+// TailRTC normally binds to a wildcard. Restrict its test executable to IPv4
+// loopback via the linker's --wrap=bind, leaving the upstream library intact.
+int __real_bind(int fd, const struct sockaddr *addr, socklen_t len);
+int __wrap_bind(int fd, const struct sockaddr *addr, socklen_t len) {
+    if (addr->sa_family != AF_INET || len != sizeof(struct sockaddr_in)) {
+        errno = EAFNOSUPPORT;
+        return -1;
+    }
+    struct sockaddr_in local;
+    memcpy(&local, addr, sizeof(local));
+    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    return __real_bind(fd, (const struct sockaddr *)&local, sizeof(local));
+}
+
+static atomic_bool ping;
+static void message(void *unused, const uint8_t *data, size_t size) {
+    (void)unused;
+    if (size == 4 && !memcmp(data, "ping", 4)) atomic_store(&ping, 1);
+}
+
+int main(void) {
+    char offer[65536] = {0}, answer[65536] = {0};
+    // A three-second loop of independent Annex B keyframes.
+    enum { COUNT = 30 };
+    static uint8_t pattern[COUNT][128 * 1024];
+    size_t sizes[COUNT];
+    for (unsigned i = 0; i < COUNT; i++) {
+        char path[32];
+        snprintf(path, sizeof(path), "pattern/%02u.h264", i);
+        FILE *file = fopen(path, "rb");
+        if (!file) return 1;
+        sizes[i] = fread(pattern[i], 1, sizeof(pattern[i]), file);
+        fclose(file);
+        if (!sizes[i] || sizes[i] == sizeof(pattern[i])) return 1;
+    }
+    size_t len = fread(offer, 1, sizeof(offer), stdin);
+    if (!len || len == sizeof(offer) || strlen(offer) != len) return 1;
+
+    const char *ip = "127.0.0.1";
+    tailrtc_config_t cfg = {.mtu = 1200, .on_datachannel_message = message};
+    tailrtc_t *rtc = tailrtc_create(&cfg);
+    if (!rtc) return 1;
+    tailrtc_set_preferred_codec(rtc, "H264");
+    if (tailrtc_handle_offer(rtc, offer, &ip, 1, answer, sizeof(answer))) {
+        tailrtc_destroy(rtc);
+        return 2;
+    }
+    printf("%zu\n%s", strlen(answer), answer);
+    fflush(stdout);
+    // Independent safety limit if the parent exits unexpectedly.
+    for (unsigned i = 1; i <= 650; i++) {
+        if (atomic_exchange(&ping, 0)) tailrtc_send_datachannel(rtc, "pong", 4);
+        unsigned index = (i - 1) % COUNT;
+        tailrtc_video_frame_t frame = {
+            .codec = TAILRTC_CODEC_H264, .data = pattern[index], .len = sizes[index],
+            .is_keyframe = 1, .rtp_timestamp_90khz = 9000 * i
+        };
+        tailrtc_send_video_frame_ex(rtc, &frame);
+        usleep(100000);
+    }
+    tailrtc_destroy(rtc);
+}

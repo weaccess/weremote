@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WeRemote · Test de liaison</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><nav>
+  <strong><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5349df"/><path d="M8 15h18m-5-5 5 5-5 5m7 1H10m5 5-5-5 5-5" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>WeRemote</strong>
+  <button id="theme">Mode sombre</button>
+</nav></header>
+<main>
+  <p class="label">Laboratoire local / TailRemote</p>
+  <h1>Test de liaison</h1>
+  <p>Vérifiez la vidéo et les canaux de données avec une mire synthétique. Aucun bureau n’est partagé.</p>
+  <section>
+    <div class="panel">
+      <div class="bar"><strong>TailRTC · H.264</strong><span id="state" role="status">Prêt</span></div>
+      <div class="screen">
+        <video muted autoplay playsinline hidden></video>
+        <div id="placeholder">
+          <svg width="80" height="62" viewBox="0 0 80 62" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="4" y="4" width="72" height="44" rx="6"/><path d="M40 48v10m-13 0h26M33 18l15 8-15 8z"/></svg>
+          <div>Écran de test · 640 × 360</div>
+        </div>
+      </div>
+      <div class="bar"><small id="time">Durée maximale de 60 s</small><button id="action" disabled>Lancer le test</button></div>
+    </div>
+    <aside class="panel">
+      <h2>Diagnostic en direct</h2>
+      <dl>
+        <dt>Relais TURN</dt><dd id="relay">—</dd>
+        <dt>Chiffrement DTLS</dt><dd id="dtls">—</dd>
+        <dt>Codec reçu</dt><dd id="codec">—</dd>
+        <dt>Images décodées</dt><dd id="frames">—</dd>
+        <dt>Canaux ouverts</dt><dd id="channels">—</dd>
+        <dt>Réponse au ping</dt><dd id="ping">—</dd>
+      </dl>
+      <p id="result" aria-live="polite">Le test attend dix images, deux canaux ouverts et une réponse du moteur.</p>
+    </aside>
+  </section>
+  <footer>Composants de <a href="https://github.com/LewisOrton/tailremote/tree/v2.3.2" target="_blank" rel="noreferrer">TailRemote 2.3.2</a> · Lewis Orton · <a href="/TAILREMOTE-LICENSE" target="_blank" rel="noopener">AGPL-3.0</a></footer>
+</main>
+</body></html>

@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light;
+  --bg: #f7f8fc; --panel: white; --line: #dce1eb; --ink: #181e32; --sub: #505c74;
+  --accent: #5146df; --tint: #efefff; --success: #077557; --error: #b52e46;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #111422; --panel: #1b2032; --line: #333a53; --ink: #fafaff; --sub: #bcc3db;
+  --accent: #b2acff; --tint: #302f55; --success: #74dfba; --error: #ff9aab;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); background: var(--bg); font: 16px/1.5 system-ui,sans-serif }
+header,.panel { background: var(--panel); border-bottom: 1px solid var(--line) }
+main,nav { width: min(1120px,92%); margin: auto }
+nav,.bar,strong { display: flex; align-items: center; gap: 12px }
+nav,.bar { justify-content: space-between }
+nav { height: 74px; font-size: 22px; letter-spacing: -.8px }
+main { padding-block: clamp(24px,6vh,66px) }
+.label { color: var(--accent); font-weight: 650; font-size: 14px }
+p,small,dt,footer { color: var(--sub) }
+h1 { margin: 6px 0; letter-spacing: -.04em; font-size: clamp(31px,4vw,42px); line-height: 1.2 }
+p { margin: 0 }
+section { margin: 30px 0 20px; display: grid; grid-template-columns: 2fr 1fr; gap: 22px }
+.panel { border: 1px solid var(--line); border-radius: 17px; overflow: hidden }
+.bar { padding: 17px 22px; flex-wrap: wrap }
+button { font: 600 14px system-ui; padding: 11px 16px; border: 1px solid var(--line); border-radius: 9px; color: inherit; background: var(--panel); cursor: pointer }
+button:hover { background: var(--tint) }
+button:disabled { opacity: .63; cursor: default }
+#action { background: #5146df; color: white; border-color: transparent }
+#action:hover { background: #4136c1 }
+#state { padding: 5px 12px; color: var(--accent); background: var(--tint); font-size: 13px; font-weight: 650; border-radius: 18px }
+.screen { aspect-ratio: 16/9; display: grid; place-items: center; text-align: center; color: #b9c3e3; background: radial-gradient(ellipse at center,#252c49,#151a2e); font-size: 14px }
+video { width: 100% }
+aside { padding: 24px }
+h2 { font-size: 19px; margin: 0 0 18px; letter-spacing: -.5px }
+dl { display: grid; grid-template-columns: 1fr auto; margin: 0; font-size: 14px }
+dd,dt { padding: 14px 0; margin: 0; border-top: 1px solid var(--line) }
+dd { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums }
+#result { padding: 16px; margin-top: 16px; background: var(--bg); border-radius: 10px; font-size: 14px }
+[data-outcome=ok] { color: var(--success) }
+[data-outcome=error] { color: var(--error) }
+footer { font-size: 13px; padding-bottom: 14px }
+a { color: var(--accent) }
+@media (max-width: 860px) { section { grid-template-columns: 1fr } .bar { padding: 14px } }
