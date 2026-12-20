@@ -1,0 +1,4 @@
+{
+  // Registration alone must never grant access to another device.
+  "acls": []
+}

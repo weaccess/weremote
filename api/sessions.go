@@ -40,6 +40,7 @@ type sessions struct {
 	dir      string
 	lifetime time.Duration
 	stopped  bool
+	turnPort uint16
 }
 
 func newSessions(dir string, ttl time.Duration) *sessions {
@@ -55,7 +56,7 @@ func (m *sessions) reserve(who principal, key target) (reservation, error) {
 	if m.active[key] != nil {
 		return reservation{}, errBusy
 	}
-	r, ice, err := gateway.Start()
+	r, ice, err := gateway.Start(m.turnPort)
 	if err != nil {
 		return reservation{}, err
 	}

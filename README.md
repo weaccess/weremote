@@ -8,7 +8,34 @@ Un navigateur Chromium reçoit une mire animée H.264 et échange un ping avec l
 
 [Voir le mode sombre](docs/weremote-sombre.png) · [Architecture et contrat](docs/architecture.md) · [Pilote entre deux réseaux](infrastructure/README.md)
 
-## Essayer la liaison
+## Démarrer avec Docker Compose
+
+Sur le poste de test, installer Git, Docker avec Compose v2 et un navigateur Chromium compatible H.264. La compilation de Go et de TailRTC se fait dans Docker. Utiliser un moteur Docker local avec des conteneurs Linux.
+
+```sh
+git clone https://github.com/weaccess/weremote.git
+cd weremote
+./start.sh
+```
+
+Ouvrir le lien privé affiché par le script dans Chromium sur cette machine, puis cliquer sur **Lancer le test**. Chaque redémarrage génère un nouveau lien. La réservation dure au maximum 60 secondes.
+
+```sh
+docker compose ps       # état du service
+docker compose down     # arrêt et suppression du conteneur
+```
+
+Les ports TCP 8787 et 3478 sont publiés sur `127.0.0.1` uniquement. [Changer les ports, mettre à jour et diagnostiquer le service](docs/compose.md).
+
+## Ajouter Headscale 0.30
+
+```sh
+./start.sh --headscale
+```
+
+Ce profil démarre également **Headscale v0.30.0-alpha.1** avec MagicDNS, DERP intégré et base persistante. Le mode `./start.sh --cert` active la configuration pour `tailscale cert` et le HTTPS de `tailscale serve` après mise en place d’un domaine et d’un fournisseur DNS. [Configurer le profil, tester la compatibilité avec TailRemote et arrêter les services](docs/headscale.md).
+
+## Démarrer sans Docker
 
 Environnement testé sur Linux x86-64 avec Go 1.24 ou ultérieur, Git, Make, GCC et GNU ld, CMake 3.16+, en-têtes OpenSSL 3, FFmpeg avec libx264 et Chromium compatible H.264. La première compilation télécharge les modules Go et la révision Git de TailRemote. Le laboratoire ne nécessite aucun compte Tailscale ni VPS.
 
@@ -37,6 +64,6 @@ Si Chromium est installé ailleurs, définir la variable `CHROMIUM` avec le chem
 
 ## Périmètre et licences
 
-Le laboratoire expose un seul poste synthétique et une identité locale. Les comptes, l’annuaire durable, Headscale, le DERP privé et la prise en main d’un poste réel restent à réaliser. Conserver les restrictions de boucle locale. Ne pas publier ce service sur Internet.
+Le laboratoire expose un seul poste synthétique et une identité locale. Le serveur Headscale optionnel reste séparé du flux vidéo. Les comptes WeRemote, l’annuaire durable et la prise en main d’un poste réel restent à réaliser. Conserver les restrictions de boucle locale. Ne pas publier ce service sur Internet.
 
-TailRTC et le module web de négociation proviennent de [TailRemote v2.3.2 par Lewis Orton](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f), sous [AGPL-3.0](https://github.com/LewisOrton/tailremote/blob/38c2dde9fd7676e7f7ddf83206569d984089899f/LICENSE). La compilation extrait les sources dans `.build/src-<révision>/` et copie la licence à côté de l’exécutable. Le relais utilise [Pion TURN](https://github.com/pion/turn) sous licence MIT. Avant diffusion, déterminer les obligations de fourniture du code source de l’ensemble et les conditions de distribution des dépendances.
+TailRTC et le module web de négociation proviennent de [TailRemote v2.3.2 par Lewis Orton](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f), sous [AGPL-3.0](https://github.com/LewisOrton/tailremote/blob/38c2dde9fd7676e7f7ddf83206569d984089899f/LICENSE). La compilation native extrait les sources dans `.build/src-<révision>/` et copie la licence à côté de l’exécutable. Le relais utilise [Pion TURN](https://github.com/pion/turn) sous licence MIT. Avant diffusion, déterminer les obligations de fourniture du code source de l’ensemble et les conditions de distribution des dépendances.

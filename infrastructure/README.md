@@ -1,6 +1,6 @@
 # Prochain jalon réseau
 
-Le laboratoire local se lance avec `make lab`. Cette page décrit le prochain essai sur des machines de test autorisées. Aucun serveur Headscale, DERP ou TURN public n’est déployé par le dépôt.
+Le laboratoire local se lance avec [Docker Compose](../docs/compose.md) ou `make lab`. Cette page décrit le prochain essai sur des machines de test autorisées. Le [profil Headscale 0.30](../docs/headscale.md) permet déjà de vérifier la coordination et la configuration HTTPS de Serve sur un réseau Docker isolé. Aucun service n’est publié sur Internet.
 
 ## Préparer le pilote Windows 11
 
@@ -8,7 +8,7 @@ Le laboratoire local se lance avec `make lab`. Cette page décrit le prochain es
 - Une machine Linux stable accessible depuis les deux réseaux, avec DNS et certificats. Prévoir une signalisation HTTPS, un relais TURN avec interface privée et un repli TURN sur TLS/TCP 443.
 - Un poste Windows 11 et une passerelle inscrits via le client libre Tailscale dans Headscale. Prévoir un DERP privé et vérifier l’absence de dépendance aux services hébergés de Tailscale.
 
-Le chemin standard Windows attend Tailscale Serve et refuse les offres locales. Avant tout essai de bureau, définir un canal authentifié entre l’agent et l’hôte qui respecte le consentement, les droits et la révocation. Le mode Direct ouvre normalement une écoute HTTP sur toutes les interfaces IPv4. Ne pas publier ces routes ni transmettre de jeton hôte au navigateur.
+Le chemin standard Windows attend Tailscale Serve et refuse les offres locales. Headscale 0.30 annonce désormais les domaines nécessaires à Serve avec DNS-01. Vérifier cette voie sur Windows, puis définir un canal authentifié entre l’agent et l’hôte qui respecte le consentement, les droits et la révocation. Le mode Direct ouvre normalement une écoute HTTP sur toutes les interfaces IPv4. Ne pas publier ces routes ni transmettre de jeton hôte au navigateur.
 
 ## Conditions pour poursuivre
 

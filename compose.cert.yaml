@@ -1,0 +1,16 @@
+# Optional DNS-01 for node certificates. Supply provider file references, never token values.
+services:
+  headscale:
+    environment:
+      HEADSCALE_SERVER_URL: "${WEREMOTE_CONTROL_URL:?Set the external HTTPS URL of Headscale}"
+      HEADSCALE_DNS_BASE_DOMAIN: "${WEREMOTE_BASE_DOMAIN:?Set the public MagicDNS domain}"
+      HEADSCALE_DNS_CERTIFICATES_ENABLED: "true"
+      HEADSCALE_DNS_CERTIFICATES_ZONE: "${WEREMOTE_DNS_ZONE:?Set the authoritative DNS zone}"
+      HEADSCALE_DNS_CHALLENGE_PROVIDER: "${WEREMOTE_DNS_PROVIDER:?Set the provider JSON with file references}"
+    volumes:
+      - type: bind
+        source: "${WEREMOTE_DNS_SECRETS:?Set the directory containing only DNS provider credentials}"
+        target: /run/dns
+        read_only: true
+        bind:
+          create_host_path: false

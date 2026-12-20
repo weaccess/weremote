@@ -1,0 +1,36 @@
+# The host terminates HTTPS in front of this loopback-published HTTP service.
+server_url: https://control.weremote.test
+listen_addr: 0.0.0.0:8080
+check_updates: false
+auto_update:
+  enabled: false
+  check_client_versions: false
+node:
+  device_approval: true
+policy:
+  mode: file
+  path: /etc/headscale/policy.hujson
+dns:
+  magic_dns: true
+  base_domain: lab.weremote.test
+  override_local_dns: false
+  certificates:
+    enabled: false
+derp:
+  urls: []
+  server:
+    enabled: true
+    region_id: 999
+    region_code: wr
+    region_name: WeRemote
+    verify_clients: true
+    stun_listen_addr: 0.0.0.0:3478
+    private_key_path: /var/lib/headscale/derp.key
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+logtail:
+  enabled: false
+taildrop:
+  enabled: false

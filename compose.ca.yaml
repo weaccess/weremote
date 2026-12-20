@@ -1,0 +1,9 @@
+# Optional corporate HTTPS proxy trust bundle, only for BuildKit.
+services:
+  weremote:
+    build:
+      secrets:
+        - build_ca
+secrets:
+  build_ca:
+    file: "${WEREMOTE_BUILD_CA:?Set WEREMOTE_BUILD_CA to the CA bundle path}"

@@ -1,0 +1,18 @@
+# Disposable test network without Internet access or host ports.
+networks:
+  control:
+    internal: true
+services:
+  headscale:
+    ports: !reset []
+    volumes:
+      - type: tmpfs
+        target: /var/lib/headscale
+  node:
+    image: tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    network_mode: service:headscale
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["tailscaled"]
+    command: ["--tun=userspace-networking", "--state=mem:", "--no-logs-no-support"]

@@ -1,0 +1,51 @@
+services:
+  weremote:
+    build: .
+    ports:
+      - "127.0.0.1:${WEREMOTE_HTTP_PORT:-8787}:8080/tcp"
+      - "127.0.0.1:${WEREMOTE_TURN_PORT:-3478}:3478/tcp"
+    environment:
+      WEREMOTE_HTTP_PORT: "${WEREMOTE_HTTP_PORT:-8787}"
+      WEREMOTE_TURN_PORT: "${WEREMOTE_TURN_PORT:-3478}"
+    init: true
+    read_only: true
+    tmpfs:
+      - /run/weremote:rw,noexec,nosuid,nodev,size=64k,uid=10001,gid=10001,mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/weremote", "health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  headscale:
+    profiles: [headscale]
+    image: headscale/headscale:0.30.0-alpha.1@sha256:e1cae37c4abd593a9b2ae6db937787ec9b489ac00b45c5b51b80ab29d067cdc0
+    command: ["serve"]
+    networks: [control]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /var/run/headscale:rw,noexec,nosuid,nodev,size=1m
+    volumes:
+      - ./infrastructure/headscale:/etc/headscale:ro
+      - headscale-data:/var/lib/headscale
+    ports:
+      - "127.0.0.1:${WEREMOTE_HEADSCALE_PORT:-18085}:8080/tcp"
+    healthcheck:
+      test: ["CMD", "headscale", "debug", "health"]
+      interval: 10s
+      timeout: 4s
+      retries: 4
+      start_period: 5s
+
+networks:
+  control: {}
+
+volumes:
+  headscale-data: {}

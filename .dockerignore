@@ -1,0 +1,16 @@
+**
+!Makefile
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!api/
+!api/**
+!agent/
+!agent/**
+!console/
+!console/**
+!gateway/
+!gateway/**
+!integrations/
+!integrations/**

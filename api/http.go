@@ -21,8 +21,9 @@ type Lab struct {
 func (l *Lab) Close()                                           { l.sessions.shutdown() }
 func (l *Lab) ServeHTTP(w http.ResponseWriter, r *http.Request) { l.handler.ServeHTTP(w, r) }
 
-func NewLab(host, token, dir string) *Lab {
+func NewLab(host, token, dir string, turnPort uint16) *Lab {
 	m := newSessions(dir, time.Minute)
+	m.turnPort = turnPort
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(console.Files)))
 	mux.Handle("GET /codec.js", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, filepath.Join(dir, "codec.js")) }))

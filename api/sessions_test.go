@@ -96,7 +96,7 @@ func TestExpiration(t *testing.T) {
 func TestLocalAPI(t *testing.T) {
 	const host = "127.0.0.1:7900"
 	const origin = "http://" + host
-	l := NewLab(host, "test-token", t.TempDir())
+	l := NewLab(host, "test-token", t.TempDir(), 0)
 	defer l.Close()
 	call := func(method, site, auth, id, body string, want int) string {
 		t.Helper()

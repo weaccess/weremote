@@ -8,7 +8,7 @@ import (
 )
 
 func TestOnlyOneLocalPeer(t *testing.T) {
-	r, _, err := Start()
+	r, _, err := Start(0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestOnlyOneLocalPeer(t *testing.T) {
 }
 
 func TestTrafficAndRevocation(t *testing.T) {
-	r, ice, err := Start()
+	r, ice, err := Start(0)
 	if err != nil {
 		t.Fatal(err)
 	}

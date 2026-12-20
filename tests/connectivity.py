@@ -1,4 +1,5 @@
 """Loopback smoke test. Never log the bootstrap URL, SDP or TURN credentials."""
+import argparse
 import os
 import shutil
 import socket
@@ -8,7 +9,22 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 
-def run(url):
+def compose_output(*args):
+    return subprocess.check_output(["docker", "compose", *args], text=True).strip()
+
+
+def compose_link():
+    link = compose_output("exec", "-T", "weremote", "cat", "/run/weremote/url")
+    host = compose_output("port", "weremote", "8080")
+    turn = compose_output("port", "weremote", "3478")
+    assert host.startswith("127.0.0.1:") and turn.startswith("127.0.0.1:")
+    assert link.startswith(f"http://{host}/#")
+    secret = link.split("#", 1)[1]
+    assert secret and secret not in compose_output("logs", "--no-color", "weremote")
+    return link, f"turn:{turn}?transport=tcp"
+
+
+def run(url, expected_turn=None):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=os.getenv("CHROMIUM") or shutil.which("chromium")
@@ -24,7 +40,11 @@ def run(url):
         runs = int(os.getenv("RUNS", "2"))
         assert runs > 0
         for i in range(runs):
-            page.locator("#action").click()
+            with page.expect_response(lambda r: r.request.method == "POST") as opening:
+                page.locator("#action").click()
+            assert opening.value.status == 201
+            if expected_turn:
+                assert opening.value.json()["ice"]["urls"] == expected_turn
             result = page.locator("#result")
             try:
                 expect(result).to_have_attribute("data-outcome", "ok", timeout=16000)
@@ -57,7 +77,12 @@ def run(url):
             addr = grant["ice"]["urls"].split("?")[0].split(":")
             with socket.socket() as sock:
                 sock.settimeout(1)
-                assert sock.connect_ex((addr[1], int(addr[2]))) != 0
+                # A Docker port proxy may accept TCP then immediately close.
+                if sock.connect_ex((addr[1], int(addr[2]))) == 0:
+                    try:
+                        assert sock.recv(1) == b""
+                    except ConnectionResetError:
+                        pass
             other.locator("#action").click()
             expect(other.locator("#state")).to_have_text("Connecté", timeout=16000)
             other.locator("#action").click()
@@ -68,6 +93,12 @@ def run(url):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compose", action="store_true", help="test the running Compose service")
+    if parser.parse_args().compose:
+        run(*compose_link())
+        raise SystemExit(0)
+
     exe = Path(__file__).resolve().parents[1] / ".build" / "weremote"
     with subprocess.Popen([exe], stdout=subprocess.PIPE, text=True) as server:
         try:

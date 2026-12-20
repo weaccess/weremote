@@ -1,4 +1,4 @@
-// Package gateway provides an ephemeral, loopback-only TURN relay per lab session.
+// Package gateway provides an ephemeral, local TURN relay per lab session.
 package gateway
 
 import (
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 
 	"github.com/pion/turn/v4"
@@ -28,13 +29,23 @@ type Relay struct {
 	sockets []io.Closer
 }
 
-func Start() (*Relay, ICE, error) {
-	ln, err := net.Listen("tcp4", loopback+":0")
+// Start uses an ephemeral loopback listener by default. In the Compose bridge,
+// only the TCP listener is published. Both UDP endpoints stay on loopback.
+func Start(publishedPort uint16) (*Relay, ICE, error) {
+	listen := loopback + ":0"
+	if publishedPort != 0 {
+		listen = "0.0.0.0:3478"
+	}
+	ln, err := net.Listen("tcp4", listen)
 	if err != nil {
 		return nil, ICE{}, err
 	}
 	r := &Relay{}
-	ice := ICE{"turn:" + ln.Addr().String() + "?transport=tcp", rand.Text(), rand.Text()}
+	advertised := ln.Addr().String()
+	if publishedPort != 0 {
+		advertised = net.JoinHostPort(loopback, strconv.Itoa(int(publishedPort)))
+	}
+	ice := ICE{"turn:" + advertised + "?transport=tcp", rand.Text(), rand.Text()}
 	r.server, err = turn.NewServer(turn.ServerConfig{
 		Realm: realm,
 		AuthHandler: func(user, domain string, _ net.Addr) ([]byte, bool) {
