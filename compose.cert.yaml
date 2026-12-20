@@ -6,6 +6,8 @@ services:
       HEADSCALE_DNS_BASE_DOMAIN: "${WEREMOTE_BASE_DOMAIN:?Set the public MagicDNS domain}"
       HEADSCALE_DNS_CERTIFICATES_ENABLED: "true"
       HEADSCALE_DNS_CERTIFICATES_ZONE: "${WEREMOTE_DNS_ZONE:?Set the authoritative DNS zone}"
+      # Recursive lookups for ACME only. Keep the authoritative TXT checks enabled.
+      HEADSCALE_DNS_CHALLENGE_RESOLVERS: "${WEREMOTE_ACME_RESOLVERS:-8.8.8.8:53 8.8.4.4:53}"
       HEADSCALE_DNS_CHALLENGE_PROVIDER: "${WEREMOTE_DNS_PROVIDER:?Set the provider JSON with file references}"
     volumes:
       - type: bind

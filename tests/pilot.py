@@ -56,6 +56,10 @@ def check(directory):
     settings = hs["environment"]
     assert settings["HEADSCALE_SERVER_URL"] == "https://hs.example.com"
     assert settings["HEADSCALE_DNS_CERTIFICATES_ENABLED"] == "true"
+    assert settings["HEADSCALE_DNS_CHALLENGE_RESOLVERS"].split() == ["8.8.8.8:53", "8.8.4.4:53"]
+    env["WEREMOTE_ACME_RESOLVERS"] = "192.0.2.1:53 192.0.2.2:53"
+    assert config()["services"]["headscale"]["environment"]["HEADSCALE_DNS_CHALLENGE_RESOLVERS"] == env["WEREMOTE_ACME_RESOLVERS"]
+    del env["WEREMOTE_ACME_RESOLVERS"]
     provider = json.loads(settings["HEADSCALE_DNS_CHALLENGE_PROVIDER"])
     assert provider["name"] == "ovh" and provider["endpoint"] == "ovh-eu"
     try:

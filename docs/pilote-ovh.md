@@ -103,6 +103,17 @@ pilote exec -T headscale headscale debug health
 
 Le contrôle hors ligne ignore le contenu des fichiers secrets. Le démarrage les lit. Seule une demande de certificat réelle valide les droits OVH et la propagation DNS.
 
+### Si Headscale renvoie une erreur 504 lors de la validation DNS
+
+Le profil de certificats utilise Google Public DNS pour trouver les serveurs faisant autorité. Pour choisir les résolveurs accessibles depuis le conteneur, ajouter par exemple `WEREMOTE_ACME_RESOLVERS="8.8.8.8:53 8.8.4.4:53"` dans `.env.pilot` et relancer `pilote up -d --wait headscale`. Utiliser des adresses IP séparées par une espace. Ce réglage laisse MagicDNS et les DNS des postes inchangés.
+
+Sur le VPS avec `dig` et `nsenter`, tester les réponses depuis le réseau du conteneur. Vérifier le statut NOERROR et la liste des serveurs. Une réponse REFUSED signale un refus du résolveur. Headscale doit aussi pouvoir joindre chaque serveur faisant autorité sur le port 53 pour vérifier le TXT temporaire.
+
+```bash
+pid=$(docker inspect -f '{{.State.Pid}}' "$(pilote ps -q headscale)")
+sudo nsenter -t "$pid" -n dig @8.8.8.8 weaccess.pro NS +time=3 +tries=1
+```
+
 ## 5. Vérifier TailRemote
 
 Dans PowerShell, attendre la reconnexion puis vérifier le domaine éligible. La dernière expression doit retourner `True`.
