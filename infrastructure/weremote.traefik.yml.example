@@ -1,0 +1,16 @@
+# On docker1, replace 10.77.0.2 with the VPS address on the encrypted link.
+http:
+  routers:
+    weremote-headscale:
+      rule: "Host(`hs.weaccess.pro`)"
+      entryPoints: [websecure]
+      tls:
+        certResolver: leresolver
+      middlewares: [crowdsec@file]
+      service: weremote-headscale
+  services:
+    weremote-headscale:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://10.77.0.2:18085"

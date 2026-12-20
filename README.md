@@ -31,6 +31,8 @@ Les ports TCP 8787 et 3478 sont publiés sur `127.0.0.1` uniquement. [Changer le
 
 ## Ajouter Headscale 0.30
 
+[Déployer le pilote OVH et inscrire Windows 10 avec ou sans Traefik](docs/pilote-ovh.md)
+
 ```sh
 ./start.sh --headscale
 ```

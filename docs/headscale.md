@@ -28,6 +28,8 @@ Le DERP intégré est activé avec vérification des clients et sans carte de re
 
 ## Essai reproductible sans domaine
 
+Pour les profils du [pilote OVH](pilote-ovh.md), lancer aussi `python3 tests/pilot.py`. Ce test vérifie les ports des deux variantes puis démarre Headscale en réseau isolé avec les paramètres TLS directs et des identifiants OVH fictifs. Il ne valide ni le proxy distant ni une émission de certificat.
+
 Avec Python 3 et Docker Compose récent prenant en charge `!reset`, lancer depuis la racine du dépôt la commande suivante.
 
 ```sh

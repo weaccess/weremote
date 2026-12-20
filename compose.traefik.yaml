@@ -1,0 +1,9 @@
+# Alternative to compose.direct.yaml. Bind only to a private, encrypted link
+# reachable by the remote Traefik server, independently of Headscale.
+services:
+  headscale:
+    environment:
+      HEADSCALE_SERVER_URL: "https://${WEREMOTE_CONTROL_HOST:?Set the public Headscale hostname}"
+      HEADSCALE_DNS_BASE_DOMAIN: "${WEREMOTE_BASE_DOMAIN:?Set the MagicDNS domain}"
+    ports: !override
+      - "${WEREMOTE_TUNNEL_IPV4:?Set the private VPN IPv4 of the VPS}:18085:8080/tcp"

@@ -1,0 +1,13 @@
+# Opt-in public Headscale only. No reverse proxy on the path to TCP 443.
+services:
+  headscale:
+    environment:
+      HEADSCALE_SERVER_URL: "https://${WEREMOTE_CONTROL_HOST:?Set the public Headscale hostname}"
+      HEADSCALE_DNS_BASE_DOMAIN: "${WEREMOTE_BASE_DOMAIN:?Set the MagicDNS domain}"
+      HEADSCALE_LISTEN_ADDR: "0.0.0.0:443"
+      HEADSCALE_TLS_ACME_HOSTNAME: "${WEREMOTE_CONTROL_HOST:?Set the public Headscale hostname}"
+      HEADSCALE_TLS_ACME_CHALLENGE_TYPE: TLS-ALPN-01
+      HEADSCALE_TLS_ACME_CACHE_DIR: /var/lib/headscale/cache
+    ports: !override
+      - "0.0.0.0:443:443/tcp"
+      - "0.0.0.0:3478:3478/udp"
