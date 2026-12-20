@@ -29,19 +29,6 @@ static void message(void *unused, const uint8_t *data, size_t size) {
 
 int main(void) {
     char offer[65536] = {0}, answer[65536] = {0};
-    // A three-second loop of independent Annex B keyframes.
-    enum { COUNT = 30 };
-    static uint8_t pattern[COUNT][128 * 1024];
-    size_t sizes[COUNT];
-    for (unsigned i = 0; i < COUNT; i++) {
-        char path[32];
-        snprintf(path, sizeof(path), "pattern/%02u.h264", i);
-        FILE *file = fopen(path, "rb");
-        if (!file) return 1;
-        sizes[i] = fread(pattern[i], 1, sizeof(pattern[i]), file);
-        fclose(file);
-        if (!sizes[i] || sizes[i] == sizeof(pattern[i])) return 1;
-    }
     size_t len = fread(offer, 1, sizeof(offer), stdin);
     if (!len || len == sizeof(offer) || strlen(offer) != len) return 1;
 
@@ -49,10 +36,28 @@ int main(void) {
     tailrtc_config_t cfg = {.mtu = 1200, .on_datachannel_message = message};
     tailrtc_t *rtc = tailrtc_create(&cfg);
     if (!rtc) return 1;
-    tailrtc_set_preferred_codec(rtc, "H264");
+    tailrtc_set_preferred_codec(rtc, "H265");
     if (tailrtc_handle_offer(rtc, offer, &ip, 1, answer, sizeof(answer))) {
         tailrtc_destroy(rtc);
         return 2;
+    }
+    // Use the answer, not the preference: TailRTC selects AVC on H.264-only offers.
+    tailrtc_stats_t stats = {0};
+    tailrtc_get_stats(rtc, &stats);
+    int hevc = stats.negotiated_codec == TAILRTC_CODEC_H265;
+    if (hevc && stats.negotiated_h265_profile_id > 1) goto invalid_pattern;
+    // A three-second loop of independent Annex B keyframes.
+    enum { COUNT = 30 };
+    static uint8_t pattern[COUNT][128 * 1024];
+    size_t sizes[COUNT];
+    for (unsigned i = 0; i < COUNT; i++) {
+        char path[32];
+        snprintf(path, sizeof(path), "pattern/%02u.%s", i, hevc ? "h265" : "h264");
+        FILE *file = fopen(path, "rb");
+        if (!file) goto invalid_pattern;
+        sizes[i] = fread(pattern[i], 1, sizeof(pattern[i]), file);
+        fclose(file);
+        if (!sizes[i] || sizes[i] == sizeof(pattern[i])) goto invalid_pattern;
     }
     printf("%zu\n%s", strlen(answer), answer);
     fflush(stdout);
@@ -61,11 +66,16 @@ int main(void) {
         if (atomic_exchange(&ping, 0)) tailrtc_send_datachannel(rtc, "pong", 4);
         unsigned index = (i - 1) % COUNT;
         tailrtc_video_frame_t frame = {
-            .codec = TAILRTC_CODEC_H264, .data = pattern[index], .len = sizes[index],
+            .codec = stats.negotiated_codec, .data = pattern[index], .len = sizes[index],
             .is_keyframe = 1, .rtp_timestamp_90khz = 9000 * i
         };
         tailrtc_send_video_frame_ex(rtc, &frame);
         usleep(100000);
     }
     tailrtc_destroy(rtc);
+    return 0;
+
+invalid_pattern:
+    tailrtc_destroy(rtc);
+    return 3;
 }

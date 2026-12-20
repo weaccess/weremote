@@ -1,4 +1,5 @@
-import {setViewerOffer, sortVideoCodecs} from './codec.js';
+import {setViewerOffer} from './codec.js';
+import {videoCodec, videoPreferences} from './video.js';
 
 const $ = id => document.getElementById(id);
 const video = document.querySelector('video');
@@ -51,6 +52,12 @@ async function stop(error) {
   $('time').textContent = 'Durée maximale de 60 s';
   $('action').textContent = 'Relancer le test';
   $('action').disabled = false;
+  return !error && Date.now() < session.expiry;
+}
+
+async function retryAvc(s) {
+  if (current !== s || !s.canRetry) return;
+  if (await stop()) await start(true);
 }
 
 async function monitor(s) {
@@ -63,7 +70,7 @@ async function monitor(s) {
   const local = stats.get(pair?.localCandidateId);
   const remote = stats.get(pair?.remoteCandidateId);
   const stream = values.find(v => v.type === 'inbound-rtp' && v.kind === 'video');
-  const codec = stats.get(stream?.codecId)?.mimeType;
+  const codec = videoCodec(stats.get(stream?.codecId)?.mimeType);
   const frames = stream?.framesDecoded || 0;
   const count = s.channels.filter(ch => ch.readyState === 'open').length;
   const relayed = local?.candidateType === 'relay' && local.relayProtocol === 'tcp'
@@ -72,19 +79,25 @@ async function monitor(s) {
   $('time').textContent = Math.max(0, Math.ceil((s.expiry - Date.now()) / 1000)) + ' s restantes';
   $('relay').textContent = relayed ? 'TCP → UDP' : 'En attente';
   $('dtls').textContent = secure ? 'Établi' : 'En attente';
-  $('codec').textContent = codec?.split('/')[1] || '—';
+  $('codec').textContent = codec || '—';
   $('frames').textContent = frames;
   $('channels').textContent = count + ' / 2';
   $('ping').textContent = s.pong ? 'Reçue' : 'En attente';
   if (Date.now() >= s.expiry) return stop();
   if (s.pc.connectionState === 'failed') return stop('Liaison interrompue.');
+  // Retry only when HEVC packets actually arrive but the decoder produces no image.
+  if (s.canRetry && codec === 'H265' && secure && stream.packetsReceived > 0 && !frames) {
+    s.firstPacket ??= Date.now();
+    if (Date.now() - s.firstPacket >= 3000) return retryAvc(s);
+  }
   if (frames > s.frames) s.lastFrame = Date.now();
   s.frames = frames;
   if (s.ok && (Date.now() - s.lastFrame > 3500 || count < 2)) return stop('Flux ou canal interrompu.');
-  if (!s.ok && relayed && secure && codec === 'video/H264' && frames >= 10 && count === 2 && s.pong) {
+  if (!s.ok && relayed && secure && ['H265', 'H264'].includes(codec) && frames >= 10 && count === 2 && s.pong) {
     s.ok = true;
     $('state').textContent = 'Connecté';
-    result('Liaison validée. La vidéo et les deux canaux fonctionnent.', 'ok');
+    const format = codec === 'H265' ? 'H.265' : 'H.264';
+    result(`Liaison validée en ${format}. La vidéo et les deux canaux fonctionnent.`, 'ok');
   }
   if (!s.ok && elapsed > 12000) return stop('La liaison n’a pas pu être validée en 12 secondes.');
   s.timer = setTimeout(() => monitor(s).catch(() => {
@@ -92,11 +105,11 @@ async function monitor(s) {
   }), 250);
 }
 
-async function start() {
+async function start(forceAvc = false) {
   const s = current = {start: Date.now(), frames: 0};
   $('action').disabled = true;
   $('state').textContent = 'Connexion…';
-  result('Négociation avec le moteur TailRTC…');
+  result(forceAvc ? 'Décodage H.265 indisponible. Nouvel essai en H.264…' : 'Négociation avec le moteur TailRTC…');
   for (const el of document.querySelectorAll('dd')) el.textContent = '—';
   try {
     const grant = await (await request('POST')).json();
@@ -115,13 +128,19 @@ async function start() {
       $('placeholder').hidden = true;
     };
     const tr = pc.addTransceiver('video', {direction: 'recvonly'});
-    const codecs = RTCRtpReceiver.getCapabilities('video').codecs;
-    tr.setCodecPreferences(sortVideoCodecs(codecs, 'H264', false, false));
-    await setViewerOffer(pc, {pixelWidth: 640, pixelHeight: 360}, 10, 'H264');
+    const prefs = videoPreferences(RTCRtpReceiver.getCapabilities('video').codecs, forceAvc);
+    s.canRetry = prefs.canRetry;
+    tr.setCodecPreferences(prefs.codecs);
+    await setViewerOffer(pc, {pixelWidth: 640, pixelHeight: 360}, 10, prefs.preferred);
     // TailRTC learns the relay from incoming checks. Never send peer addresses.
     const offer = pc.localDescription.sdp.replace(/^a=candidate:.*\r\n/gm, '');
     const answer = await (await request('PUT', s.id, offer)).text();
-    await pc.setRemoteDescription({type: 'answer', sdp: answer});
+    try {
+      await pc.setRemoteDescription({type: 'answer', sdp: answer});
+    } catch (error) {
+      if (s.canRetry && /a=rtpmap:\d+ H265\/90000/i.test(answer)) return retryAvc(s);
+      throw error;
+    }
     $('action').textContent = 'Arrêter le test';
     $('action').disabled = false;
     await monitor(s);

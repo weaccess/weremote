@@ -50,7 +50,7 @@ Le serveur conserve la réservation jusqu’à la fermeture du relais et du proc
 
 1. Vérifier la révision et les notes de version de LewisOrton/tailremote. Maintenir le miroir weaccess/tailremote aligné séparément.
 2. Modifier le SHA complet dans `integrations/tailremote/revision` et actualiser les références de version et de licence dans la console et le README.
-3. Rejouer `make check`, les répétitions et l’expiration. Reconstruire l’image puis lancer `python3 tests/connectivity.py --compose`. Examiner les changements dans la négociation H.264, les canaux, les adresses annoncées et la fermeture.
+3. Rejouer `make check`, les répétitions et l’expiration. Reconstruire l’image puis lancer `python3 tests/connectivity.py --compose`. Examiner les changements dans la négociation H.265 et le repli H.264, les canaux, les adresses annoncées et la fermeture.
 4. Si nécessaire, revenir au commit WeRemote précédent et reconstruire. Le SHA détermine le répertoire source et le répertoire CMake.
 
 Le banc compile le moteur et charge le module officiel `web/codec.js`. Il ne lance pas le service hôte de Windows et ne valide pas ses routes HTTP. La séparation des clés en mémoire par organisation et poste ne démontre pas l’étanchéité réseau d’un déploiement multi-tenant.

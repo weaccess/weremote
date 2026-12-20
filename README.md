@@ -2,7 +2,9 @@
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Ce premier jalon teste la liaison avec **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
-Un navigateur Chromium reçoit une mire animée H.264 et échange un ping avec le moteur via un relais TURN local. La console affiche les statistiques WebRTC observées. Le navigateur, le relais et le moteur doivent tourner sur la **même machine Linux**. Le test ne lit ni écran, ni clavier, ni souris.
+Un navigateur Chromium reçoit une mire animée en H.265 ou H.264 et échange un ping avec le moteur via un relais TURN local. La console affiche le format réellement décodé dans **Codec reçu**. Le navigateur, le relais et le moteur doivent tourner sur la **même machine Linux**. Le test ne lit ni écran, ni clavier, ni souris.
+
+WeRemote privilégie **H.265 Main 8 bits** quand le navigateur le propose pour WebRTC à la résolution de la mire (640 × 360). Sinon, il utilise H.264. Si le navigateur refuse la réponse H.265 ou reçoit des paquets H.265 pendant trois secondes sans décoder une seule image, la console effectue un seul nouvel essai en H.264 si disponible. La lecture de fichiers HEVC sur le même poste ne garantit pas la prise en charge de H.265 dans WebRTC.
 
 ![Console du laboratoire pendant un essai](docs/weremote-clair.png)
 
@@ -37,7 +39,7 @@ Ce profil démarre également **Headscale v0.30.0-alpha.1** avec MagicDNS, DERP 
 
 ## Démarrer sans Docker
 
-Environnement testé sur Linux x86-64 avec Go 1.24 ou ultérieur, Git, Make, GCC et GNU ld, CMake 3.16+, en-têtes OpenSSL 3, FFmpeg avec libx264 et Chromium compatible H.264. La première compilation télécharge les modules Go et la révision Git de TailRemote. Le laboratoire ne nécessite aucun compte Tailscale ni VPS.
+Environnement testé sur Linux x86-64 avec Go 1.24 ou ultérieur, Git, Make, GCC et GNU ld, CMake 3.16+, en-têtes OpenSSL 3, FFmpeg avec libx264 et libx265, et Chromium compatible H.264. La première compilation télécharge les modules Go et la révision Git de TailRemote. Le laboratoire ne nécessite aucun compte Tailscale ni VPS.
 
 ```sh
 git clone https://github.com/weaccess/weremote.git
@@ -45,7 +47,7 @@ cd weremote
 make lab
 ```
 
-Ouvrir dans Chromium le lien privé affiché dans le terminal. Cliquer sur **Lancer le test**. Le passage à **Connecté** exige une paire ICE via TURN/TCP puis UDP, DTLS établi, au moins dix images H.264 décodées, deux canaux ouverts et une réponse au ping.
+Ouvrir dans Chromium le lien privé affiché dans le terminal. Cliquer sur **Lancer le test**. Le passage à **Connecté** exige une paire ICE via TURN/TCP puis UDP, DTLS établi, au moins dix images décodées en H.265 ou H.264, deux canaux ouverts et une réponse au ping.
 
 Le lien contient un secret temporaire propre au processus. Il disparaît de la barre d’adresse. Pour recharger la page, reprendre le lien du terminal. Fermer la session avec **Arrêter le test** puis le serveur avec Ctrl+C. La réservation expire automatiquement au bout de 60 secondes.
 
@@ -59,6 +61,8 @@ python3 -m pip install -r tests/requirements.txt
 make check                        # tests Go, Chromium et tests natifs TailRTC
 RUNS=10 CHECK_EXPIRY=1 make e2e   # répétitions et expiration sans intervention du navigateur
 ```
+
+Pour exiger un format précis pendant le test, lancer `EXPECT_CODEC=H265 make e2e` ou `EXPECT_CODEC=H264 make e2e`. Cette variable vérifie le résultat sans influencer la négociation.
 
 Si Chromium est installé ailleurs, définir la variable `CHROMIUM` avec le chemin de son exécutable. Pour utiliser un miroir déjà présent, lancer `make check TAILREMOTE_REPO=/chemin/absolu/vers/tailremote`. La révision doit être disponible. Les fichiers générés restent dans `.build/`.
 

@@ -27,9 +27,14 @@ native: $(SRC)/.ready $(BUILD)/pattern/.ready
 	cp $(SRC)/web/codec.js $(BUILD)/codec.js
 	cp $(SRC)/LICENSE $(BUILD)/TAILREMOTE-LICENSE
 
-$(BUILD)/pattern/.ready:
+$(BUILD)/pattern/.ready: Makefile
 	mkdir -p $(BUILD)/pattern
 	ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=s=640x360:r=10 -frames:v 30 -c:v libx264 -profile:v baseline -preset ultrafast -tune zerolatency -g 1 -x264-params repeat-headers=1 -f image2 -start_number 0 $(BUILD)/pattern/%02d.h264
+	# Force IDRs without keyint=1, which makes x265 signal the Main Intra profile.
+	ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=s=640x360:r=10 -frames:v 30 \
+	  -c:v libx265 -profile:v main -pix_fmt yuv420p -preset ultrafast -tune zerolatency \
+	  -x265-params 'pools=none:frame-threads=1:log-level=error:repeat-headers=1:open-gop=0' \
+	  -force_key_frames 'expr:gte(n,0)' -forced-idr 1 -f image2 -start_number 0 $(BUILD)/pattern/%02d.h265
 	touch $@
 
 lab: build

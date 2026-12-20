@@ -52,7 +52,7 @@ Une reconstruction peut interrompre une session. Pour arrêter le laboratoire, e
 
 - **Lien refusé** — récupérer le lien du conteneur actif après chaque redémarrage.
 - **Session déjà ouverte** — arrêter le test dans l’autre onglet ou attendre l’expiration de la réservation.
-- **Console accessible mais vidéo absente** — vérifier la prise en charge de H.264, l’accès au port TURN et les règles WebRTC du navigateur. Le navigateur doit partager la machine qui publie les ports.
+- **Console accessible mais vidéo absente** — vérifier la prise en charge de H.265 Main ou H.264 dans WebRTC, l’accès au port TURN et les règles WebRTC du navigateur. Le navigateur doit partager la machine qui publie les ports.
 - **Échec du téléchargement pendant la compilation** — vérifier l’accès du moteur Docker aux registres, à Debian, à GitHub et aux modules Go, ainsi que la configuration du proxy de l’organisation.
 
 ## Proxy HTTPS d’entreprise
