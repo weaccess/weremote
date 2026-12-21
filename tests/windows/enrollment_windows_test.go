@@ -58,6 +58,8 @@ func TestNativeEnrollment(t *testing.T) {
 	var mu sync.Mutex
 	var device *x509.Certificate
 	seen := 0
+	gui := ""
+	requestID := strings.Repeat("b", 32)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -75,6 +77,28 @@ func TestNativeEnrollment(t *testing.T) {
 				w.WriteHeader(204)
 				return
 			}
+		}
+		if r.Method == "POST" && device != nil && device.Equal(cert) && gui != "" {
+			idOK := r.Header.Get("X-WeRemote-Request") == requestID
+			switch {
+			case r.URL.Path == "/v1/availability":
+			case r.URL.Path == "/v1/approve" && gui == "pending" && idOK && r.Header.Get("X-WeRemote-Code") == "123456":
+				gui = "approved"
+			case r.URL.Path == "/v1/decline" && gui == "approved" && idOK:
+				gui = "withdrawn"
+			case r.URL.Path == "/v1/unavailable" && gui == "withdrawn":
+				gui = "closed"
+			default:
+				w.WriteHeader(409)
+				return
+			}
+			w.Header().Set("X-WeRemote-Organization", "test")
+			if gui == "pending" || gui == "approved" {
+				w.Header().Set("X-WeRemote-Request", requestID)
+				w.Header().Set("X-WeRemote-State", gui)
+			}
+			w.WriteHeader(204)
+			return
 		}
 		w.WriteHeader(403)
 	}))
@@ -95,10 +119,23 @@ func TestNativeEnrollment(t *testing.T) {
 	}
 	run(false, "enroll", "http://localhost")
 	run(true, "enroll", server.Listener.Addr().String())
-	defer run(true, "forget")
 	run(false, "online")
+	run(true, "forget")
+	mu.Lock()
+	device = nil
+	gui = "pending"
+	mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "python", "dialog.py", exe, server.Listener.Addr().String()).CombinedOutput(); err != nil {
+		t.Fatalf("Windows dialog: %v %s", err, out)
+	}
+	run(true, "forget")
 	mu.Lock()
 	defer mu.Unlock()
+	if gui != "closed" {
+		t.Fatalf("dialog state %q", gui)
+	}
 	if seen != 2 {
 		t.Fatalf("expected presence then revocation, got %d", seen)
 	}
