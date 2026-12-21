@@ -85,8 +85,8 @@ func TestNativeEnrollment(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, exe, append([]string{"weremote"}, args...)...)
-		cmd.Stdin = strings.NewReader(code + "\n")
+		cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(exe), "tailremote.com"), append([]string{"weremote"}, args...)...)
+		cmd.Stdin = strings.NewReader(" " + code + "  \r\n")
 		out, err := cmd.CombinedOutput()
 		t.Log(string(out))
 		if ctx.Err() != nil || (err == nil) != success {

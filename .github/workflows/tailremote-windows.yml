@@ -43,6 +43,8 @@ jobs:
         shell: pwsh
         run: |
           $env:TAILREMOTE_EXE = (Resolve-Path .build/win-*/cache/build-x64/Release/TailRemote.exe).Path
+          python tests/windows/console.py "$env:TAILREMOTE_EXE"
+          if ($LASTEXITCODE) { throw 'Windows console prompt failed' }
           go test -v -count=1 -timeout 90s ./tests/windows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
