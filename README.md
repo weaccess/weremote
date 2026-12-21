@@ -2,6 +2,10 @@
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
+## Diagnostic vidéo local · Étape 4C.2
+
+Le bouton [Test vidéo local](docs/windows-natif.md#étape-4c2--diagnostic-vidéo-sur-le-poste-pilote) vérifie la capture d’une image et son encodage en H.265 avec repli H.264, après confirmation sur le PC. Aucune image ne quitte le poste.
+
 ## Inscription graphique et accord local · Étape 4C.1
 
 Le [guide du test de consentement](docs/consentement.md) décrit le bouton **WeRemote** du panneau TailRemote, la mise à jour sans réinscription et le parcours de demande depuis l’annuaire. Le poste doit explicitement se rendre disponible. Un accord temporaire ne donne aucun accès au bureau.

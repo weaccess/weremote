@@ -96,7 +96,7 @@ async function api(path, method='GET') {
       return;
     }
     if (res.status === 409) {
-      error('Demande indisponible. Vérifiez que la fenêtre WeRemote du poste est ouverte et disponible.');
+      error('Demande indisponible. Vérifiez que la disponibilité est activée dans WeRemote sur le poste.');
       return;
     }
     if (!res.ok) throw Error();

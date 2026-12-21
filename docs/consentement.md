@@ -32,7 +32,18 @@ Dans le panneau de la version adaptée, cliquer sur **WeRemote** à droite du ti
 - **Profil déjà inscrit** — Le serveur enregistré est affiché et verrouillé. Utiliser le même compte Windows qu’à l’inscription. Si la fenêtre affiche les champs d’inscription de façon inattendue, vérifier le profil Windows et la version du client avant toute autre action.
 - **Nouveau profil** — Dans la console d’administration de la bonne organisation, cliquer sur **Ajouter un poste**. Dans la fenêtre Windows, vérifier ou modifier le serveur HTTPS, par exemple `annuaire.weaccess.pro` ou `serveur.exemple.fr:9443`. Ne pas saisir le préfixe `https://`. Coller le code d’inscription de 64 caractères dans le champ masqué puis cliquer sur **Inscrire ce poste**. Le code est à usage unique et valable dix minutes.
 
-Cliquer ensuite sur **Me rendre disponible** et laisser la fenêtre ouverte. L’organisation est renvoyée par le contrôleur après vérification du certificat. Vérifier son nom. La commande historique `weremote online` signale uniquement la présence. La confirmation locale nécessite la fenêtre graphique.
+Cliquer ensuite sur **Me rendre disponible**. L’organisation est renvoyée par le contrôleur après vérification du certificat. Vérifier son nom. La commande historique `weremote online` signale uniquement la présence. La confirmation locale nécessite la fenêtre graphique.
+
+## Recevoir une demande fenêtres fermées
+
+La fenêtre WeRemote reprend les couleurs du panneau Windows et suit le thème du système. Elle fonctionne dans une instance indépendante du même exécutable. Aucun service supplémentaire ni lancement automatique à l’ouverture de session n’est installé.
+
+1. Après confirmation de la disponibilité, cliquer sur la croix ou **Masquer**. Fermer aussi le panneau principal de TailRemote. WeRemote reste accessible depuis la zone de notification, éventuellement sous la flèche des icônes masquées. Si Windows ne peut pas ajouter l’icône, la fenêtre reste réduite dans la barre des tâches.
+2. Attendre une minute pour dépasser le délai habituel de présence. Vérifier dans l’annuaire que le poste est encore disponible. Demander un accord. WeRemote doit réapparaître au prochain échange, normalement sous cinq secondes. Le consentement local reste obligatoire.
+3. Pour retrouver la fenêtre, cliquer sur l’icône WeRemote ou ouvrir à nouveau **WeRemote** depuis le panneau. Le lancement de `TailRemote.exe --weremote` réactive également la fenêtre existante.
+4. La croix refuse une demande affichée ou retire un accord, tout en restant disponible pour les demandes suivantes. Pour arrêter la disponibilité, utiliser **Arrêter la disponibilité**, **Quitter** ou le menu contextuel de l’icône **Arrêter et quitter WeRemote**. Quitter WeRemote avant de remplacer les fichiers du programme.
+
+La mise à jour depuis la première version 4C.1 concerne uniquement le client. Après une nouvelle ouverture de session Windows, réactiver la disponibilité manuellement.
 
 ## Tester la demande
 
@@ -42,7 +53,7 @@ Cliquer ensuite sur **Me rendre disponible** et laisser la fenêtre ouverte. L�
 4. Si l’accord est donné, vérifier **Accord temporaire donné** dans la console. L’accord expire au bout de 60 secondes. **Retirer** sur le poste, **Annuler** dans l’annuaire ou la fermeture normale de la fenêtre permettent d’y mettre fin plus tôt. **Révoquer** supprime durablement l’autorisation du certificat du poste. Utiliser cette dernière action uniquement pour désinscrire le poste.
 5. Contrôler que l’autre organisation ne voit ni le poste ni ses demandes. Une rotation de la clé administrateur annule les demandes et accords de l’organisation concernée.
 
-La fenêtre interroge le contrôleur en HTTPS toutes les cinq secondes. Quand les échanges cessent, le délai de disponibilité expire après 20 secondes. Une reconnexion après ce délai ne réactive pas un accord précédent. Le statut général « en ligne » peut rester visible pendant 45 secondes après une interruption brutale. La fermeture normale envoie immédiatement la fin de disponibilité. Cette version mémorise uniquement la dernière décision par poste.
+La fenêtre interroge le contrôleur en HTTPS toutes les cinq secondes. Quand les échanges cessent, le délai de disponibilité expire après 20 secondes. Une reconnexion après ce délai ne réactive pas un accord précédent. Le statut général « en ligne » peut rester visible pendant 45 secondes après une interruption brutale. La commande **Quitter** signale immédiatement la fin de disponibilité au serveur si le réseau fonctionne. Cette version mémorise uniquement la dernière décision par poste.
 
 ## Vérification automatisée
 
