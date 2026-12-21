@@ -44,7 +44,11 @@ func TestNativeEnrollment(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := func(action, arg string) {
-		if out, err := exec.Command("certutil.exe", "-user", action, "Root", arg).CombinedOutput(); err != nil {
+		// CurrentUser Root triggers a confirmation dialog on headless runners.
+		// The disposable runner trusts this short-lived server leaf only.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if out, err := exec.CommandContext(ctx, "certutil.exe", "-f", action, "Root", arg).CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
