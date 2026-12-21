@@ -79,8 +79,13 @@ def dialog(register, video=False):
             wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd), 'background')
             wait(lambda: visible(6107) and not user.IsIconic(hwnd), 'incoming request')
             assert not visible(6106) and not visible(6118)
+            for control in (6119, 6120):
+                assert visible(control) and not user.SendMessageW(item(control), 0xF0, 0, 0)
+                click(control)
+                assert user.SendMessageW(item(control), 0xF0, 0, 0) == 1
             click(6107)
             wait(lambda: visible(6118), 'device code')
+            assert all(not user.IsWindowEnabled(item(i)) for i in (6119, 6120))
             token = c.create_unicode_buffer(16)
             user.SendMessageW(item(6118), 0x0D, len(token), c.addressof(token))
             assert re.fullmatch(r'[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}', token.value)
