@@ -21,6 +21,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 // Run only on a fresh, disposable GitHub-hosted Windows runner.
@@ -58,6 +60,7 @@ func TestNativeEnrollment(t *testing.T) {
 	var mu sync.Mutex
 	var device *x509.Certificate
 	seen := 0
+	upgraded := false
 	gui := ""
 	requestID := strings.Repeat("b", 32)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +80,15 @@ func TestNativeEnrollment(t *testing.T) {
 				w.WriteHeader(204)
 				return
 			}
+		}
+		if r.Method == "GET" && r.URL.Path == "/v1/control/"+requestID && gui == "approved" && device.Equal(cert) {
+			conn, e := websocket.Accept(w, r, nil)
+			if e == nil {
+				upgraded = true
+				// Refuse to send an SDP offer. CI must never capture a desktop.
+				conn.CloseNow()
+			}
+			return
 		}
 		if r.Method == "POST" && device != nil && device.Equal(cert) && gui != "" {
 			idOK := r.Header.Get("X-WeRemote-Request") == requestID
@@ -99,6 +111,7 @@ func TestNativeEnrollment(t *testing.T) {
 			}
 			w.Header().Set("X-WeRemote-Organization", "test")
 			if gui == "pending" || gui == "approved" {
+				w.Header().Set("X-WeRemote-Mode", "control")
 				w.Header().Set("X-WeRemote-Request", requestID)
 				w.Header().Set("X-WeRemote-State", gui)
 			}
@@ -138,6 +151,9 @@ func TestNativeEnrollment(t *testing.T) {
 	run(true, "forget")
 	mu.Lock()
 	defer mu.Unlock()
+	if !upgraded {
+		t.Fatal("no approved WebSocket connection")
+	}
 	if gui != "closed" {
 		t.Fatalf("dialog state %q", gui)
 	}

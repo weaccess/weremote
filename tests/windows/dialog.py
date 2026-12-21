@@ -79,6 +79,7 @@ def dialog(register, video=False):
             fill(6106, '123456')
             click(6107)
             wait(lambda: visible(6108) and not visible(6106), 'approval')
+            time.sleep(2)  # let the TLS test server observe the authenticated upgrade
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')
             click(2)
