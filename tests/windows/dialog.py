@@ -31,7 +31,7 @@ def wait(test, label):
 
 
 def dialog(register):
-    proc = subprocess.Popen([sys.argv[1], "--weremote"])
+    proc = subprocess.Popen([sys.argv[1]])
     root = hwnd = None
 
     @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -68,9 +68,9 @@ def dialog(register):
         assert not item(6117)
         def activate(control):
             user.SendMessageW(root, 0x8000 + 22, control, 0)  # panel UI Automation
-        activate(21)  # LAN / VPN
-        assert not user.IsWindowVisible(hwnd)
-        activate(34)  # WeRemote
+        activate(21)  # legacy LAN tab must be inert
+        assert user.IsWindowVisible(hwnd)
+        activate(20)
         assert user.IsWindowVisible(hwnd)
         if register:
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
@@ -83,11 +83,15 @@ def dialog(register):
                 fill(control, "Disposable-test-719!")
             click(6125)
             wait(lambda: visible(6126), 'password configured')
-            click(6126)
-            wait(lambda: not visible(6126), 'password removed')
+            activate(35)
+            wait(lambda: visible(6113), 'password availability')
         else:
             assert not visible(6102)
-            assert not visible(6126)
+            wait(lambda: visible(6113), 'automatic availability after restart')
+            activate(35)
+            wait(lambda: visible(6126), 'saved password after restart')
+            click(6126)
+            wait(lambda: not visible(6126), 'password removed')
             activate(35)
             wait(lambda: visible(6113), 'available')
             user.SendMessageW(root, 0x10, 0, 0)  # close to tray
@@ -115,6 +119,11 @@ def dialog(register):
             assert user.IsIconic(root) and user.IsWindowVisible(root)
             user.ShowWindow(root, 9)  # SW_RESTORE
             wait(lambda: visible(6108) and not user.IsIconic(root), 'restore during sharing')
+            user.SendMessageW(root, 0x10, 0, 0)
+            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'close during sharing')
+            time.sleep(0.5)
+            subprocess.run([sys.argv[1]], check=True, timeout=5)
+            wait(lambda: visible(6108) and not user.IsIconic(root), 'restore after closing')
             title = c.create_unicode_buffer(96)
             user.SendMessageW(root, 0x0D, len(title), c.addressof(title))
             assert "Partage WeRemote" in title.value
@@ -124,10 +133,7 @@ def dialog(register):
             wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'hide')
             subprocess.run([sys.argv[1], "--weremote"], check=True, timeout=5)
             wait(lambda: visible(6113) and not user.IsIconic(root), 'restore existing window')
-        if register:
-            user.SendMessageW(root, 0x10, 0, 0)
-        else:
-            click(6113)
+        click(6113)
         assert proc.wait(timeout=8) == 0
     finally:
         if proc.poll() is None:

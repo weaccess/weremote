@@ -106,6 +106,14 @@ func TestNativeEnrollment(t *testing.T) {
 			switch {
 			case r.URL.Path == "/v1/password" && gui == "configure" && string(body) == "Disposable-test-719!":
 				w.Header().Set("X-WeRemote-Grant", strings.Repeat("c", 32))
+				gui = "enabled"
+			case r.URL.Path == "/v1/availability" && (gui == "enabled" || gui == "restart"):
+				if r.Header.Get("X-WeRemote-Grant") != strings.Repeat("c", 32) {
+					t.Error("missing saved password grant")
+				}
+			case r.URL.Path == "/v1/unavailable" && gui == "enabled":
+				gui = "restart"
+			case r.URL.Path == "/v1/unavailable" && gui == "restart":
 				gui = "remove"
 			case r.URL.Path == "/v1/password" && gui == "remove" && len(body) == 0:
 				gui = "waiting"
