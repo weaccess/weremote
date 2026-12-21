@@ -2,6 +2,10 @@
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
+## Inscription graphique et accord local · Étape 4C.1
+
+Le [guide du test de consentement](docs/consentement.md) décrit le bouton **WeRemote** du panneau TailRemote, la mise à jour sans réinscription et le parcours de demande depuis l’annuaire. Le poste doit explicitement se rendre disponible. Un accord temporaire ne donne aucun accès au bureau.
+
 ## Annuaire multi-tenant · Étape 4B
 
 Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Chaque organisation a sa propre clé d’administration. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.

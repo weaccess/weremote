@@ -19,3 +19,12 @@ CREATE TABLE IF NOT EXISTS devices (
   PRIMARY KEY (tenant,id)
 );
 CREATE INDEX IF NOT EXISTS devices_tenant_hostname ON devices(tenant,hostname);
+
+-- One current decision per device. Existing CLI-only profiles stay offline
+-- for consent until a user explicitly opens the Windows dialog.
+ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS ready_until timestamptz,
+  ADD COLUMN IF NOT EXISTS request_id text,
+  ADD COLUMN IF NOT EXISTS decision text,
+  ADD COLUMN IF NOT EXISTS pin_hash bytea,
+  ADD COLUMN IF NOT EXISTS decision_until timestamptz;

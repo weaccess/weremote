@@ -1,5 +1,7 @@
 # Étape 4B — Annuaire multi-tenant et présence Windows
 
+Pour utiliser la nouvelle fenêtre Windows, voir [Inscription graphique et accord local](consentement.md).
+
 Ce pilote inscrit un profil Windows dans une organisation. Il transmet le nom du poste à l'inscription et signale sa présence toutes les 15 secondes en HTTPS avec certificat client. Le serveur ne renvoie aucune commande. L'annuaire ne permet ni de voir l'écran, ni de contrôler le poste, ni de transférer des fichiers.
 
 L'exécutable Windows est celui du [fork TailRemote, branche weremote](https://github.com/weaccess/tailremote/tree/weremote). Le mode d'annuaire fonctionne indépendamment du lancement normal de TailRemote. Les modes LAN et Tailscale existants restent inchangés. Aucun service Windows supplémentaire ni démarrage automatique n'est installé.
@@ -75,6 +77,8 @@ if ((Get-FileHash $build.package -Algorithm SHA256).Hash -ne $build.sha256) { th
 Expand-Archive $build.package -DestinationPath .\pilote
 Set-Location .\pilote\TailRemote
 ```
+
+Pour saisir le code dans l’interface de TailRemote, suivre [la procédure graphique](consentement.md#ouvrir-la-fenêtre-weremote). Pour le mode en ligne de commande uniquement, poursuivre ci-dessous.
 
 2. Dans la console, vérifier l'organisation affichée et cliquer sur **Ajouter un poste**. Le code est à usage unique et expire après dix minutes. Le transmettre par un canal de confiance. Fermer la fenêtre masque le code sans l'annuler.
 3. Depuis le profil Windows à inscrire, exécuter les commandes ci-dessous une par une. Remplacer le nom du serveur et ajouter le port si nécessaire. Coller le code à l'invite. La saisie dans la console Windows est masquée.

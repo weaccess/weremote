@@ -11,7 +11,67 @@ function error(message='') {
   $('error').textContent = message;
   $('error').hidden = !message;
 }
+let tracked = null, pinTimer, requesting = false;
+const decisions = {
+  pending: 'En attente de confirmation locale', approved: 'Accord temporaire donné',
+  declined: 'Demande refusée', cancelled: 'Demande annulée', withdrawn: 'Accord retiré', expired: 'Demande expirée'
+};
+function clearRequest() {
+  clearTimeout(pinTimer);
+  tracked = null;
+  $('pin').textContent = $('requestTitle').textContent = '';
+  $('consent').hidden = true;
+}
+function displayRequest() {
+  if (!tracked) return;
+  const device = devices.find(d => d.id === tracked.device && d.request === tracked.id);
+  if (!device) return clearRequest();
+  const active = ['pending','approved'].includes(device.decision);
+  if (device.decision !== 'pending') tracked.pin = '';
+  $('consent').hidden = false;
+  $('requestTitle').textContent = device.name + ' · ' + decisions[device.decision];
+  $('pin').textContent = tracked.pin;
+  $('pin').hidden = !tracked.pin;
+  $('requestNote').textContent = tracked.pin
+    ? 'Communiquez ce code à la personne devant le poste par un canal de confiance. Aucun écran ne sera partagé.'
+    : 'Test de consentement uniquement. Aucun accès au bureau.';
+  $('cancelRequest').textContent = active ? 'Annuler' : 'Fermer';
+  $('requestTime').textContent = active ? 'Échéance à ' + new Date(device.until).toLocaleTimeString('fr-FR') : '';
+}
+async function requestConsent(d, button) {
+  if (requesting || tracked?.pin) return;
+  requesting = true;
+  button.disabled = true;
+  const started = performance.now();
+  const result = await api('devices/' + d.id + '/requests','POST');
+  button.disabled = false;
+  requesting = false;
+  if (!result) return;
+  clearRequest();
+  tracked = {device:d.id, id:result.id, pin:result.pin};
+  // Hide the code even if the SSH tunnel drops during the request.
+  pinTimer = setTimeout(() => {
+    if (tracked?.id === result.id && tracked.pin) {
+      tracked.pin = '';
+      displayRequest();
+      render();
+    }
+  }, 60000 - (performance.now() - started));
+  // Ignore any list response issued before the successful request.
+  version++;
+  await refresh();
+  if (tracked) $('consent').scrollIntoView({block:'nearest'});
+}
+async function cancelRequest(d) {
+  if (await api('devices/' + d.id + '/requests/' + d.request + '/cancel', 'POST')) await refresh();
+}
+$('cancelRequest').onclick = () => {
+  const d = devices.find(row => row.request === tracked?.id);
+  if (d && ['pending','approved'].includes(d.decision)) cancelRequest(d);
+  else clearRequest();
+};
 function logout() {
+  clearRequest();
   generation++;
   key = '';
   devices = [];
@@ -33,6 +93,10 @@ async function api(path, method='GET') {
     if (res.status === 401) {
       logout();
       error('Clé inconnue ou remplacée.');
+      return;
+    }
+    if (res.status === 409) {
+      error('Demande indisponible. Vérifiez que la fenêtre WeRemote du poste est ouverte et disponible.');
       return;
     }
     if (!res.ok) throw Error();
@@ -70,6 +134,23 @@ function render() {
     cell(row,format(d.lastSeen));
     cell(row,format(d.expires));
     const action = row.insertCell();
+    const active = ['pending','approved'].includes(d.decision);
+    if (!inactive && d.available) {
+      const button = document.createElement('button');
+      button.className = 'request';
+      button.textContent = active ? 'Annuler' : 'Demander un accord';
+      button.disabled = !active && !!tracked?.pin;
+      button.onclick = () => active ? cancelRequest(d) : requestConsent(d, button);
+      action.append(button);
+    }
+    if (d.decision && !inactive) {
+      const state = document.createElement('div');
+      state.className = 'decision';
+      state.textContent = decisions[d.decision];
+      badge.after(state);
+    } else if (d.state === 'online' && !d.available) {
+      badge.title = 'Ouvrez WeRemote dans TailRemote et cliquez sur Me rendre disponible.';
+    }
     if (!inactive) {
       const button = document.createElement('button');
       button.className = 'plain danger';
@@ -91,6 +172,7 @@ async function refresh() {
   if (!data || n !== version) return;
   error();
   devices = data.devices;
+  displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
@@ -126,4 +208,12 @@ $('copy').onclick = async () => {
 };
 $('close').onclick = () => $('invitation').close();
 $('invitation').onclose = () => { clearTimeout(timer); $('code').textContent = ''; };
-setInterval(() => { if (key && !$('directory').hidden) refresh(); }, 10000);
+let ticks = 0, polling = false;
+setInterval(async () => {
+  ticks++;
+  if (!key || $('directory').hidden || polling || requesting) return;
+  if (tracked || ticks % 5 === 0) {
+    polling = true;
+    try { await refresh(); } finally { polling = false; }
+  }
+}, 2000);

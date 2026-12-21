@@ -25,6 +25,12 @@
    <div id="tabs"><button data-state="all" aria-pressed="true">Tous</button><button data-state="online">En ligne</button><button data-state="offline">Hors ligne</button><button data-state="inactive">Inactifs</button></div>
    <input type="search" id="search" placeholder="Rechercher un poste" aria-label="Rechercher un poste">
   </div>
+  <section id="consent" class="box" aria-live="polite" hidden>
+   <div class="bar"><strong id="requestTitle"></strong><button class="plain" id="cancelRequest">Annuler</button></div>
+   <p id="requestNote"></p>
+   <output id="pin"></output>
+   <span id="requestTime"></span>
+  </section>
   <div class="box table">
    <table><thead><tr><th>Poste et identifiant</th><th>État</th><th>Vu pour la dernière fois</th><th>Fin de validité</th><th>Action</th></tr></thead><tbody></tbody></table>
    <p id="empty">Aucun poste</p>
@@ -34,9 +40,9 @@
 </main>
 <dialog id="invitation">
  <small>TAILREMOTE · WINDOWS X64</small><h2>Enregistrer un poste</h2>
- <p>Sur le poste à rattacher à <b id="target"></b>, lancez <code>.\tailremote.com weremote enroll serveur[:port]</code> avec l’adresse de votre contrôleur. Collez le code à l’invite.</p>
+ <p>Sur le poste à rattacher à <b id="target"></b>, ouvrez <b>WeRemote</b> dans le panneau Windows de TailRemote. Vérifiez le serveur HTTPS et collez ce code dans le champ « Code à usage unique ».</p>
  <output id="code"></output><p id="expiry"></p>
- <p>Pour signaler la présence, lancez <code>.\tailremote.com weremote online</code>.</p>
+ <p>Cliquez sur <b>Inscrire ce poste</b> puis <b>Me rendre disponible</b>.</p>
  <div class="bar"><button class="plain" id="close">Fermer</button><button id="copy">Copier le code</button></div>
 </dialog>
 </html>

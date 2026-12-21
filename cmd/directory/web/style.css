@@ -17,3 +17,7 @@ th:last-child,td:last-child{text-align:right}.danger,#error{color:var(--warn)}.d
 .online{color:var(--ok)}.expired,.revoked{color:var(--warn)}footer{margin-top:16px}#empty{text-align:center;color:var(--faint);padding:50px 16px}
 dialog::backdrop{background:#07112688}output{display:block;overflow-wrap:anywhere;user-select:all;background:var(--tint);padding:14px;border-radius:10px;font:16px/1.6 monospace}#expiry{font-size:13px;color:var(--faint)}
 @media(max-width:720px){.logo{width:100%}.title{margin:25px 0 15px}#login,dialog{padding:22px}h1{font-size:25px}#tabs button{padding:7px}#search{width:100%}th,td{padding:12px}.table{border-radius:10px}td code{max-width:145px;white-space:normal;overflow-wrap:anywhere}}
+#consent{margin:18px 0;padding:20px 24px;border-left:4px solid var(--accent)}
+#consent p{margin:8px 0;color:var(--faint)}#pin{font:bold 25px monospace;letter-spacing:5px;width:fit-content;padding:6px 15px;margin-bottom:8px}
+[hidden]{display:none!important}.request{font-size:13px;padding:7px 12px;margin-right:8px}.decision,#requestTime{font-size:13px;color:var(--faint)}
+.table th,.table td{padding-inline:14px}.table td:first-child code{max-width:145px;white-space:normal;overflow-wrap:anywhere}

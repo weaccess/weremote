@@ -1,4 +1,4 @@
-// The public listener has only two write-only routes. The separate admin
+// The public listener only serves authenticated device operations. The separate admin
 // listener is published on loopback and accessed through an SSH tunnel.
 package main
 
@@ -83,6 +83,9 @@ func (d directory) adminKey(tenant string, rotate bool) (string, error) {
 		if err == nil {
 			_, err = tx.Exec("DELETE FROM invitations WHERE tenant=$1", tenant)
 		}
+		if err == nil {
+			_, err = tx.Exec("UPDATE devices SET decision='cancelled',pin_hash=NULL WHERE tenant=$1 AND decision IN ('pending','approved')", tenant)
+		}
 	} else {
 		_, err = tx.Exec("INSERT INTO tenants(slug,admin_hash) VALUES ($1,$2)", tenant, digest([]byte(key)))
 	}
@@ -93,11 +96,15 @@ func (d directory) adminKey(tenant string, rotate bool) (string, error) {
 }
 
 type device struct {
-	ID       string     `json:"id"`
-	Name     string     `json:"name"`
-	State    string     `json:"state"`
-	LastSeen *time.Time `json:"lastSeen"`
-	Expires  time.Time  `json:"expires"`
+	Available bool       `json:"available"`
+	Request   string     `json:"request,omitempty"`
+	Decision  string     `json:"decision,omitempty"`
+	Until     *time.Time `json:"until,omitempty"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	State     string     `json:"state"`
+	LastSeen  *time.Time `json:"lastSeen"`
+	Expires   time.Time  `json:"expires"`
 }
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
@@ -105,7 +112,12 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
       WHEN last_seen > now()-interval '45 seconds' THEN 'online'
-      ELSE 'offline' END, last_seen,expires
+      ELSE 'offline' END, last_seen,expires,
+ coalesce(ready_until>now() AND revoked IS NULL AND expires>now(),false),
+ coalesce(request_id,''),
+ CASE WHEN decision IN ('pending','approved') AND (revoked IS NOT NULL OR expires<=now() OR
+    decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
+ decision_until
  FROM devices WHERE tenant=$1 ORDER BY hostname,id`, tenant)
 	if internal(w, err) {
 		return
@@ -114,7 +126,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires)) {
+		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until)) {
 			return
 		}
 		devices = append(devices, dev)
@@ -157,6 +169,8 @@ func (d directory) admin() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
+	mux.HandleFunc("POST /api/devices/{id}/requests", auth(d.request))
+	mux.HandleFunc("POST /api/devices/{id}/requests/{request}/cancel", auth(d.cancel))
 	mux.HandleFunc("POST /api/invitations", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		code := randomHex(32)
 		var until time.Time
@@ -186,7 +200,7 @@ func (d directory) admin() http.Handler {
 		reply(w, map[string]any{"code": code, "expires": until})
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
-		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now() WHERE tenant=$1 AND id=$2 AND revoked IS NULL", tenant, r.PathValue("id"))
+		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), ready_until=NULL, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL", tenant, r.PathValue("id"))
 		if internal(w, err) {
 			return
 		}
@@ -208,6 +222,10 @@ func (d directory) public() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/enroll", d.enroll)
 	mux.HandleFunc("POST /v1/presence", d.presence)
+	mux.HandleFunc("POST /v1/availability", d.availability)
+	mux.HandleFunc("POST /v1/unavailable", d.unavailable)
+	mux.HandleFunc("POST /v1/approve", d.decide)
+	mux.HandleFunc("POST /v1/decline", d.decide)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// TLS proves possession. Trust is established only by enrollment or the
 		// exact previously enrolled DER fingerprint, never by a subject or issuer.
