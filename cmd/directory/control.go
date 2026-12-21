@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -22,6 +23,7 @@ type control struct {
 	viewer             []byte
 	hub                *agent.Hub
 	ice                gateway.ICE
+	display            displaySize
 	offers             chan string
 	answer             chan string
 	done               <-chan struct{}
@@ -31,6 +33,21 @@ type control struct {
 const permitted = ` request_id=$1 AND fingerprint=$2 AND viewer_hash IS NOT NULL
  AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
  AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
+
+type displaySize struct {
+	Width  int `json:"pixelWidth"`
+	Height int `json:"pixelHeight"`
+}
+
+func displayFromHeader(s string) displaySize {
+	w, h, ok := strings.Cut(s, "x")
+	width, e1 := strconv.Atoi(w)
+	height, e2 := strconv.Atoi(h)
+	if !ok || e1 != nil || e2 != nil || width < 320 || height < 320 || width > 16384 || height > 16384 {
+		return displaySize{}
+	}
+	return displaySize{width, height}
+}
 
 func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("request")
@@ -60,6 +77,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	}
 	defer relay.Close()
 	c.ice = ice
+	c.display = displayFromHeader(r.Header.Get("X-WeRemote-Display"))
 	if !d.pilot.active.CompareAndSwap(nil, c) {
 		w.WriteHeader(409)
 		return
@@ -129,7 +147,10 @@ func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
 			w.WriteHeader(409)
 			return
 		}
-		reply(w, c.ice)
+		reply(w, struct {
+			gateway.ICE
+			Display displaySize `json:"display"`
+		}{c.ice, c.display})
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65535))

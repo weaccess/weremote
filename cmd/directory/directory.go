@@ -87,7 +87,7 @@ func (d directory) adminKey(tenant string, rotate bool) (string, error) {
 			_, err = tx.Exec("DELETE FROM invitations WHERE tenant=$1", tenant)
 		}
 		if err == nil {
-			_, err = tx.Exec("UPDATE devices SET decision='cancelled',pin_hash=NULL WHERE tenant=$1 AND decision IN ('pending','approved')", tenant)
+			_, err = tx.Exec("UPDATE devices SET decision='cancelled',pin_hash=NULL WHERE tenant=$1 AND decision IN ('pending','confirming','approved')", tenant)
 		}
 	} else {
 		_, err = tx.Exec("INSERT INTO tenants(slug,admin_hash) VALUES ($1,$2)", tenant, digest([]byte(key)))
@@ -119,7 +119,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
       ELSE 'offline' END, last_seen,expires,
  coalesce(ready_until>now() AND revoked IS NULL AND expires>now(),false),
  coalesce(request_id,''),
- CASE WHEN decision IN ('pending','approved') AND (revoked IS NOT NULL OR expires<=now() OR
+ CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
  decision_until,control_capable
  FROM devices WHERE tenant=$1 ORDER BY hostname,id`, tenant)
@@ -142,7 +142,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "app.js", "viewer.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "style.css", "app.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"
@@ -180,6 +180,7 @@ func (d directory) admin() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/devices/{id}/control/{request}", auth(d.view))
 	mux.HandleFunc("PUT /api/devices/{id}/control/{request}", auth(d.view))
+	mux.HandleFunc("POST /api/devices/{id}/control/{request}/unlock", auth(d.unlock))
 	mux.HandleFunc("POST /api/devices/{id}/requests/{request}/cancel", auth(d.cancel))
 	mux.HandleFunc("POST /api/invitations", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		code := randomHex(32)
@@ -236,6 +237,7 @@ func (d directory) public() http.Handler {
 	mux.HandleFunc("POST /v1/availability", d.availability)
 	mux.HandleFunc("POST /v1/unavailable", d.unavailable)
 	mux.HandleFunc("POST /v1/approve", d.decide)
+	mux.HandleFunc("POST /v1/share", d.share)
 	mux.HandleFunc("POST /v1/decline", d.decide)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// TLS proves possession. Trust is established only by enrollment or the

@@ -1,5 +1,6 @@
 // The codec and input-sender modules are unmodified TailRemote v2.3.2 (AGPL).
 import {setViewerOffer, sortVideoCodecs, codecName} from './codec.js';
+import {attachTools} from './tools.js';
 import {inputSender} from './input-sender.js';
 
 const $ = id => document.getElementById(id);
@@ -71,11 +72,35 @@ export function openViewer(request, key, stop) {
   const status = text => { if (!signal.aborted) $('viewerStatus').textContent=text; };
   const path = '/api/devices/'+request.device+'/control/'+request.id;
   const headers = {Authorization:'Bearer '+key,'X-WeRemote-Viewer':request.ticket};
-  let pc, timer;
+  let pc, timer, statsTimer, noticeTimer;
+  function notice(message) {
+    status(message);
+    clearTimeout(noticeTimer);
+    noticeTimer=setTimeout(()=>status(''),3200);
+  }
+  let previous;
+  async function stats() {
+    if(signal.aborted || !video.videoWidth) return;
+    try {
+      const report=await pc.getStats();
+      const stream=[...report.values()].find(s=>s.type==='inbound-rtp' && s.kind==='video');
+      if(!stream || signal.aborted) return;
+      const codec=codecName(report.get(stream.codecId)?.mimeType || '');
+      const lines=[video.videoWidth+' × '+video.videoHeight+' · '+codec];
+      if(previous && stream.timestamp>previous.timestamp) {
+        const rate=(stream.bytesReceived-previous.bytesReceived)*8/(stream.timestamp-previous.timestamp)/1000;
+        lines.push(rate.toFixed(1)+' Mbit/s · '+Math.round(stream.framesPerSecond || 0)+' i/s');
+      }
+      previous=stream;
+      $('streamInfo').textContent=lines.join('\n');
+    } catch { /* Stats can disappear while closing a session. */ }
+  }
   function close() {
     if (signal.aborted) return;
     life.abort();
     clearTimeout(timer);
+    clearTimeout(noticeTimer);
+    clearInterval(statsTimer);
     pc?.close();
     video.srcObject=null;
     if (document.fullscreenElement===panel) document.exitFullscreen().catch(()=>{});
@@ -84,6 +109,11 @@ export function openViewer(request, key, stop) {
   panel.hidden=false;
   panel.scrollIntoView({block:'nearest'});
   $('leave').addEventListener('click',stop,{signal});
+  document.addEventListener('fullscreenchange',()=>{
+    $('expand').querySelector('.btnLabel').textContent=document.fullscreenElement===panel?'Quitter':'Plein écran';
+    video.focus({preventScroll:true});
+  },{signal});
+  $('expand').querySelector('.btnLabel').textContent='Plein écran';
   $('expand').addEventListener('click',()=>{
     (document.fullscreenElement ? document.exitFullscreen() : panel.requestFullscreen()).catch(()=>{});
   },{signal});
@@ -97,25 +127,40 @@ export function openViewer(request, key, stop) {
       await new Promise(resolve=>setTimeout(resolve,400));
     }
     if (!ice || signal.aborted) throw Error();
-    pc=new RTCPeerConnection({iceServers:[ice],iceTransportPolicy:'relay'});
+    const {display,...turn}=ice;
+    pc=new RTCPeerConnection({iceServers:[turn],iceTransportPolicy:'relay'});
     const input=pc.createDataChannel('input');
     const mouse=pc.createDataChannel('mouse',{ordered:false,maxRetransmits:0});
     attachInput(input,mouse,signal);
-    pc.ontrack=e=>{ if (!signal.aborted) video.srcObject=new MediaStream([e.track]); };
+    attachTools(input,signal,notice);
+    pc.ontrack=e=>{
+      if(!signal.aborted) (e.track.kind==='audio'?$('audio'):video).srcObject=new MediaStream([e.track]);
+    };
     pc.onconnectionstatechange=()=>{
       if(pc.connectionState==='failed') status('Connexion interrompue. Vérifiez le tunnel SSH sur 28789.');
     };
     video.addEventListener('playing',()=>{
       clearTimeout(timer);
-      status('Bureau distant · Cliquez dans l’image pour agir');
+      notice('Bureau distant · Cliquez dans l’image pour agir');
+      stats();
+      if (!statsTimer) statsTimer=setInterval(stats,1500);
     },{signal});
     const tr=pc.addTransceiver('video',{direction:'recvonly'});
     const codecs=RTCRtpReceiver.getCapabilities('video').codecs;
     const hevc=codecs.some(c=>['H265','HEVC'].includes(codecName(c.mimeType)));
     const preferred=hevc?'H265':'H264';
     tr.setCodecPreferences(sortVideoCodecs(codecs,preferred,hevc));
-    await setViewerOffer(pc,{pixelWidth:1920,pixelHeight:1080},30,preferred);
-    const body=pc.localDescription.sdp.replace(/^a=candidate:.*\r\n/gm,'');
+    pc.addTransceiver('audio',{direction:'recvonly'});
+    const physical=n=>Math.min(16384,Math.max(320,2*Math.floor(n*window.devicePixelRatio/2)));
+    const width=physical(window.screen.width), height=physical(window.screen.height);
+    const geometry=display?.pixelWidth && display.pixelHeight ? display : {pixelWidth:width,pixelHeight:height};
+    // Probe both decoders, including AVC when HEVC was offered but unavailable on the host.
+    const {hevcLevel}=await setViewerOffer(pc,geometry,30,'auto');
+    let body=pc.localDescription.sdp.replace(/^a=candidate:.*\r\n/gm,'');
+    if (['auto','native'].includes(request.quality)) {
+      const profile='a=x-weremote-video:'+request.quality+' '+width+' '+height+' '+(hevcLevel || 0);
+      body=body.replace(/\r\nm=/,'\r\n'+profile+'\r\nm=');
+    }
     const res=await fetch(path,{method:'PUT',headers,body,signal,redirect:'error'});
     if(!res.ok) throw Error();
     const {sdp}=await res.json();

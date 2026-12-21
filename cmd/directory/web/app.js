@@ -14,6 +14,7 @@ function error(message='') {
 }
 let tracked = null, pinTimer, requesting = false;
 const decisions = {
+  confirming: 'Code à saisir', invalid: 'Code incorrect · Demande annulée',
   pending: 'En attente de confirmation locale', approved: 'Accord temporaire donné',
   declined: 'Demande refusée', cancelled: 'Demande annulée', withdrawn: 'Accord retiré', expired: 'Demande expirée'
 };
@@ -21,6 +22,9 @@ function clearRequest() {
   tracked?.viewer?.close();
   clearTimeout(pinTimer);
   tracked = null;
+  $('unlock').hidden=true;
+  $('passcode').value='';
+  $('passcode').setCustomValidity('');
   $('pin').textContent = $('requestTitle').textContent = '';
   $('consent').hidden = true;
 }
@@ -28,7 +32,7 @@ function displayRequest() {
   if (!tracked) return;
   const device = devices.find(d => d.id === tracked.device && d.request === tracked.id);
   if (!device) return clearRequest();
-  const active = ['pending','approved'].includes(device.decision);
+  const active = ['pending','confirming','approved'].includes(device.decision);
   if (device.decision !== 'pending') tracked.pin = '';
   $('consent').hidden = false;
   $('requestTitle').textContent = device.name + ' · ' + decisions[device.decision];
@@ -37,10 +41,19 @@ function displayRequest() {
   $('requestNote').textContent = tracked.pin
     ? 'Communiquez ce code à la personne devant le poste par un canal de confiance. Aucun écran ne sera partagé.'
     : 'Test de consentement uniquement. Aucun accès au bureau.';
+  tracked.active=active;
+  const unlock=!!tracked.ticket && device.decision==='confirming';
+  if (!unlock) $('passcode').value='';
+  if (unlock && $('unlock').hidden) {
+    $('unlock').hidden=false;
+    $('passcode').focus();
+  }
+  $('unlock').hidden=!unlock;
   if (tracked.ticket) {
-    $('requestNote').textContent = tracked.pin
-      ? 'Prise en main · Communiquez ce code à la personne devant le poste. Elle doit autoriser le partage de l’écran, du clavier et de la souris.'
-      : 'Prise en main limitée à 60 secondes.';
+    $('requestNote').textContent = device.decision==='pending'
+      ? 'Demandez à la personne devant le poste de choisir ses options, de cliquer sur Partager puis de vous dicter le code.'
+      : unlock ? 'Saisissez les six caractères communiqués par la personne devant le poste. Une seule tentative.'
+      : active ? 'Prise en main limitée à 60 secondes.' : 'Pour vous reconnecter, lancez une nouvelle demande.';
     if (!active) tracked.viewer?.close();
     if (device.decision === 'approved' && !tracked.viewer) {
       tracked.viewer = openViewer(tracked, key, () => cancelRequest(device));
@@ -50,7 +63,7 @@ function displayRequest() {
   $('requestTime').textContent = active ? 'Échéance à ' + new Date(device.until).toLocaleTimeString('fr-FR') : '';
 }
 async function requestConsent(d, button, control=false) {
-  if (requesting || tracked?.pin || tracked?.viewer?.active) return;
+  if (requesting || tracked?.active) return;
   requesting = true;
   button.disabled = true;
   const started = performance.now();
@@ -59,7 +72,7 @@ async function requestConsent(d, button, control=false) {
   requesting = false;
   if (!result) return;
   clearRequest();
-  tracked = {device:d.id, id:result.id, pin:result.pin, ticket:result.ticket};
+  tracked = {device:d.id, id:result.id, pin:result.pin, ticket:result.ticket,active:true,quality:$('quality').value};
   // Hide the code even if the SSH tunnel drops during the request.
   pinTimer = setTimeout(() => {
     if (tracked?.id === result.id && tracked.pin) {
@@ -73,13 +86,32 @@ async function requestConsent(d, button, control=false) {
   await refresh();
   if (tracked) $('consent').scrollIntoView({block:'nearest'});
 }
+$('unlock').onsubmit=async e=>{
+  e.preventDefault();
+  const request=tracked;
+  const code=$('passcode').value.toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+  if(!/^[0-9A-HJKMNP-TV-Z]{6}$/.test(code)){
+    $('passcode').setCustomValidity('Saisissez les six caractères du poste.');
+    $('passcode').reportValidity();
+    return;
+  }
+  if (!request?.ticket || request.checking) return;
+  request.checking=true;
+  $('passcode').value='';
+  const result=await api('devices/'+request.device+'/control/'+request.id+'/unlock','POST',{
+    'X-WeRemote-Viewer':request.ticket,'X-WeRemote-Code':code
+  });
+  request.checking=false;
+  if(request===tracked && result) await refresh();
+};
+$('passcode').oninput=()=>$('passcode').setCustomValidity('');
 async function cancelRequest(d) {
   if (tracked?.id === d.request) tracked.viewer?.close();
   if (await api('devices/' + d.id + '/requests/' + d.request + '/cancel', 'POST')) await refresh();
 }
 $('cancelRequest').onclick = () => {
   const d = devices.find(row => row.request === tracked?.id);
-  if (d && ['pending','approved'].includes(d.decision)) cancelRequest(d);
+  if (d && ['pending','confirming','approved'].includes(d.decision)) cancelRequest(d);
   else clearRequest();
 };
 function abandon() {
@@ -106,10 +138,10 @@ function logout() {
   error();
 }
 $('logout').onclick = logout;
-async function api(path, method='GET') {
+async function api(path, method='GET', extra={}) {
   const request = generation;
   try {
-    const res = await fetch('/api/' + path, {method, headers:{Authorization:'Bearer ' + key}, redirect:'error', signal:AbortSignal.timeout(8000)});
+    const res = await fetch('/api/' + path, {method, headers:{Authorization:'Bearer ' + key,...extra}, redirect:'error', signal:AbortSignal.timeout(8000)});
     if (generation !== request) return;
     if (res.status === 401) {
       logout();
@@ -155,12 +187,12 @@ function render() {
     cell(row,format(d.lastSeen));
     cell(row,format(d.expires));
     const action = row.insertCell();
-    const active = ['pending','approved'].includes(d.decision);
+    const active = ['pending','confirming','approved'].includes(d.decision);
     if (!inactive && d.available) {
       const button = document.createElement('button');
       button.className = 'request';
       button.textContent = active ? 'Annuler' : 'Demander un accord';
-      button.disabled = !active && !!(tracked?.pin || tracked?.viewer?.active);
+      button.disabled = !active && !!(tracked?.active);
       if (!active && d.control) {
         const connect = document.createElement('button');
         connect.className = 'request connect';

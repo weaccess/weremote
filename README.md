@@ -2,7 +2,7 @@
 
 ## Prise en main depuis l’annuaire
 
-Le [guide du POC Windows](docs/controle.md) décrit le bouton **Connecter**, la confirmation locale et les deux redirections SSH.
+Dans l’annuaire, **Connecter** envoie une demande au poste. Après un clic sur **Partager**, Windows affiche un code à usage unique que l’administrateur saisit dans le navigateur. Le [guide du POC Windows](docs/controle.md) détaille les deux redirections SSH, les profils vidéo, le choix du moniteur, le zoom et les autorisations de partage du son et du texte.
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
@@ -112,6 +112,6 @@ Si Chromium est installé ailleurs, définir la variable `CHROMIUM` avec le chem
 
 ## Périmètre et licences
 
-Le laboratoire expose un seul poste synthétique et une identité locale. Le serveur Headscale optionnel reste séparé du flux vidéo. Les comptes WeRemote, l’annuaire durable et la prise en main d’un poste réel restent à réaliser. Garder la console et le relais TURN sur la boucle locale. Seule l’entrée WSS avec authentification mutuelle du pilote Windows est prévue pour une exposition temporaire.
+Le laboratoire expose un seul poste synthétique et une identité locale. Le serveur Headscale optionnel reste séparé du flux vidéo. Le pilote avec annuaire PostgreSQL et prise en main Windows est distinct du laboratoire. Les comptes individuels d’administration restent à réaliser. Garder la console et le relais TURN sur la boucle locale. Seule l’entrée WSS avec authentification mutuelle du pilote Windows est prévue pour une exposition temporaire.
 
 TailRTC et le module web de négociation proviennent de [TailRemote v2.3.2 par Lewis Orton](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f), sous [AGPL-3.0](https://github.com/LewisOrton/tailremote/blob/38c2dde9fd7676e7f7ddf83206569d984089899f/LICENSE). La compilation native extrait les sources dans `.build/src-<révision>/` et copie la licence à côté de l’exécutable. Le relais utilise [Pion TURN](https://github.com/pion/turn) sous licence MIT. Avant diffusion, déterminer les obligations de fourniture du code source de l’ensemble et les conditions de distribution des dépendances.

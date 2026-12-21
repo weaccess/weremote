@@ -1,6 +1,7 @@
 """Isolated multi-tenant Compose test. Requires Docker, OpenSSL and Playwright."""
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -161,6 +162,36 @@ def check(folder, compose):
     assert decision(req) == 409
     assert ready() == (None, None)
     print('PASS: consent isolation, one-time code, refusal, withdrawal, expiry, disconnect and rotation')
+    control = '/api/devices/' + alpha[0]['id'] + '/control'
+    cap = {'X-WeRemote-Capability': 'control-v2'}
+    code = 'G7SZ01'
+
+    def share(rid, client=winner):
+        return call('POST', '/v1/share', client=client, extra={
+            **cap, 'X-WeRemote-Request': rid,
+            'X-WeRemote-Code-Hash': hashlib.sha256((rid+code).encode()).hexdigest()})[0]
+
+    assert call('POST', control, a)[0] == 409
+    assert call('POST', '/v1/availability', client=winner, extra=cap)[0] == 204
+    for wrong in (True, False):
+        status, req = call('POST', control, a)
+        assert status == 200 and not req['pin']
+        rid = req['id']
+        unlock = control + '/' + rid + '/unlock'
+        creds = {'X-WeRemote-Viewer': req['ticket'], 'X-WeRemote-Code':code}
+        assert call('POST', unlock, a, extra=creds)[0] == 409
+        assert share(rid, other) == 409 and share(rid) == 204
+        assert share(rid) == 409 and devices(a)[0]['decision']=='confirming'
+        assert decision({'id':rid,'pin':'123456'}) == 409
+        assert call('POST', unlock, new_b, extra=creds)[0] == 409
+        assert call('POST', unlock, a, extra={**creds, 'X-WeRemote-Viewer':'1'*64})[0] == 409
+        if wrong:
+            assert call('POST', unlock, a, extra={**creds,'X-WeRemote-Code':'ABC123'})[1]['decision']=='invalid'
+        else:
+            sql("UPDATE devices SET decision_until=now() WHERE tenant='alpha'")
+        assert call('POST', unlock, a, extra=creds)[0] == 409
+    ready()
+    print('PASS: request-bound device codes, tenant isolation, single use and expiry')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
         page = browser.new_page()
@@ -182,7 +213,6 @@ def check(folder, compose):
             import socket
             import threading
 
-            cap = {'X-WeRemote-Capability': 'control-v1'}
             assert call('POST', '/v1/availability', client=winner, extra=cap)[0] == 204
             page.reload()
             page.fill('#key', a)
@@ -190,14 +220,23 @@ def check(folder, compose):
             page.wait_for_selector('.connect')
             page.evaluate("""() => {
                 window.messages = []
+                window.receiveTool = data => inputChannel.dispatchEvent(new MessageEvent('message', {data}))
+                window.clipText = 'Depuis Chromium'
+                Object.defineProperty(navigator, 'clipboard', {value: {
+                  readText: async () => window.clipText,
+                  writeText: async text => { window.clipText=text }
+                }})
                 const send = RTCDataChannel.prototype.send
                 RTCDataChannel.prototype.send = function(data) {
-                  window.messages.push([this.label, new Uint8Array(data)[0]])
+                  if (this.label==='input') window.inputChannel=this
+                  window.messages.push([this.label, typeof data==='string'?data:new Uint8Array(data)[0]])
                   return send.call(this, data)
                 }
             }""")
+            page.select_option('#quality', 'native')
             page.click('.connect')
-            page.wait_for_selector('#pin:visible')
+            page.wait_for_selector('#consent:visible')
+            assert page.is_hidden('#pin')
             _, headers = call('POST', '/v1/availability', client=winner, extra=cap)
             assert headers['X-WeRemote-Mode'] == 'control'
             rid = headers['X-WeRemote-Request']
@@ -212,17 +251,22 @@ def check(folder, compose):
                     assert e.response.status_code == 403
 
             forbidden(winner)
-            assert decision({'id': rid, 'pin':page.inner_text('#pin')}) == 409
-            status, approval = call('POST', '/v1/approve', client=winner, extra={
-                **cap, 'X-WeRemote-Request':rid, 'X-WeRemote-Code':page.inner_text('#pin')})
-            assert status == 204 and approval['X-WeRemote-Mode'] == 'control'
+            assert share(rid) == 204
+            forbidden(winner)
+            page.wait_for_selector('#passcode:visible')
+            page.fill('#passcode','g7s-zol')
+            page.click('#unlock button')
+            page.wait_for_selector('#viewer:visible')
+            assert devices(a)[0]['decision']=='approved'
             forbidden(other)
-            with connect(url, ssl=clients[winner], proxy=None, compression=None, close_timeout=1) as ws:
+            with connect(url, ssl=clients[winner], proxy=None, compression=None, close_timeout=1,
+                         additional_headers={'X-WeRemote-Display':'3840x2160'}) as ws:
                 forbidden(winner)
                 assert call('GET', path, new_b)[0] == 404
                 assert call('GET', path, a)[0] == 404
                 offer = ws.recv(timeout=9)
                 assert 'candidate:' not in offer
+                assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
                 with subprocess.Popen(['./probe'], cwd=ROOT / '.build', stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
                     try:
                         probe.stdin.write(offer.encode())
@@ -266,10 +310,50 @@ def check(folder, compose):
                             page.click('video')
                             page.keyboard.press('a')
                             assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
-                            assert decision({'id':rid,'pin':''}, approve=False) == 204
+                            assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:list")')
+                            page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
+                            assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
+                            page.click('#sound')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
+                            page.click('#sound')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
+                            page.evaluate("receiveTool('wr:text:non sollicité')")
+                            assert page.evaluate('clipText') == 'Depuis Chromium'
+                            page.click('#clipboardButton')
+                            page.click('#toHost')
+                            page.wait_for_function('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                            page.evaluate("receiveTool('wr:written')")
+                            page.click('#fromHost')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
+                            page.evaluate("receiveTool('wr:text:Texte reçu')")
+                            page.wait_for_function("clipText === 'Texte reçu'")
+                            page.evaluate("clipText='é'.repeat(8193)")
+                            page.click('#toHost')
+                            page.wait_for_selector('#clipResult:has-text("trop long")')
+                            assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
+                            page.click('#clipboardButton')
+                            print('PASS: audio controls, explicit text exchange, unsolicited and oversized text blocked (simulated host)')
+                            page.click('[data-display-id="1"]')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
+                            page.click('#qualityButton')
+                            page.select_option('#scale','actual')
+                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
+                            page.select_option('#scale','150')
+                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
+                            page.select_option('#scale','fit')
+                            page.click('#qualityButton')
+                            page.click('#expand')
+                            page.wait_for_selector('#viewer:fullscreen')
+                            page.wait_for_timeout(200)
+                            assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
+                            page.click('#leave')
                             assert ended.wait(3)
                             page.wait_for_selector('#viewer',state='hidden')
-                            print('PASS: authenticated control, native TailRTC video, pointer and key events, local stop')
+                            assert page.evaluate("document.getElementById('audio').srcObject === null")
+                            assert not page.locator('[data-display-id]').count()
+                            print('PASS: monitor controls, scale, fullscreen and cleanup')
+                            print('PASS: authenticated control, native TailRTC video, pointer and key events, viewer stop')
                     finally:
                         probe.terminate()
             ready()

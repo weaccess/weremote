@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
@@ -35,16 +36,18 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 		return
 	}
 	id := randomHex(16)
-	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if internal(w, err) {
-		return
-	}
-	pin := fmt.Sprintf("%06d", n)
-	var ticket string
-	var hash []byte
+	var pin, ticket string
+	var hash, pinHash []byte
 	if r.PathValue("kind") == "control" {
 		ticket = randomHex(32)
 		hash = digest([]byte(ticket))
+	} else {
+		n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+		if internal(w, err) {
+			return
+		}
+		pin = fmt.Sprintf("%06d", n)
+		pinHash = digest([]byte(id + pin))
 	}
 	var until time.Time
 	err = tx.QueryRowContext(ctx, `
@@ -52,8 +55,8 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
- AND (decision IS NULL OR decision NOT IN ('approved','pending') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, digest([]byte(id+pin)), hash).Scan(&until)
+ AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -66,7 +69,7 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 
 func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string) {
 	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET decision='cancelled',pin_hash=NULL
- WHERE tenant=$1 AND id=$2 AND request_id=$3 AND decision IN ('pending','approved')
+ WHERE tenant=$1 AND id=$2 AND request_id=$3 AND decision IN ('pending','confirming','approved')
  AND decision_until>now() AND revoked IS NULL`, tenant, r.PathValue("id"), r.PathValue("request"))
 	if internal(w, err) {
 		return
@@ -85,11 +88,11 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	var control bool
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
  last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
- decision=CASE WHEN decision IN ('approved','pending') AND
+ decision=CASE WHEN decision IN ('pending','confirming','approved') AND
  (ready_until<=now() OR decision_until<=now()) THEN 'expired' ELSE decision END,
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()
- RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v1").Scan(&org, &id, &state, &control)
+ RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2").Scan(&org, &id, &state, &control)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
@@ -103,7 +106,7 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 func deviceReply(w http.ResponseWriter, org, id, state string, control bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-WeRemote-Organization", org)
-	if state == "pending" || state == "approved" {
+	if state == "pending" || state == "confirming" || state == "approved" {
 		if control {
 			w.Header().Set("X-WeRemote-Mode", "control")
 		}
@@ -115,7 +118,7 @@ func deviceReply(w http.ResponseWriter, org, id, state string, control bool) {
 
 func (d directory) unavailable(w http.ResponseWriter, r *http.Request) {
 	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,last_seen=NULL,pin_hash=NULL,
- decision=CASE WHEN decision IN ('pending','approved') THEN 'cancelled' ELSE decision END
+ decision=CASE WHEN decision IN ('pending','confirming','approved') THEN 'cancelled' ELSE decision END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw))
 	if internal(w, err) {
 		return
@@ -140,13 +143,13 @@ func (d directory) decide(w http.ResponseWriter, r *http.Request) {
 	// Consume the code even on a wrong guess. No approval can survive
 	// cancellation, revocation, lease expiry, or a previous decision.
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
- decision=CASE WHEN NOT $3 AND decision='approved' THEN 'withdrawn'
+ decision=CASE WHEN NOT $3 AND decision IN ('confirming','approved') THEN 'withdrawn'
                WHEN $3 AND pin_hash=$4 THEN 'approved' ELSE 'declined' END,
  pin_hash=NULL,decision_until=clock_timestamp()+interval '60 seconds'
  WHERE fingerprint=$1 AND request_id=$2 AND revoked IS NULL
  AND expires>clock_timestamp() AND ready_until>clock_timestamp() AND decision_until>clock_timestamp()
- AND (decision='pending' OR (NOT $3 AND decision='approved'))
- AND (viewer_hash IS NULL OR $5 OR NOT $3) RETURNING tenant,decision,viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), id, approve, digest([]byte(id+pin)), r.Header.Get("X-WeRemote-Capability") == "control-v1").Scan(&org, &state, &control)
+ AND (decision='pending' OR (NOT $3 AND decision IN ('confirming','approved')))
+ AND (viewer_hash IS NULL OR NOT $3) RETURNING tenant,decision,viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), id, approve, digest([]byte(id+pin))).Scan(&org, &state, &control)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -159,4 +162,58 @@ func (d directory) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deviceReply(w, org, id, state, control)
+}
+
+// A local click registers a fresh proof. No screen data is exchanged yet.
+func (d directory) share(w http.ResponseWriter, r *http.Request) {
+	id := r.Header.Get("X-WeRemote-Request")
+	proof, err := hex.DecodeString(r.Header.Get("X-WeRemote-Code-Hash"))
+	if !requestID.MatchString(id) || err != nil || len(proof) != 32 || r.Header.Get("X-WeRemote-Capability") != "control-v2" {
+		w.WriteHeader(400)
+		return
+	}
+	var org string
+	err = d.db.QueryRowContext(r.Context(), `UPDATE devices SET decision='confirming', pin_hash=$3,
+ decision_until=clock_timestamp()+interval '60 seconds'
+ WHERE fingerprint=$1 AND request_id=$2 AND revoked IS NULL AND expires>clock_timestamp()
+ AND ready_until>clock_timestamp() AND decision_until>clock_timestamp() AND decision='pending'
+ AND control_capable AND viewer_hash IS NOT NULL AND pin_hash IS NULL
+ RETURNING tenant`, digest(r.TLS.PeerCertificates[0].Raw), id, proof).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(409)
+		return
+	}
+	if !internal(w, err) {
+		deviceReply(w, org, id, "confirming", true)
+	}
+}
+
+var directCode = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{6}$`)
+
+// The ticket binds the single attempt to the originating browser. An old test
+// PIN, another tenant or a different device cannot unlock this session.
+func (d directory) unlock(w http.ResponseWriter, r *http.Request, tenant string) {
+	id := r.PathValue("request")
+	code := r.Header.Get("X-WeRemote-Code")
+	ticket := r.Header.Get("X-WeRemote-Viewer")
+	if !requestID.MatchString(id) || !tokenRE.MatchString(ticket) || !directCode.MatchString(code) {
+		w.WriteHeader(400)
+		return
+	}
+	var state string
+	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
+ decision=CASE WHEN pin_hash=$5 THEN 'approved' ELSE 'invalid' END, pin_hash=NULL,
+ decision_until=clock_timestamp()+interval '60 seconds'
+ WHERE tenant=$1 AND id=$2 AND request_id=$3 AND viewer_hash=$4 AND decision='confirming'
+ AND NOT control_used AND revoked IS NULL AND expires>clock_timestamp()
+ AND ready_until>clock_timestamp() AND decision_until>clock_timestamp()
+ RETURNING decision`, tenant, r.PathValue("id"), id, digest([]byte(ticket)), digest([]byte(id+code))).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(409)
+		return
+	}
+	if internal(w, err) {
+		return
+	}
+	reply(w, map[string]string{"decision": state})
 }

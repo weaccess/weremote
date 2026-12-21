@@ -23,6 +23,13 @@
   <button id="invite">＋ Ajouter un poste</button></div>
   <div class="bar filters">
    <div id="tabs"><button data-state="all" aria-pressed="true">Tous</button><button data-state="online">En ligne</button><button data-state="offline">Hors ligne</button><button data-state="inactive">Inactifs</button></div>
+   <label class="profile">Qualité vidéo
+    <select id="quality" title="Appliquée à la prochaine session">
+     <option value="auto">Automatique</option>
+     <option value="native">Définition native</option>
+     <option value="eco">Économique</option>
+    </select>
+   </label>
    <input type="search" id="search" placeholder="Rechercher un poste" aria-label="Rechercher un poste">
   </div>
   <section id="consent" class="box" aria-live="polite" hidden>
@@ -30,12 +37,100 @@
    <p id="requestNote"></p>
    <output id="pin"></output>
    <span id="requestTime"></span>
+   <form id="unlock" hidden>
+    <label for="passcode">Code affiché sur le poste</label>
+    <input id="passcode" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ABC-123" required>
+    <button>Valider et ouvrir</button>
+   </form>
    <div id="viewer" hidden>
-    <div class="bar"><strong id="viewerStatus" role="status"></strong>
-     <button id="leave">Arrêter la session</button></div>
-    <video muted playsinline autoplay tabindex="0" aria-label="Bureau distant"></video>
-    <div class="bar"><span>Cliquez dans l’image pour utiliser le clavier. Échap libère le clavier.</span>
-     <button class="plain" id="expand">Plein écran</button></div>
+    <div id="stage">
+     <div id="desktopExtent" hidden aria-hidden="true"></div>
+     <video id="screen" muted playsinline autoplay tabindex="0" aria-label="Bureau distant"></video>
+     <audio id="audio"></audio>
+    </div>
+      <nav id="toolbar" aria-label="Commandes du bureau">
+        <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Épingler la barre" title="Garder la barre visible">
+          <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
+            <path d="M8 8.75v4.5" />
+          </svg>
+        </button>
+        <button id="displayButton" aria-haspopup="dialog" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5" />
+            <path d="M5.5 13.75h5M8 11v2.75" />
+          </svg>
+          <span class="btnLabel">Écran</span>
+          <span class="badgeDot" id="displayMismatchDot" hidden aria-hidden="true"></span>
+        </button>
+        <div id="displaySwitcher" hidden>
+          <span class="divider" aria-hidden="true"></span>
+          <div id="displaySwitcherItems" role="group" aria-label="Écrans"></div>
+          <button type="button" id="displayMoreButton" class="disp-more" aria-haspopup="dialog" aria-expanded="false" aria-label="Choisir un écran" title="Choisir un écran">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.25 6.25 8 10l3.75-3.75" />
+            </svg>
+          </button>
+          <span class="divider" aria-hidden="true"></span>
+        </div>
+        <button id="qualityButton" aria-haspopup="dialog" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 4.5h7m2.5 0h1.5M2.5 11.5h1.5m2.5 0h7" />
+            <circle cx="10.75" cy="4.5" r="1.5" />
+            <circle cx="5.25" cy="11.5" r="1.5" />
+          </svg>
+          <span class="btnLabel">Échelle</span>
+        </button>
+        <button id="sound" aria-pressed="false" disabled>
+          <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
+            <path d="m11 6 3 4m0-4-3 4" />
+          </svg>
+          <svg class="icon icon-on" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
+            <path d="M10.75 5.75a3.2 3.2 0 0 1 0 4.5M12.75 4a5.7 5.7 0 0 1 0 8" />
+          </svg>
+          <span class="btnLabel">Son</span>
+        </button>
+
+        <button id="clipboardButton" aria-expanded="false" title="Presse-papiers" disabled>
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="10" height="11" rx="1.5"/><rect x="6" y="1" width="4" height="3" rx="1"/></svg>
+          <span class="btnLabel">Texte</span>
+        </button>
+        <span class="divider"></span>
+        <button id="expand" aria-label="Basculer en plein écran">
+          <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
+          </svg>
+          <svg class="icon icon-exit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
+          </svg>
+          <span class="btnLabel">Plein écran</span>
+        </button>
+        <button id="leave">Arrêter</button>
+      </nav>
+    <button id="revealBar" hidden aria-label="Afficher les commandes" title="Afficher les commandes"></button>
+    <div class="flyout" id="displays" role="dialog" aria-label="Écrans disponibles" hidden></div>
+    <div class="flyout" id="scalePanel" role="dialog" aria-label="Échelle" hidden>
+     <label>Échelle
+      <select id="scale">
+       <option value="fit">Adapter à la fenêtre</option>
+       <option value="actual">100 % · Pixels réels</option>
+       <option value="125">125 %</option>
+       <option value="150">150 %</option>
+       <option value="200">200 %</option>
+      </select>
+     </label>
+     <span id="streamInfo"></span>
+    </div>
+    <div class="flyout" id="clipboard" role="dialog" aria-label="Presse-papiers texte" hidden>
+     <strong>Presse-papiers texte</strong>
+     <p>Copiez le texte sur le poste de départ, puis choisissez le sens du transfert. Collez ensuite avec Ctrl+V sur le poste d’arrivée.</p>
+     <button id="toHost">Ce navigateur → PC distant</button>
+     <button id="fromHost">PC distant → Ce navigateur</button>
+     <span id="clipResult" role="status"></span>
+    </div>
+    <div id="viewerStatus" role="status"></div>
    </div>
   </section>
   <div class="box table">
