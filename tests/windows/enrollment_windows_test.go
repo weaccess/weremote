@@ -82,6 +82,11 @@ func TestNativeEnrollment(t *testing.T) {
 			idOK := r.Header.Get("X-WeRemote-Request") == requestID
 			switch {
 			case r.URL.Path == "/v1/availability":
+				if gui == "waiting" {
+					gui = "ready"
+				} else if gui == "ready" {
+					gui = "pending"
+				}
 			case r.URL.Path == "/v1/approve" && gui == "pending" && idOK && r.Header.Get("X-WeRemote-Code") == "123456":
 				gui = "approved"
 			case r.URL.Path == "/v1/decline" && gui == "approved" && idOK:
@@ -123,7 +128,7 @@ func TestNativeEnrollment(t *testing.T) {
 	run(true, "forget")
 	mu.Lock()
 	device = nil
-	gui = "pending"
+	gui = "waiting"
 	mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()

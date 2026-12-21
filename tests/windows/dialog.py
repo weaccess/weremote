@@ -66,14 +66,21 @@ def dialog(register):
         else:
             assert not visible(6102)
             click(6104)
-            wait(lambda: visible(6106), 'incoming request')
+            wait(lambda: visible(6113), 'available')
+            user.SendMessageW(hwnd, 0x10, 0, 0)  # close to tray
+            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd), 'background')
+            wait(lambda: visible(6106) and not user.IsIconic(hwnd), 'incoming request')
             assert not user.IsWindowEnabled(item(6107))
             fill(6106, '123456')
             click(6107)
             wait(lambda: visible(6108) and not visible(6106), 'approval')
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')
-        click(2)  # IDCANCEL
+            click(2)
+            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd), 'hide')
+            subprocess.run([sys.argv[1], "--weremote"], check=True, timeout=5)
+            wait(lambda: visible(6113) and not user.IsIconic(hwnd), 'restore existing window')
+        click(2 if register else 6113)
         assert proc.wait(timeout=8) == 0
     finally:
         if proc.poll() is None:
