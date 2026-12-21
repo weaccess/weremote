@@ -57,12 +57,13 @@ func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant s
 // Never include grant or session identifiers, codes, clipboard or media here.
 func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string) {
 	type entry struct {
-		Name    string     `json:"name"`
-		Started time.Time  `json:"started"`
-		Ended   *time.Time `json:"ended"`
-		Active  bool       `json:"active"`
+		Operator string     `json:"operator"`
+		Name     string     `json:"name"`
+		Started  time.Time  `json:"started"`
+		Ended    *time.Time `json:"ended"`
+		Active   bool       `json:"active"`
 	}
-	rows, err := d.db.QueryContext(r.Context(), `SELECT hostname,started,ended,
+	rows, err := d.db.QueryContext(r.Context(), `SELECT coalesce(operator_name,''),hostname,started,ended,
         coalesce(ended IS NULL AND request_id=request AND decision='approved' AND ready_until>now()
         AND decision_until>now() AND revoked IS NULL AND expires>now(),false)
         FROM connections c JOIN devices d ON d.tenant=c.tenant AND d.id=c.device
@@ -74,7 +75,7 @@ func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string
 	records := []entry{}
 	for rows.Next() {
 		var e entry
-		if internal(w, rows.Scan(&e.Name, &e.Started, &e.Ended, &e.Active)) {
+		if internal(w, rows.Scan(&e.Operator, &e.Name, &e.Started, &e.Ended, &e.Active)) {
 			return
 		}
 		records = append(records, e)

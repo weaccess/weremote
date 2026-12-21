@@ -390,3 +390,24 @@ body:has(#directory[hidden]) #error{margin:0}
 body:has(#viewer:not([hidden])) #directory{display:none}
 #consent:has(#viewer[hidden]){box-shadow:0 12px 40px #18264d25}
 @media(min-width:1181px){#consent:has(#viewer[hidden]){max-width:calc(100% - var(--side) - 48px);margin-left:max(calc(var(--side) + 24px),calc((100% - 1000px + var(--side))/2))}}
+
+/* Personal accounts */
+#login{margin:clamp(20px,7vh,90px) auto;gap:15px}
+#login h1{margin:0 0 4px}
+#login label{display:grid;gap:5px;font-weight:600;color:var(--sub);font-size:13px}
+#login input,#login select{width:100%;font-size:15px;font-weight:450;background:var(--bg);color:var(--ink);border:1px solid var(--outline);padding:10px 12px;border-radius:9px}
+#login .brand{padding-bottom:5px}
+#loginCode,#confirmCode{font-variant-numeric:tabular-nums;letter-spacing:.3em}
+#loginError:empty,#securityStatus:empty,#members:empty{display:none}
+.authError{color:var(--danger)}
+.authLink{color:var(--link);font-weight:650;font-size:13px}
+#account{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#otpQR{align-self:center;border:6px solid white;border-radius:10px}
+#otpSeed{text-align:center;user-select:all;overflow-wrap:anywhere;letter-spacing:.04em}
+#security .stack{gap:12px}
+#security h3{margin-top:5px;padding-top:16px;border-top:1px solid var(--line)}
+#security .spread{overflow-wrap:anywhere}
+#members .spread{margin-block:6px}
+#members button{color:var(--danger)}
+#securityStatus{position:sticky;bottom:0;background:var(--bg);color:var(--link)}
+#profileName,#enrolling{overflow-wrap:anywhere}

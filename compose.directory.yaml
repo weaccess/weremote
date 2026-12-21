@@ -33,6 +33,8 @@ services:
       - "127.0.0.1:${DIRECTORY_ADMIN_PORT:-28788}:8080"
       - "${DIRECTORY_BIND:-0.0.0.0}:${DIRECTORY_PORT:-443}:8443"
     environment:
+      DIRECTORY_AUTH_KEY: ${DIRECTORY_AUTH_KEY:-}
+      DIRECTORY_ORIGIN: ${DIRECTORY_ORIGIN:-http://localhost:${DIRECTORY_ADMIN_PORT:-28788}}
       DIRECTORY_HOST: ${DIRECTORY_HOST:-}
       DIRECTORY_DATABASE: postgres://directory:${DB_APP:?Missing DB_APP}@db:5432/weremote?sslmode=disable&connect_timeout=5
     volumes:

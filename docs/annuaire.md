@@ -48,15 +48,9 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://annuaire.weaccess.pro:9443/v1/
 
 Vérifier que TCP 9443 est libre et autorisé. Le résultat attendu est également `401`. Utiliser `annuaire.weaccess.pro:9443` pour l'enrôlement. Après chaque renouvellement PEM, remplacer les fichiers puis exécuter `./directory.sh stop` et `./directory.sh start`. Sur un réseau qui ne laisse sortir que le 443, prévoir une IP dédiée ou un routage TCP par SNI qui conserve le TLS jusqu'au contrôleur. Un reverse proxy HTTP qui termine le TLS empêcherait l'authentification mutuelle.
 
-## Créer les organisations et ouvrir la console
+## Ouvrir la console et créer son compte
 
-```bash
-./directory.sh status
-./directory.sh create weaccess
-./directory.sh create client-test
-```
-
-Chaque commande `create` affiche une clé administrateur distincte, une seule fois. La conserver dans un gestionnaire de secrets. Pour remplacer une clé, exécuter `./directory.sh rotate weaccess`. Cela invalide l'ancienne clé et les invitations en attente de cette organisation. Les postes déjà inscrits restent enregistrés.
+La création des organisations, la migration d’une ancienne clé et les invitations des administrateurs se font [dans le navigateur](comptes.md).
 
 L'interface d'administration est publiée exclusivement sur `127.0.0.1:28788` du VPS. Depuis le poste administrateur, conserver ce tunnel ouvert dans PowerShell en adaptant l'adresse. Vérifier l'empreinte SSH connue.
 
@@ -64,7 +58,7 @@ L'interface d'administration est publiée exclusivement sur `127.0.0.1:28788` du
 ssh -N -o ExitOnForwardFailure=yes -p 32133 -L 28788:127.0.0.1:28788 codex@adresse-du-vps
 ```
 
-Ouvrir [la console](http://127.0.0.1:28788/) et saisir la clé de l'organisation. **Ne pas donner le compte SSH Docker aux clients.** Il permet d'administrer toutes les organisations. Pendant le pilote, réserver ce tunnel à l'exploitant de confiance. Pour déléguer, prévoir un accès limité au port de la console et une authentification individuelle.
+Ouvrir [la console](http://localhost:28788/) et choisir **Créer un compte**. Pour une organisation déjà présente, utiliser **Invitation ou ancienne clé d’administration**. **Ne pas donner le compte SSH Docker aux clients.** Il permet d’administrer toutes les organisations. Pendant le pilote, réserver ce tunnel à l’exploitant de confiance. Pour la vidéo, ajouter [la redirection TURN](controle.md).
 
 ## Inscrire WIN10-TEST
 
@@ -107,12 +101,12 @@ Après « Poste enregistré », lancer uniquement `.\tailremote.com weremote onl
 
 ## Isolation et limites du pilote
 
-- La clé d'administration détermine l'organisation. Le navigateur la garde en mémoire. Seules les empreintes des clés et des codes sont stockées dans PostgreSQL. La création du poste consomme le code dans la même opération SQL. Le client ne fournit aucun identifiant d'organisation.
+- Le contrôleur détermine l’organisation à partir de la session du compte. Les codes d’inscription sont stockés sous forme d’empreintes. La création du poste consomme le code dans la même opération SQL. Le client ne fournit aucun identifiant d'organisation.
 - Chaque installation par profil utilise une clé privée non exportable du fournisseur cryptographique Windows. Le contrôleur vérifie la possession de la clé par TLS puis reconnaît l'empreinte du certificat. Deux postes peuvent porter le même nom. Le nom Windows est déclaratif. La validité est limitée à un an et au terme du certificat. Le renouvellement est manuel.
 - Les signaux de présence utilisent de courtes requêtes HTTPS sortantes. Ils ne maintiennent aucun tunnel de contrôle. Le statut indique une présence récente, sans garantie de disponibilité vidéo. Un arrêt brutal pendant l'enrôlement peut imposer une vérification dans la console avant de révoquer et recommencer.
-- Une base partagée, des requêtes filtrées par organisation et un administrateur par organisation suffisent pour ce test fonctionnel. L'exploitant du serveur conserve un accès global. Avant production, prévoir comptes nominatifs, MFA, permissions, audit, limites de débit, sauvegardes testées et essais de charge. La capture native, les autorisations de session et le relais vidéo restent à valider séparément.
+- La base est partagée et les requêtes sont filtrées par organisation. L’exploitant du serveur conserve un accès global. Consulter les [limites du pilote](comptes.md#exploitation-et-limites) avant tout déploiement.
 - `./directory.sh stop` conserve les volumes. `./directory.sh start` reconstruit et redémarre la pile. L'annuaire est indépendant du pilote de mire. Ne pas utiliser `down -v` sur les données du pilote.
 
 ## Tests
 
-`make test` vérifie les protections des routes. `python3 tests/directory.py` lance un projet Compose temporaire isolé sur la boucle locale avec OpenSSL, PostgreSQL, Chromium et Playwright. Il teste deux organisations, la concurrence sur un code, la révocation, la rotation de clé et le redémarrage. Les données de ce test sont supprimées à la fin. Le workflow Windows teste séparément le binaire du fork contre un serveur TLS local temporaire sur une machine GitHub éphémère.
+`make test` vérifie les protections des routes. `python3 tests/directory.py` lance un projet Compose temporaire isolé sur la boucle locale avec OpenSSL, PostgreSQL, Chromium et Playwright. Il teste la migration, l’isolation des organisations, les invitations, la connexion TOTP et WebAuthn, la concurrence sur un code, la révocation et le redémarrage. Les données de ce test sont supprimées à la fin. Le workflow Windows teste séparément le binaire du fork contre un serveur TLS local temporaire sur une machine GitHub éphémère.

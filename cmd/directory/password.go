@@ -65,7 +65,7 @@ func (d directory) configurePassword(w http.ResponseWriter, r *http.Request) {
 
 // Reserve an attempt before checking the password, including across simultaneous
 // requests and controller restarts. The subsequent session update checks that
-// the same grant, organization key and presence lease are still valid.
+// the same grant, admin session and presence lease are still valid.
 func (d directory) checkPassword(w http.ResponseWriter, r *http.Request, tenant string) string {
 	secret, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64))
 	defer clear(secret)

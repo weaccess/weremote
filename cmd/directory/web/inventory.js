@@ -1,24 +1,25 @@
+import {t,locale} from './language.js';
 import {icon} from './icons.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const states = {all:'Tous',online:'En ligne',busy:'En intervention',offline:'Hors ligne',inactive:'Inactifs'};
+const states = {all:t('Tous'),online:t('En ligne'),busy:t('En intervention'),offline:t('Hors ligne'),inactive:t('Inactifs')};
 const live = d => ['pending','confirming','approved'].includes(d.decision);
 const inactive = d => ['revoked','expired'].includes(d.state);
 const state = d => inactive(d) ? 'inactive' : live(d) && d.control ? 'busy' : d.state;
 const title = d => d.alias || d.name;
 const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
-const compare = (a,b) => a.localeCompare(b,'fr',{numeric:true,sensitivity:'base'});
+const compare = (a,b) => a.localeCompare(b,locale,{numeric:true,sensitivity:'base'});
 const options = list => list.map(s=>'<option>'+esc(s)+'</option>').join('');
 const mobile = matchMedia('(max-width:960px)');
 function badge(d) {
   const name=state(d);
-  const label={revoked:'Révoqué',expired:'Expiré'}[d.state] || states[name];
+  const label={revoked:t('Révoqué'),expired:t('Expiré')}[d.state] || states[name];
   return '<span class="status '+d.state+' '+({online:'s0',offline:'s1',busy:'s2',inactive:'s3'}[name])+'">'+label+'</span>';
 }
 function favorite(d) {
-  return '<button class="icoBtn fav '+(d.favorite?'on':'')+'" aria-pressed="'+d.favorite+'" aria-label="Favori · '+esc(title(d))+'" '+(d.state==='revoked'?'disabled':'')+'>'+icon('star')+'</button>';
+  return '<button class="icoBtn fav '+(d.favorite?'on':'')+'" aria-pressed="'+d.favorite+'" aria-label="'+t('Favori · ')+esc(title(d))+'" '+(d.state==='revoked'?'disabled':'')+'>'+icon('star')+'</button>';
 }
 
 export function inventory({api,refresh,format,connect,password,request,cancel,busy}) {
@@ -54,7 +55,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     resetFilters();closeMenu();render();
   });
   $('filters').onclick=()=>{
-    $('group').innerHTML='<option value="">Tous les groupes</option>'+options(values(devices,'group'));
+    $('group').innerHTML='<option value="">'+t('Tous les groupes')+'</option>'+options(values(devices,'group'));
     $('group').value=group;
     $('availability').value=access;
     $('filterDialog').showModal();
@@ -111,8 +112,8 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
   }
   function action(d){
     if(d.available && !live(d) && d.control && !inactive(d))
-      return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?'Code unique':'Se connecter')+'</span><span class="tiny">Code</span>'+icon('up')+'</button>';
-    return '<button class="action view">'+(live(d)?'Voir le statut':'Voir la fiche')+'</button>';
+      return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?t('Code unique'):t('Se connecter'))+'</span><span class="tiny">Code</span>'+icon('up')+'</button>';
+    return '<button class="action view">'+(live(d)?t('Voir le statut'):t('Voir la fiche'))+'</button>';
   }
   function bindConnect(root,d){
     const button=root.querySelector('.connect');
@@ -123,12 +124,12 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     const n=++revision;
     const logs=await api('history'+(d?'?device='+encodeURIComponent(d.id):''));
     if(!logs || n!==revision) return;
-    $('logTitle').textContent=d?'Historique · '+title(d):'Historique du parc';
+    $('logTitle').textContent=d?t('Historique · ')+title(d):t('Historique du parc');
     $('entries').innerHTML=logs.map(entry=>{
       const duration=entry.ended?Math.max(1,Math.round((Date.parse(entry.ended)-Date.parse(entry.started))/1000))+' s':
-        entry.active?'En cours':'Fin inconnue';
-      return '<div class="activity"><span><strong>'+esc(entry.name)+'</strong><small>'+format(entry.started)+'</small></span>'+duration+'</div>';
-    }).join('') || '<p class="empty">Aucune connexion enregistrée.</p>';
+        entry.active?t('En cours'):t('Fin inconnue');
+      return '<div class="activity"><span><strong>'+esc(entry.name)+(entry.operator?' · '+esc(entry.operator):'')+'</strong><small>'+format(entry.started)+'</small></span>'+duration+'</div>';
+    }).join('') || '<p class="empty">'+t('Aucune connexion enregistrée.')+'</p>';
     $('log').showModal();
   }
   $('history').onclick=()=>history();
@@ -143,22 +144,22 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     const line=(k,v)=>'<div class="spread"><dt>'+k+'</dt><dd>'+v+'</dd></div>';
     const path=[$('org').textContent,d.site,d.group].filter(Boolean).map(esc).join(' <b>/</b> ');
     panel.innerHTML=`
-      <div class="toprow"><h2 class="section">Détail du poste</h2><div class="flex">${favorite(d)}
-      <button id="dismiss" class="icoBtn" aria-label="Fermer la fiche">${icon('close')}</button></div></div>
+      <div class="toprow"><h2 class="section">${t('Détail du poste')}</h2><div class="flex">${favorite(d)}
+      <button id="dismiss" class="icoBtn" aria-label="${t('Fermer la fiche')}">${icon('close')}</button></div></div>
       ${$('monitor').innerHTML}
       <h2>${esc(title(d))}</h2><div class="summary">${path}</div>
-      ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?'Code unique':'Se connecter')+' '+icon('up')+'</button>':''}
-      ${primary?'<div class="info">'+icon('shield')+'Accord local demandé</div>':''}
-      ${primary && d.password?'<button class="btn wide password" '+disabled+'>Mot de passe</button>':''}
-      ${live(d)?'<button class="btn wide cancel">Arrêter la demande</button>':''}
-      <dl>${line('État',badge(d))}${line('Nom du poste',esc(d.name))}
-      ${line('Accès',d.password?'Code ou mot de passe':primary?'Code unique':live(d)?'Demande en cours':join?'Accord uniquement':'Indisponible')}
-      ${line('Dernière présence',format(d.lastSeen))}${line('Fin de validité',format(d.expires))}
-      ${line('Identifiant','<code>'+esc(d.id)+'</code>')}</dl>
-      <button class="side-button history">${icon('clock')}Dernières interventions ${icon('right')}</button>
-      ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+'Modifier la fiche</button>':''}
-      ${join?'<button class="side-button request" '+disabled+'>'+icon('shield')+'Test d’accord</button>':''}
-      ${!inactive(d)?'<button class="side-button danger">Révoquer le poste</button>':''}`;
+      ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?t('Code unique'):t('Se connecter'))+' '+icon('up')+'</button>':''}
+      ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
+      ${primary && d.password?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
+      ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
+      <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
+      ${line(t('Accès'),d.password?t('Code ou mot de passe'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
+      ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
+      ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
+      <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>
+      ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+t('Modifier la fiche')+'</button>':''}
+      ${join?'<button class="side-button request" '+disabled+'>'+icon('shield')+t('Test d’accord')+'</button>':''}
+      ${!inactive(d)?'<button class="side-button danger">'+t('Révoquer le poste')+'</button>':''}`;
     bindFavorite(panel,d);
     bindConnect(panel,d);
     $('dismiss').onclick=()=>select(null);
@@ -169,7 +170,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     bind('cancel',()=>cancel(d));
     bind('request',el=>{if(mobile.matches) select(null);request(d,el);});
     bind('danger',async()=>{
-      if(!confirm('Révoquer définitivement '+d.name+' ('+d.id+') dans '+$('org').textContent+' ?')) return;
+      if(!confirm(t('Révoquer définitivement ')+d.name+' ('+d.id+')'+t(' dans ')+$('org').textContent+t(' ?'))) return;
       if(await api('devices/'+d.id+'/revoke','POST')) await refresh();
     });
   }
@@ -180,10 +181,10 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     if(!sites.includes(site)) site='';
     if(!values(rows,'group').includes(group)) group='';
     const scopes={all:rows,favorites:rows.filter(d=>d.favorite),sessions:rows.filter(live)};
-    const query=$('search').value.trim().toLocaleLowerCase('fr');
+    const query=$('search').value.trim().toLocaleLowerCase(locale);
     const base=scopes[scope].filter(d=>(!site || d.site===site) && (!group || d.group===group)
       && (!access || (d.available && d[access]))
-      && [d.name,d.alias,d.site,d.group,d.id].join(' ').toLocaleLowerCase('fr').includes(query));
+      && [d.name,d.alias,d.site,d.group,d.id].join(' ').toLocaleLowerCase(locale).includes(query));
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
@@ -192,9 +193,9 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     previous=signature;
     $('organize').disabled=!rows.some(d=>d.state!=='revoked');
     document.querySelector('.letter').textContent=$('org').textContent[0]?.toUpperCase() || '';
-    $('pageTitle').textContent={all:'Tous les postes',favorites:'Favoris',sessions:'Sessions actives'}[scope];
+    $('pageTitle').textContent={all:t('Tous les postes'),favorites:t('Favoris'),sessions:t('Sessions actives')}[scope];
     const count=rows.filter(d=>d.available && d.control && !live(d)).length;
-    $('subtitle').textContent=count+(count===1?' poste disponible':' postes disponibles')+' · '+sites.length+' site'+(sites.length===1?'':'s');
+    $('subtitle').textContent=count+(count===1?t(' poste disponible'):t(' postes disponibles'))+' · '+sites.length+' site'+(sites.length===1?'':'s');
     document.querySelectorAll('[data-scope]').forEach(button=>{
       button.classList.toggle('active',scope===button.dataset.scope && !site);
       button.querySelector('.count').textContent=scopes[button.dataset.scope].length;
@@ -206,11 +207,11 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       b.onclick=()=>{scope='all';resetFilters();site=name;closeMenu();render();};
       return b;
     }));
-    if(!sites.length) $('sites').innerHTML='<small>Aucun site attribué</small>';
-    $('site').innerHTML='<option value="">Tous les sites</option>'+options(sites);
+    if(!sites.length) $('sites').innerHTML='<small>'+t('Aucun site attribué')+'</small>';
+    $('site').innerHTML='<option value="">'+t('Tous les sites')+'</option>'+options(sites);
     $('site').value=site;
-    $('siteLabel').textContent=site||'Tous les sites';
-    $('filterLabel').textContent=group||access?'Filtres •':'Filtres';
+    $('siteLabel').textContent=site||t('Tous les sites');
+    $('filterLabel').textContent=group||access?t('Filtres •'):t('Filtres');
     $('tabs').innerHTML=Object.entries(states).map(([k,label])=>{
       const n=k==='all'?base.length:base.filter(d=>state(d)===k).length;
       return '<button data-state="'+k+'" aria-pressed="'+(k===filter)+'">'+label+' <span class="tag">'+n+'</span></button>';
@@ -221,7 +222,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       tr.className='row'+(d===current?' selected':'');
       tr.innerHTML=`<td>${favorite(d)}</td>
         <td><button class="machine"><span class="os">${icon('win')}</span><span class="name"><strong>${esc(title(d))}</strong><small>${esc(d.alias?d.name:'Windows')}</small></span></button></td>
-        <td class="place"><strong>${esc(d.site||'Non attribué')}</strong><small>${esc(d.group)}</small></td>
+        <td class="place"><strong>${esc(d.site||t('Non attribué'))}</strong><small>${esc(d.group)}</small></td>
         <td>${badge(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
       tr.onclick=()=>select(d.id);
       bindFavorite(tr,d);
@@ -229,8 +230,8 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       return tr;
     }));
     $('empty').hidden=!!visible.length;
-    $('empty').textContent=rows.length?'Aucun poste ne correspond aux filtres.':'Ajoutez un premier poste à cette organisation.';
-    $('summary').textContent=visible.length+' poste'+(visible.length===1?'':'s')+' sur '+rows.length;
+    $('empty').textContent=rows.length?t('Aucun poste ne correspond aux filtres.'):t('Ajoutez un premier poste à cette organisation.');
+    $('summary').textContent=visible.length+t(' poste')+(visible.length===1?'':'s')+t(' sur ')+rows.length;
     details(current);
   }
   return {

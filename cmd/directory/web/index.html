@@ -7,13 +7,58 @@
 <script type="module" src="/app.js"></script>
 <body>
 <p role="alert" id="error" hidden></p>
-<form id="login" class="stack">
+<section id="login" class="stack">
  <div class="brand"><svg viewBox="0 0 35 34" fill="currentColor"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</div>
- <h1>Accéder à l’annuaire</h1>
- <label for="key">Clé d’administration de l’organisation</label>
- <input id="key" type="password" autocomplete="off" required maxlength="64">
- <button class="btn primary">Se connecter <span data-i="go"></span></button>
-</form>
+ <h1 id="authTitle">Connexion</h1>
+ <form id="signin" class="stack">
+  <label>Organisation<input id="loginOrg" required maxlength="63" autocapitalize="off" spellcheck="false" placeholder="weaccess"></label>
+  <label>Identifiant<input id="loginName" autocomplete="username" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
+  <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required maxlength="72"></label>
+  <label>Code de l’application d’authentification<input id="loginCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000 000" required></label>
+  <button class="btn primary">Se connecter à la console <span data-i="go"></span></button>
+ </form>
+ <button class="btn subtle" id="passkeyLogin"><span data-i="shield"></span>Connexion par clé d’accès</button>
+ <form id="signup" class="stack" hidden>
+  <label>Organisation<select id="joinMode"><option value="new">Créer une organisation</option><option value="join">Invitation ou ancienne clé d’administration</option></select></label>
+  <label id="newOrgLabel">Identifiant de l’organisation<input id="newOrg" required maxlength="63" autocapitalize="off" spellcheck="false" placeholder="mon-entreprise"></label>
+  <label id="tokenLabel" hidden>Invitation administrateur ou ancienne clé<input id="adminInvite" type="password" autocomplete="off" maxlength="64" disabled></label>
+  <label>Identifiant<input id="newLogin" autocomplete="username" required minlength="3" maxlength="64" autocapitalize="off" spellcheck="false"></label>
+  <small>3 à 64 caractères. Lettres latines, chiffres ou . _ @ + -</small>
+  <button class="btn primary">Configurer le second facteur</button>
+ </form>
+ <form id="verify" class="stack" hidden>
+  <strong id="enrolling"></strong>
+  <p>Scannez ce QR code dans votre application d’authentification ou saisissez la clé manuellement. Gardez une sauvegarde sécurisée de cette clé.</p>
+  <img id="otpQR" width="172" height="172" alt="QR code de configuration">
+  <code id="otpSeed"></code>
+  <label>Mot de passe<input id="newPassword" type="password" required autocomplete="new-password" minlength="14" maxlength="72"></label>
+  <small>Au moins 14 caractères et 72 octets maximum.</small>
+  <label>Confirmer le mot de passe<input id="repeatPassword" type="password" required autocomplete="new-password" minlength="14" maxlength="72"></label>
+  <label>Code à six chiffres<input id="confirmCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+  <button class="btn primary">Activer mon compte</button>
+ </form>
+ <p id="loginError" class="authError" role="alert"></p>
+ <button class="authLink" id="switchAuth">Créer un compte</button>
+</section>
+<dialog id="security">
+ <div class="spread"><h2>Mon compte</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <div class="stack">
+  <strong id="profileName"></strong>
+  <div class="spread"><span>Clés d’accès</span><span id="keyCount" class="tag"></span></div>
+  <small id="freshRequired">Pour modifier la sécurité, reconnectez-vous avec votre mot de passe et un code temporaire depuis moins de cinq minutes.</small>
+  <button class="btn primary" id="registerKey">Ajouter une clé d’accès</button>
+  <button class="btn" id="removeKeys">Retirer toutes mes clés d’accès</button>
+  <div id="team" class="stack" hidden>
+   <h3>Administrateurs de l’organisation</h3>
+   <p>Les administrateurs peuvent contrôler les postes et gérer le parc. Seul le propriétaire gère les comptes.</p>
+   <div id="members"></div>
+   <button class="btn" id="inviteAdmin">Inviter un administrateur</button>
+   <div id="inviteResult" hidden><small>À transmettre par un canal sûr. Usage unique, 15 minutes. Remplace l’invitation précédente.</small><output id="teamCode"></output></div>
+   <button class="authLink" id="resetTeam">Fermer les autres sessions et annuler les invitations</button>
+  </div>
+  <p id="securityStatus" role="status"></p>
+ </div>
+</dialog>
   <section id="consent" class="box" aria-live="polite" hidden>
    <div class="bar"><strong id="requestTitle"></strong><button class="btn" id="cancelRequest">Annuler</button></div>
    <p id="requestNote"></p>
@@ -140,7 +185,7 @@
    <option value="native">Définition native</option>
    <option value="eco">Économique</option>
   </select>
-  <div class="identity"><span class="avatar" data-i="shield"></span><span>Administrateur<small><button id="logout">Déconnexion</button></small></span></div>
+  <div class="identity"><span class="avatar" data-i="shield"></span><span class="truncate"><button class="authLink" id="account">Mon compte</button><small><button id="logout">Déconnexion</button></small></span></div>
  </div>
 </aside>
 <header>

@@ -1,7 +1,9 @@
+import {t,locale} from './language.js';
+import {authentication} from './auth.js';
 import {inventory} from './inventory.js';
 import {openViewer} from './viewer.js';
 const $ = id => document.getElementById(id);
-let key = '', devices = [], generation = 0, version = 0, timer;
+let devices = [], generation = 0, version = 0, timer;
 function theme(mode) {
   document.documentElement.dataset.theme=mode;
   $('light').setAttribute('aria-pressed',mode==='light');
@@ -19,9 +21,9 @@ function error(message='') {
 }
 let tracked = null, pinTimer, requesting = false;
 const decisions = {
-  confirming: 'Code à saisir', invalid: 'Code incorrect · Demande annulée',
-  pending: 'En attente de confirmation locale', approved: 'Accord temporaire donné',
-  declined: 'Demande refusée', cancelled: 'Demande annulée', withdrawn: 'Accord retiré', expired: 'Demande expirée'
+  confirming: t('Code à saisir'), invalid: t('Code incorrect · Demande annulée'),
+  pending: t('En attente de confirmation locale'), approved: t('Accord temporaire donné'),
+  declined: t('Demande refusée'), cancelled: t('Demande annulée'), withdrawn: t('Accord retiré'), expired: t('Demande expirée')
 };
 function clearRequest() {
   tracked?.viewer?.close();
@@ -44,8 +46,8 @@ function displayRequest() {
   $('pin').textContent = tracked.pin;
   $('pin').hidden = !tracked.pin;
   $('requestNote').textContent = tracked.pin
-    ? 'Communiquez ce code à la personne devant le poste par un canal de confiance. Aucun écran ne sera partagé.'
-    : 'Test de consentement uniquement. Aucun accès au bureau.';
+    ? t('Communiquez ce code à la personne devant le poste par un canal de confiance. Aucun écran ne sera partagé.')
+    : t('Test de consentement uniquement. Aucun accès au bureau.');
   tracked.active=active;
   const unlock=!!tracked.ticket && device.decision==='confirming';
   if (!unlock) $('passcode').value='';
@@ -56,16 +58,16 @@ function displayRequest() {
   $('unlock').hidden=!unlock;
   if (tracked.ticket) {
     $('requestNote').textContent = device.decision==='pending'
-      ? 'Demandez à la personne devant le poste de choisir ses options, de cliquer sur Partager puis de vous dicter le code.'
-      : unlock ? 'Saisissez les six caractères communiqués par la personne devant le poste. Une seule tentative.'
-      : active ? 'Session active · Arrêt possible des deux côtés.' : 'Pour vous reconnecter, lancez une nouvelle demande.';
+      ? t('Demandez à la personne devant le poste de choisir ses options, de cliquer sur Partager puis de vous dicter le code.')
+      : unlock ? t('Saisissez les six caractères communiqués par la personne devant le poste. Une seule tentative.')
+      : active ? t('Session active · Arrêt possible des deux côtés.') : t('Pour vous reconnecter, lancez une nouvelle demande.');
     if (!active) tracked.viewer?.close();
     if (device.decision === 'approved' && !tracked.viewer) {
-      tracked.viewer = openViewer(tracked, key, () => cancelRequest(device));
+      tracked.viewer = openViewer(tracked, () => cancelRequest(device));
     }
   }
-  $('cancelRequest').textContent = active ? 'Annuler' : 'Fermer';
-  $('requestTime').textContent = active && !(tracked.ticket && device.decision==='approved') ? 'Échéance à ' + new Date(device.until).toLocaleTimeString('fr-FR') : '';
+  $('cancelRequest').textContent = active ? t('Annuler') : t('Fermer');
+  $('requestTime').textContent = active && !(tracked.ticket && device.decision==='approved') ? t('Échéance à ') + new Date(device.until).toLocaleTimeString(locale) : '';
 }
 let passwordTarget;
 function passwordPrompt(d) {
@@ -116,7 +118,7 @@ $('unlock').onsubmit=async e=>{
   const request=tracked;
   const code=$('passcode').value.toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
   if(!/^[0-9A-HJKMNP-TV-Z]{6}$/.test(code)){
-    $('passcode').setCustomValidity('Saisissez les six caractères du poste.');
+    $('passcode').setCustomValidity(t('Saisissez les six caractères du poste.'));
     $('passcode').reportValidity();
     return;
   }
@@ -143,7 +145,7 @@ function abandon() {
   if (!tracked?.ticket) return;
   tracked.viewer?.close();
   fetch('/api/devices/' + tracked.device + '/requests/' + tracked.id + '/cancel', {
-    method:'POST', headers:{Authorization:'Bearer ' + key}, keepalive:true, redirect:'error'
+    method:'POST', headers:{'X-WeRemote':'1'}, keepalive:true, redirect:'error'
   }).catch(() => {});
 }
 window.addEventListener('pagehide', abandon);
@@ -151,46 +153,47 @@ function logout() {
   abandon();
   clearRequest();
   generation++;
-  key = '';
+  account.reset();
   devices = [];
   fleet.reset();
   $('access').close();
   $('invitation').close();
   $('code').textContent = $('org').textContent = $('target').textContent = $('tenant').textContent = '';
-  $('key').value = $('search').value = '';
+  $('search').value = '';
   document.querySelector('tbody').replaceChildren();
   $('directory').hidden = $('logout').hidden = true;
   $('login').hidden = false;
   error();
 }
-$('logout').onclick = logout;
+$('logout').onclick = async () => {
+  if(await api('auth/logout','POST')) logout();
+};
 async function api(path, method='GET', extra={}, body=undefined) {
   const request = generation;
   try {
-    const res = await fetch('/api/' + path, {method, body, headers:{Authorization:'Bearer ' + key,...extra}, redirect:'error', signal:AbortSignal.timeout(8000)});
+    const res = await fetch('/api/' + path, {method, body, headers:{'X-WeRemote':'1',...extra}, redirect:'error', signal:AbortSignal.timeout(8000)});
     if (generation !== request) return;
     if (res.status === 401) {
-      logout();
-      error('Clé inconnue ou remplacée.');
+      if (!$('directory').hidden) {logout();error(t('Session expirée. Reconnectez-vous.'));}
       return;
     }
     if (path.endsWith('/password') && [400,403,409].includes(res.status)) {
-      error('Connexion refusée. Vérifiez le mot de passe et la disponibilité du poste puis attendez cinq secondes.');
+      error(t('Connexion refusée. Vérifiez le mot de passe et la disponibilité du poste puis attendez cinq secondes.'));
       return;
     }
     if (res.status === 409) {
-      error('Demande indisponible. Vérifiez que la disponibilité est activée dans WeRemote sur le poste.');
+      error(t('Demande indisponible. Vérifiez que la disponibilité est activée dans WeRemote sur le poste.'));
       return;
     }
     if (!res.ok) throw Error();
     const data = path==='windows' ? await res.blob() : res.status === 204 ? true : await res.json();
     if (generation === request) return data;
   } catch {
-    if (generation === request) error('Mise à jour impossible. Vérifiez le tunnel SSH et le contrôleur.');
+    if (generation === request) error(t('Mise à jour impossible. Vérifiez le tunnel SSH et le contrôleur.'));
   }
 }
 function format(time) {
-  return time ? new Date(time).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : 'Jamais';
+  return time ? new Date(time).toLocaleString(locale,{dateStyle:'short',timeStyle:'short'}) : t('Jamais');
 }
 const fleet=inventory({
   api,refresh,format,connect:(d,button)=>requestConsent(d,button,true),
@@ -203,17 +206,17 @@ for(const button of document.querySelectorAll('.download')) button.onclick=async
   const file=await api('windows');
   button.disabled=false;
   if(!file) {
-    button.textContent='Échec du téléchargement. Réessayer';
+    button.textContent=t('Échec du téléchargement. Réessayer');
     return;
   }
   if(!window.crypto?.subtle) {
-    button.textContent='Ouvrez la console via HTTPS ou 127.0.0.1';
+    button.textContent=t('Ouvrez la console via HTTPS ou localhost');
     return;
   }
   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
   const actual=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
   if(actual!==$('digest').textContent){
-    button.textContent='Version modifiée. Actualisez la console.';
+    button.textContent=t('Version modifiée. Actualisez la console.');
     return;
   }
   const link=document.createElement('a');
@@ -230,20 +233,16 @@ async function refresh() {
   devices = data.devices;
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
+  account.show(data.account,data.tenant);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
   $('digest').textContent=data.windows.sha256;
   $('source').href='https://github.com/weaccess/tailremote/tree/'+data.windows.revision;
-  $('updated').textContent = 'Actualisé à ' + new Date().toLocaleTimeString('fr-FR');
+  $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();
 }
-$('login').onsubmit = e => {
-  e.preventDefault();
-  generation++;
-  key = $('key').value.trim();
-  $('key').value = '';
-  refresh();
-};
+const account=authentication(async()=>{generation++;await refresh();},refresh);
+refresh();
 $('invite').onclick = async () => {
   $('invite').disabled = true;
   const data = await api('invitations','POST');
@@ -251,21 +250,21 @@ $('invite').onclick = async () => {
   if (!data) return;
   $('target').textContent = $('org').textContent;
   $('code').textContent = data.code;
-  $('expiry').textContent = 'Usage unique · valable jusqu’au ' + format(data.expires);
-  $('copy').textContent = 'Copier le code';
+  $('expiry').textContent = t('Usage unique · valable jusqu’au ') + format(data.expires);
+  $('copy').textContent = t('Copier le code');
   $('invitation').showModal();
   timer = setTimeout(() => $('invitation').close(), 600000);
 };
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('code').textContent); $('copy').textContent = 'Copié'; }
-  catch { $('copy').textContent = 'Sélectionnez le code'; }
+  try { await navigator.clipboard.writeText($('code').textContent); $('copy').textContent = t('Copié'); }
+  catch { $('copy').textContent = t('Sélectionnez le code'); }
 };
 $('close').onclick = () => $('invitation').close();
 $('invitation').onclose = () => { clearTimeout(timer); $('code').textContent = ''; };
 let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;
-  if (!key || $('directory').hidden || polling || requesting || $('access').open) return;
+  if ($('directory').hidden || polling || requesting || $('access').open) return;
   if (tracked || ticks % 5 === 0) {
     polling = true;
     try { await refresh(); } finally { polling = false; }

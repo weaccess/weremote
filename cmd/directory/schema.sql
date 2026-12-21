@@ -60,3 +60,53 @@ CREATE TABLE IF NOT EXISTS connections (
   FOREIGN KEY (tenant, device) REFERENCES devices(tenant, id)
 );
 CREATE INDEX IF NOT EXISTS connections_recent ON connections(tenant,started DESC);
+
+-- Legacy organization keys no longer authenticate to the console. Keep the
+-- previous column for existing databases without issuing any new shared key.
+ALTER TABLE tenants ALTER COLUMN admin_hash DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS admin_invites (
+  token_hash bytea PRIMARY KEY,
+  tenant text NOT NULL REFERENCES tenants(slug),
+  expires timestamptz NOT NULL DEFAULT (now()+interval '15 minutes')
+);
+CREATE TABLE IF NOT EXISTS admins (
+  id text PRIMARY KEY,
+  tenant text NOT NULL REFERENCES tenants(slug),
+  login text NOT NULL,
+  password bytea NOT NULL,
+  otp bytea NOT NULL,
+  last_step bigint NOT NULL,
+  disabled boolean NOT NULL DEFAULT false,
+  UNIQUE (tenant,login)
+);
+CREATE TABLE IF NOT EXISTS console_sessions (
+  token_hash bytea PRIMARY KEY,
+  admin_id text NOT NULL REFERENCES admins(id),
+  created timestamptz NOT NULL DEFAULT now(),
+  expires timestamptz NOT NULL DEFAULT (now()+interval '4 hours'),
+  method text NOT NULL CHECK(method IN ('totp','passkey'))
+);
+CREATE INDEX IF NOT EXISTS session_expiry ON console_sessions(expires);
+CREATE TABLE IF NOT EXISTS passkeys (
+  id bytea PRIMARY KEY,
+  admin_id text NOT NULL REFERENCES admins(id),
+  credential bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS passkey_owner ON passkeys(admin_id);
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS console_session bytea;
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS operator_name text;
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS active_console_session ON devices(console_session)
+ WHERE decision IN ('pending','confirming','approved');
+
+-- Apply logout, expiry cleanup and account revocation to pending requests as
+-- well as established relay sessions.
+CREATE OR REPLACE FUNCTION cancel_console_requests() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE devices SET decision='cancelled',pin_hash=NULL
+   WHERE console_session=OLD.token_hash AND decision IN ('pending','confirming','approved');
+  RETURN OLD;
+END;
+$$;
+CREATE OR REPLACE TRIGGER session_ended AFTER DELETE ON console_sessions
+ FOR EACH ROW EXECUTE FUNCTION cancel_console_requests();

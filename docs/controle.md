@@ -1,10 +1,10 @@
 # Pilote de prise en main depuis l’annuaire
 
-Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le partage de ses écrans, du clavier et de la souris. Le pilote accepte une seule session à la fois sur le contrôleur, toutes organisations confondues. Une session établie n’a plus de durée maximale fixe. Le code à usage unique reste valable 60 secondes. Utiliser un poste de test, une session Windows interactive non élevée et un opérateur identifié de vive voix. Chaque organisation a encore une clé d’administration partagée.
+Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le partage de ses écrans, du clavier et de la souris. Le pilote accepte une seule session à la fois sur le contrôleur, toutes organisations confondues. La prise en main s’arrête au plus tard à l’expiration de la session Web de quatre heures. Le code à usage unique reste valable 60 secondes. Utiliser un poste de test, une session Windows interactive non élevée et un opérateur identifié de vive voix. Chaque opérateur utilise un [compte individuel](comptes.md).
 
 ## Mettre à jour le contrôleur existant
 
-Conserver la configuration et les volumes. Sur le VPS, lancer les commandes suivantes.
+Sauvegarder la configuration et la base avant la mise à jour. Conserver les volumes et sauvegarder à nouveau `.env.directory` après le démarrage pour conserver la clé de chiffrement des secrets TOTP. Sur le VPS, lancer les commandes suivantes.
 
 ```bash
 cd /srv/weremote
@@ -29,7 +29,7 @@ Si le tunnel 28788 est déjà actif, ajouter uniquement la redirection 28789 dan
 
 1. Dans la [console](console.md), ouvrir **Déploiement**, puis télécharger **TailRemote.exe**. Quitter les deux anciennes icônes de notification si elles sont encore présentes. Conserver l’exécutable dans un dossier réservé au profil Windows.
 2. Depuis le même profil Windows, lancer le nouvel exécutable. Conserver l’identité existante. Activer l’interrupteur **WeRemote** si nécessaire. Attendre **Prêt** et vérifier l’organisation. Un nouveau poste doit d’abord [s’inscrire](consentement.md).
-3. Dans Chrome ou Edge, actualiser [l’annuaire](http://127.0.0.1:28788/) avec Ctrl+F5. Vérifier l’organisation et le poste, choisir **Qualité vidéo** puis **Se connecter** ou **Code unique**. Si seul **Test d’accord** apparaît, vérifier la disponibilité et la mise à jour des deux côtés.
+3. Dans Chrome ou Edge, actualiser [l’annuaire](http://localhost:28788/) avec Ctrl+F5. Vérifier l’organisation et le poste, choisir **Qualité vidéo** puis **Se connecter** ou **Code unique**. Si seul **Test d’accord** apparaît, vérifier la disponibilité et la mise à jour des deux côtés.
 4. Sur Windows, vérifier qui demande la prise en main. **Partager** donne accès à tous les écrans, au clavier et à la souris. Si besoin, cocher séparément **Partager le son du PC** et **Partager le presse-papiers (texte)** avant de cliquer. Les deux options sont désactivées par défaut. Refuser toute demande inattendue.
 5. Lire à l’administrateur les six caractères affichés sur Windows, par exemple `ABC-123`. Laisser le panneau ouvert jusqu’à la validation du code. Dans l’onglet à l’origine de la demande, saisir le code dans les 60 secondes et cliquer sur **Valider et ouvrir**. Une tentative incorrecte annule la demande.
 6. Cliquer dans l’image pour prendre la main et tester la saisie dans le Bloc-notes. Échap libère le clavier. Tester **Retirer** côté poste puis, avec une nouvelle demande, **Arrêter** côté navigateur. Vérifier l’arrêt du flux. Une coupure, un rechargement de page ou une session expirée nécessitent une nouvelle demande.
@@ -40,7 +40,7 @@ Les codes d’inscription et du **Test d’accord** continuent de partir de la c
 
 ## Autoriser l’accès par mot de passe
 
-Ce mode facultatif s’adresse aux postes dont le propriétaire autorise à l’avance la prise en main. L’accès nécessite à la fois la clé de la bonne organisation et le mot de passe de ce poste. Choisir un mot de passe unique, de préférence généré par un gestionnaire. Éviter de réutiliser un mot de passe Windows.
+Ce mode facultatif s’adresse aux postes dont le propriétaire autorise à l’avance la prise en main. L’accès nécessite à la fois une session Web valide dans la bonne organisation et le mot de passe de ce poste. Choisir un mot de passe unique, de préférence généré par un gestionnaire. Éviter de réutiliser un mot de passe Windows.
 
 1. Sur le poste, arrêter tout partage et désactiver l’interrupteur **WeRemote**. Dans le panneau, saisir deux fois le mot de passe puis cliquer sur **Autoriser l’accès**. Il faut entre 14 et 64 caractères ASCII imprimables sans espace, dont au moins une lettre et un chiffre.
 2. Attendre la confirmation puis réactiver l’interrupteur. Dans l’annuaire, ouvrir **Mot de passe**, vérifier le poste et saisir son mot de passe. Le panneau Windows réapparaît avec un indicateur de partage et **Retirer**. Aucune confirmation supplémentaire n’est requise. Le son et le presse-papiers restent désactivés dans ce mode. Utiliser **Code unique** pour les autoriser ponctuellement.
@@ -78,11 +78,11 @@ Utiliser **Code unique** et cocher **Presse-papiers (texte)** sur Windows avant 
 
 ## Fonctionnement et limites
 
-L’onglet reçoit un secret éphémère à la création de la demande. Le contrôleur exige également la clé de la bonne organisation. L’hôte prouve son identité avec le certificat d’enrôlement. Un clic sur **Partager** génère un nouveau code avec le générateur de TailRemote. Le poste enregistre auprès du contrôleur une empreinte liée à la demande. Le jeton permanent du mode Direct reste indépendant. En mode assisté, la validation du code dans l’onglet demandeur permet l’ouverture du WebSocket du poste. Une connexion du poste et une offre WebRTC au maximum sont acceptées par demande. Le contrôleur vérifie périodiquement la validité de la session et coupe le relais sur révocation ou retrait.
+L’onglet reçoit un secret éphémère à la création de la demande. Le contrôleur exige également une session Web valide dans la bonne organisation. L’hôte prouve son identité avec le certificat d’enrôlement. Un clic sur **Partager** génère un nouveau code avec le générateur de TailRemote. Le poste enregistre auprès du contrôleur une empreinte liée à la demande. Le jeton permanent du mode Direct reste indépendant. En mode assisté, la validation du code dans l’onglet demandeur permet l’ouverture du WebSocket du poste. Une connexion du poste et une offre WebRTC au maximum sont acceptées par demande. Le contrôleur vérifie périodiquement la validité de la session et coupe le relais sur révocation ou retrait.
 
 L’hôte utilise la classe Session de TailRemote. La page reprend les modules codec.js, input-sender.js, display-switcher.js, clipboard-data.js et adapte zoom.js et la barre d’outils de [TailRemote v2.3.2](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f/web) sous [AGPLv3](../cmd/directory/web/LICENSE). Le POC ne propose pas de transfert de fichiers. Il n’installe pas de service. Le trafic passe par le relais et le tunnel SSH. Le contrôleur est de confiance pour la signalisation.
 
-Le poste renouvelle sa disponibilité toutes les cinq secondes. Si son contact avec le contrôleur est perdu pendant 20 secondes ou si les paquets WebRTC du navigateur cessent pendant 30 secondes, le partage se termine. Un bureau immobile continue de transmettre les contrôles de connexion. L’expiration du certificat, une révocation ou la rotation de la clé d’administration interrompent aussi une session en cours.
+Le poste renouvelle sa disponibilité toutes les cinq secondes. Si son contact avec le contrôleur est perdu pendant 20 secondes ou si les paquets WebRTC du navigateur cessent pendant 30 secondes, le partage se termine. Un bureau immobile continue de transmettre les contrôles de connexion. L’expiration du certificat, une révocation ou la déconnexion de l’administrateur interrompent aussi une session en cours.
 
 ## Vérification
 

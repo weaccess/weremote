@@ -6,7 +6,7 @@ Dans l’annuaire, **Se connecter** envoie une demande au poste. Après un clic 
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
-Le client Windows x64 se télécharge depuis **Déploiement** ou **Ajouter un poste** dans la [console WeRemote](docs/console.md). Il ouvre directement WeRemote avec un seul interrupteur de disponibilité. Les sessions actives n’ont plus de limite fixe. Le propriétaire du poste peut aussi [autoriser l’accès avec un mot de passe](docs/controle.md#autoriser-laccès-par-mot-de-passe) en complément de la clé d’organisation.
+Le client Windows x64 se télécharge depuis **Déploiement** ou **Ajouter un poste** dans la [console WeRemote](docs/console.md). Il ouvre directement WeRemote avec un seul interrupteur de disponibilité. La prise en main s’arrête au plus tard à l’expiration de la session Web. Le propriétaire du poste peut aussi [autoriser l’accès avec un mot de passe](docs/controle.md#autoriser-laccès-par-mot-de-passe) en complément de la connexion à la console.
 
 ## Inscription graphique et accord local · Étape 4C.1
 
@@ -14,7 +14,7 @@ Le [guide du test de consentement](docs/consentement.md) décrit le panneau Wind
 
 ## Annuaire multi-tenant · Étape 4B
 
-Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Chaque organisation a sa propre clé d’administration. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.
+Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Les [comptes individuels et les organisations](docs/comptes.md) se créent dans la console, avec une application d’authentification et des clés d’accès facultatives. La console reste privée pendant le pilote. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.
 
 Pour le paquet complet avec lanceur en ligne de commande, choisir l’artefact **tailremote-weremote-windows-x64-unsigned** dans [GitHub Actions](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Le ZIP officiel de référence ne contient pas les commandes WeRemote.
 
@@ -81,7 +81,7 @@ Après l’inscription du poste et l’activation de TailRemote, la [passerelle 
 
 ## Démarrer sans Docker
 
-Environnement testé sur Linux x86-64 avec Go 1.24 ou ultérieur, Git, Make, GCC et GNU ld, CMake 3.16+, en-têtes OpenSSL 3, FFmpeg avec libx264 et libx265, et Chromium compatible H.264. La première compilation télécharge les modules Go et la révision Git de TailRemote. Le laboratoire ne nécessite aucun compte Tailscale ni VPS.
+Environnement testé sur Linux x86-64 avec Go 1.26 ou ultérieur, Git, Make, GCC et GNU ld, CMake 3.16+, en-têtes OpenSSL 3, FFmpeg avec libx264 et libx265, et Chromium compatible H.264. La première compilation télécharge les modules Go et la révision Git de TailRemote. Le laboratoire ne nécessite aucun compte Tailscale ni VPS.
 
 ```sh
 git clone https://github.com/weaccess/weremote.git

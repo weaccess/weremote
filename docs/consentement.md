@@ -13,7 +13,7 @@ git pull --ff-only
 ./directory.sh status
 ```
 
-Pour une première installation, commencer par le [déploiement de l’annuaire](annuaire.md). Utiliser le tunnel SSH existant et actualiser la [console](http://127.0.0.1:28788/) avec Ctrl+F5. Si nécessaire, rouvrir le tunnel depuis le poste administrateur.
+Pour une première installation, commencer par le [déploiement de l’annuaire](annuaire.md). Utiliser le tunnel SSH existant et actualiser la [console](http://localhost:28788/) avec Ctrl+F5. Si nécessaire, rouvrir le tunnel depuis le poste administrateur.
 
 ```powershell
 ssh -N -o ExitOnForwardFailure=yes -p 32133 -L 28788:127.0.0.1:28788 codex@adresse-du-vps
@@ -48,10 +48,10 @@ Après une nouvelle ouverture de session Windows, lancer le programme. Avec un m
 ## Tester la demande
 
 1. Dans l’annuaire, vérifier l’organisation, le nom et l’identifiant du poste. Cliquer sur **Test d’accord** ou **Demander un accord** selon la version du client. Un code de six chiffres apparaît pendant 60 secondes au maximum. Le code est communiqué uniquement lors de la création de la demande. Si la page est rechargée, annuler puis recommencer.
-2. Communiquer ces chiffres à la personne devant le poste via un canal de confiance. La personne vérifie l’identité de l’administrateur. Une seule clé d’administration par organisation est prise en charge à ce stade. Le logiciel n’atteste pas l’identité nominative de l’opérateur.
+2. Communiquer ces chiffres à la personne devant le poste via un canal de confiance. La personne vérifie l’identité de l’administrateur. Chaque administrateur possède un compte individuel. Pour ce test, le poste ne présente pas l’identité de l’opérateur.
 3. Sur Windows, choisir **Refuser** ou saisir les six chiffres et cliquer sur **Autoriser**. Un code erroné clôture la demande. La validation est limitée à une tentative par demande.
 4. Si l’accord est donné, vérifier **Accord temporaire donné** dans la console. L’accord expire au bout de 60 secondes. **Retirer** sur le poste, **Annuler** dans l’annuaire ou la fermeture normale de la fenêtre permettent d’y mettre fin plus tôt. **Révoquer** supprime durablement l’autorisation du certificat du poste. Utiliser cette dernière action uniquement pour désinscrire le poste.
-5. Contrôler que l’autre organisation ne voit ni le poste ni ses demandes. Une rotation de la clé administrateur annule les demandes et accords de l’organisation concernée.
+5. Contrôler que l’autre organisation ne voit ni le poste ni ses demandes. La déconnexion de l’administrateur annule les demandes et accords de sa session.
 
 La fenêtre interroge le contrôleur en HTTPS toutes les cinq secondes. Quand les échanges cessent, le délai de disponibilité expire après 20 secondes. Une reconnexion après ce délai ne réactive pas un accord précédent. Le statut général « en ligne » peut rester visible pendant 45 secondes après une interruption brutale. La commande **Quitter** signale immédiatement la fin de disponibilité au serveur si le réseau fonctionne. Cette version mémorise uniquement la dernière décision par poste.
 

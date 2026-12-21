@@ -30,8 +30,9 @@ var windowsBuild json.RawMessage
 var assets embed.FS
 
 type directory struct {
-	db    *sql.DB
-	pilot *controlSlot
+	db       *sql.DB
+	pilot    *controlSlot
+	accounts *authService
 }
 
 var (
@@ -69,36 +70,6 @@ func internal(w http.ResponseWriter, err error) bool {
 func reply(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(data)
-}
-
-// Bootstrap or rotate the sole pilot administrator. Only accessible by the
-// operator of the container. Rotation cancels outstanding invitations.
-func (d directory) adminKey(tenant string, rotate bool) (string, error) {
-	if !slugRE.MatchString(tenant) {
-		return "", errors.New("invalid tenant slug")
-	}
-	key := randomHex(32)
-	tx, err := d.db.Begin()
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback()
-	if rotate {
-		var slug string
-		err = tx.QueryRow("UPDATE tenants SET admin_hash=$2 WHERE slug=$1 RETURNING slug", tenant, digest([]byte(key))).Scan(&slug)
-		if err == nil {
-			_, err = tx.Exec("DELETE FROM invitations WHERE tenant=$1", tenant)
-		}
-		if err == nil {
-			_, err = tx.Exec("UPDATE devices SET decision='cancelled',pin_hash=NULL WHERE tenant=$1 AND decision IN ('pending','confirming','approved')", tenant)
-		}
-	} else {
-		_, err = tx.Exec("INSERT INTO tenants(slug,admin_hash) VALUES ($1,$2)", tenant, digest([]byte(key)))
-	}
-	if err != nil {
-		return "", err
-	}
-	return key, tx.Commit()
 }
 
 type device struct {
@@ -142,13 +113,13 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		devices = append(devices, dev)
 	}
 	if !internal(w, rows.Err()) {
-		reply(w, map[string]any{"tenant": tenant, "devices": devices, "windows": windowsBuild})
+		reply(w, map[string]any{"tenant": tenant, "devices": devices, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "app.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "auth.js", "language.js", "app.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"
@@ -160,23 +131,9 @@ func (d directory) admin() http.Handler {
 			w.WriteHeader(204)
 		}
 	})
-	auth := func(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			token := credential(r)
-			if token == nil {
-				w.WriteHeader(401)
-				return
-			}
-			var slug string
-			err := d.db.QueryRowContext(r.Context(), "SELECT slug FROM tenants WHERE admin_hash=$1", token).Scan(&slug)
-			if errors.Is(err, sql.ErrNoRows) {
-				w.WriteHeader(401)
-				return
-			}
-			if !internal(w, err) {
-				next(w, r, slug)
-			}
-		}
+	auth := d.authenticated
+	if d.accounts != nil {
+		d.accounts.routes(mux, d)
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
@@ -208,8 +165,8 @@ func (d directory) admin() http.Handler {
 			return
 		}
 		defer tx.Rollback()
-		// Serialize invitations against rotation of the admin credential.
-		err = tx.QueryRowContext(ctx, "SELECT slug FROM tenants WHERE slug=$1 AND admin_hash=$2 FOR UPDATE", tenant, credential(r)).Scan(&tenant)
+		// Serialize device invitations with account revocation.
+		err = authorizeTx(tx, r, tenant)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
 			return
@@ -239,9 +196,16 @@ func (d directory) admin() http.Handler {
 		w.WriteHeader(204)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if d.accounts != nil && !d.accounts.permit(w, r) {
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }

@@ -31,10 +31,8 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 		return
 	}
 	defer tx.Rollback()
-	// Key rotation cancels old decisions. Don't let an in-flight request
-	// authenticated with a retired key create a decision after rotation.
-	var slug string
-	err = tx.QueryRowContext(ctx, "SELECT slug FROM tenants WHERE slug=$1 AND admin_hash=$2 FOR SHARE", tenant, credential(r)).Scan(&slug)
+	// Serialize new requests with account revocation and session termination.
+	err = authorizeTx(tx, r, tenant)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(401)
 		return
@@ -58,13 +56,13 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 	}
 	var until time.Time
 	err = tx.QueryRowContext(ctx, `
- UPDATE devices SET request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
+ UPDATE devices SET console_session=$7,request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
  AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant).Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r)).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return

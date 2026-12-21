@@ -13,7 +13,7 @@ if [ "${1:-}" = init ]; then
   root=$(openssl rand -hex 32)
   app=$(openssl rand -hex 32)
   set -C
-  printf '%s\n' "$tls" "DB_ROOT=$root" "DB_APP=$app" >.env.directory
+  printf '%s\n' "$tls" "DB_ROOT=$root" "DB_APP=$app" "DIRECTORY_AUTH_KEY=$(openssl rand -hex 32)" >.env.directory
   exit
 fi
 [ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }
@@ -24,9 +24,14 @@ compose(){
   docker compose --env-file .env.directory -f compose.directory.yaml "$@"
 }
 case "${1:-}" in
-  start) compose up -d --wait --build ;;
+  start)
+    # Migrate existing pilots once. Never regenerate a configured key.
+    if ! grep -q '^DIRECTORY_AUTH_KEY=' .env.directory; then
+      key=$(openssl rand -hex 32)
+      printf '\nDIRECTORY_AUTH_KEY=%s\n' "$key" >>.env.directory
+    fi
+    compose up -d --wait --build ;;
   stop) compose down ;;
   status) compose ps ;;
-  create|rotate) [ "$#" = 2 ] || exit 1; compose exec -T weremote /directory "$1" "$2" ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | create organisation | rotate organisation | stop" >&2; exit 1 ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop" >&2; exit 1 ;;
 esac

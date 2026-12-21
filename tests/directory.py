@@ -1,6 +1,10 @@
 """Isolated multi-tenant Compose test. Requires Docker, OpenSSL and Playwright."""
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection
+import base64
+import hmac
+import struct
+import time
 import hashlib
 import json
 import os
@@ -17,6 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = 'directory-test-' + secrets.token_hex(6)
 
 
+def otp(seed, offset=0):
+    step = int(time.time()) // 30 + offset
+    code = hmac.digest(base64.b32decode(seed), struct.pack('>Q', step), 'sha1')
+    index = code[-1] & 15
+    value = int.from_bytes(code[index:index+4], 'big') & 0x7fffffff
+    return f'{value % 1000000:06d}'
+
+
 def certificate(folder, label):
     key, cert = folder / (label + '.key'), folder / (label + '.crt')
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
@@ -28,10 +40,87 @@ def certificate(folder, label):
     return cert, key
 
 
+def accounts_ui(browser,origin):
+    context=browser.new_context(locale='en-US')
+    page=context.new_page()
+    page.set_default_timeout(6500)
+    page.on('pageerror',lambda e: print('UI error',str(e)[:145]))
+    page.on('response',lambda r: print(r.status,r.url.split('/')[-1]) if '/auth/' in r.url else None)
+    client=context.new_cdp_session(page)
+    client.send('WebAuthn.enable')
+    client.send('WebAuthn.addVirtualAuthenticator',{'options':dict(
+        protocol='ctap2',transport='internal',hasResidentKey=True,
+        hasUserVerification=True,isUserVerified=True,automaticPresenceSimulation=True)})
+    page.goto(origin)
+    assert page.get_attribute('html','lang')=='en' and page.inner_text('#switchAuth')=='Sign up'
+    page.click('#switchAuth')
+    page.fill('#newOrg','example')
+    page.fill('#newLogin','alex')
+    page.click('#signup button')
+    page.wait_for_selector('#otpSeed:visible')
+    seed=page.inner_text('#otpSeed')
+    assert page.evaluate('document.querySelector("#otpQR").naturalWidth')>0
+    for field in ['newPassword','repeatPassword']:
+        page.fill('#'+field,'Temporary-pass-for-test-230!')
+    page.fill('#confirmCode',otp(seed))
+    page.click('#verify button')
+    page.wait_for_selector('#directory:visible')
+    page.click('#account')
+    page.click('#registerKey')
+    page.wait_for_selector('#keyCount:has-text("1")')
+    page.click('#inviteAdmin')
+    page.wait_for_selector('#teamCode:visible')
+    invitation=page.inner_text('#teamCode')
+    assert len(invitation)==64
+    page.click('#security [data-close]')
+    page.click('#logout')
+    page.wait_for_selector('#login:visible')
+    page.click('#passkeyLogin')
+    page.wait_for_selector('#directory:visible')
+    assert page.inner_text('#org')=='example' and page.inner_text('#pageTitle')=='All devices'
+    page.click('#account')
+    assert page.is_disabled('#registerKey')
+    page.click('#security [data-close]')
+    page.click('#logout')
+    page.wait_for_selector('#login:visible')
+    page.fill('#loginOrg','example')
+    page.fill('#loginName','alex')
+    page.fill('#loginPassword','Temporary-pass-for-test-230!')
+    page.fill('#loginCode',otp(seed,1))
+    page.click('#signin button')
+    page.wait_for_selector('#directory:visible')
+    page.click('#account')
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.click('#removeKeys')
+    page.wait_for_selector('#keyCount:has-text("0")')
+    context.close()
+    guest=browser.new_page(locale='fr-FR')
+    guest.set_default_timeout(6500)
+    guest.goto(origin)
+    guest.click('#switchAuth')
+    guest.select_option('#joinMode','join')
+    guest.fill('#adminInvite',invitation)
+    guest.fill('#newLogin','sophie')
+    guest.click('#signup button')
+    guest.wait_for_selector('#otpSeed:visible')
+    assert guest.inner_text('#enrolling')=='example / sophie'
+    for field in ['newPassword','repeatPassword']:
+        guest.fill('#'+field,'Temporary-pass-for-test-567!')
+    guest.fill('#confirmCode',otp(guest.inner_text('#otpSeed')))
+    guest.click('#verify button')
+    guest.wait_for_selector('#directory:visible')
+    assert guest.inner_text('#org')=='example'
+    guest.click('#account')
+    assert guest.is_hidden('#team')
+    guest.close()
+    print('PASS: owner invitation and French web signup as a team administrator')
+    print('PASS: signup, TOTP sign-in, verified WebAuthn enrollment, sign-in and removal')
+
+
 def check(folder, compose):
     server, _ = certificate(folder, 'server')
     clients = []
-    for i in range(4):
+    for i in range(5):
         ctx = ssl.create_default_context(cafile=str(server))
         if i:
             ctx.load_cert_chain(*certificate(folder, str(i)))
@@ -40,8 +129,7 @@ def check(folder, compose):
     public, private = (int(compose('port', 'weremote', port).split(':')[-1])
                        for port in ('8443', '8080'))
 
-    def key(tenant, action='create'):
-        return compose('exec', '-T', 'weremote', '/directory', action, tenant)
+    origin = f'http://localhost:{private}'
 
     def sql(statement):
         compose('exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U',
@@ -52,6 +140,10 @@ def check(folder, compose):
                 HTTPSConnection('127.0.0.1', public, context=clients[client], timeout=5))
         try:
             headers = {'Authorization': 'Bearer ' + token} if token else {}
+            if client is None:
+                headers = {'Host': f'localhost:{private}', 'Origin': origin, 'X-WeRemote': '1'}
+                if token:
+                    headers['Cookie'] = '__Host-weremote=' + token
             headers.update(extra or {})
             conn.request(method, path, body, headers)
             res = conn.getresponse()
@@ -76,7 +168,58 @@ def check(folder, compose):
         assert status == 200
         return data['devices']
 
-    a, b = key('alpha'), key('bravo')
+    seeds={}
+    used_codes={}
+    secret_login='Secure-test-Credentials-99!'
+    def auth(path,token='',flow='',**fields):
+        return call('POST','/api/auth/'+path,token,body=json.dumps(fields).encode(),
+                    extra={'Content-Type':'application/json','X-WeRemote-Flow':flow})
+
+    def cookie(res):
+        status,headers=res
+        assert status==204, status
+        value=headers['Set-Cookie']
+        assert 'HttpOnly' in value and 'Secure' in value and 'SameSite=Strict' in value
+        return value.split(';')[0].split('=',1)[1]
+
+    def signup(tenant,login='admin',invitation=''):
+        status,info=auth('setup',tenant=tenant,login=login,invitation=invitation)
+        assert status==200 and info['data']['tenant']==tenant
+        seed=info['data']['secret']
+        seeds[tenant,login]=seed
+        used_codes[tenant,login]=otp(seed)
+        result=auth('signup',flow=info['flow'],password=secret_login,code=used_codes[tenant,login])
+        assert auth('signup',flow=info['flow'],password=secret_login,code=otp(seed))[0]==400
+        return cookie(result)
+
+    def reset_sessions(tenant):
+        seed=seeds[tenant,'admin']
+        session=cookie(auth('login',tenant=tenant,login='admin',password=secret_login,code=otp(seed,1)))
+        assert auth('team/reset',session)[0]==204
+        return session
+
+    old=secrets.token_hex(32)
+    sql("INSERT INTO tenants(slug,admin_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(old.encode()).hexdigest())
+    assert call('GET','/api/devices',extra={'Authorization':'Bearer '+old})[0]==401
+    assert auth('setup',tenant='alpha',login='attendant')[0]==409
+    prior=secrets.token_hex(32)
+    sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
+    assert enroll(prior,4)==201 and presence(4)==204
+    a,b=signup('alpha',invitation=old),signup('bravo')
+    assert presence(4)==204 and devices(a)[0]['name']=='WIN10-TEST' and devices(b)==[]
+    sql("DELETE FROM devices WHERE tenant='alpha'")
+    print('PASS: existing device certificate retained across web migration')
+    assert auth('setup',invitation=old,login='attendant')[0]==403
+    assert auth('login',tenant='alpha',login='admin',password=secret_login,code=used_codes['alpha','admin'])[0]==401
+    assert call('POST','/api/invitations',a,extra={'Origin':'https://example.net'})[0]==403
+    assert call('POST','/api/invitations',a,extra={'X-WeRemote':''})[0]==403
+    join=auth('team/invite',a)[1]['code']
+    teammate=signup('alpha','support',join)
+    assert auth('setup',invitation=join,login='visitor')[0]==403
+    assert auth('team/invite',teammate)[0]==403
+    assert auth('team/disable',a,login='support')[0]==204
+    assert call('GET','/api/devices',teammate)[0]==401
+    print('PASS: web signup, migration, TOTP, origin, admin invitation and revocation')
     assert call('GET', '/api/devices')[0] == 401
     assert call('GET', '/api/devices', a, 1)[0] == 404
     assert presence(1) == 403
@@ -120,11 +263,11 @@ def check(folder, compose):
     assert devices(a)[0]['state'] == 'offline'
     assert presence(winner) == 204
     pending = invite(b)
-    new_b = key('bravo', 'rotate')
+    new_b = reset_sessions('bravo')
     assert call('GET', '/api/devices', b)[0] == 401
     assert enroll(pending, 3) == 403
     assert devices(new_b)[0]['id'] == bravo[0]['id']
-    print('PASS: isolation, concurrent enrollment, expiration, lease and rotation')
+    print('PASS: isolation, concurrent enrollment, expiration, lease and session reset')
     requests = '/api/devices/' + alpha[0]['id'] + '/requests'
 
     def ready():
@@ -169,10 +312,10 @@ def check(folder, compose):
     assert decision(req) == 409 and not devices(a)[0]['available']
     ready()
     req = call('POST', requests, a)[1]
-    a = key('alpha', 'rotate')
+    a = reset_sessions('alpha')
     assert decision(req) == 409
     assert ready() == (None, None)
-    print('PASS: consent isolation, one-time code, refusal, withdrawal, expiry, disconnect and rotation')
+    print('PASS: consent isolation, one-time code, refusal, withdrawal, expiry, disconnect and session reset')
     control = '/api/devices/' + alpha[0]['id'] + '/control'
     cap = {'X-WeRemote-Capability': 'control-v2'}
     code = 'G7SZ01'
@@ -227,13 +370,18 @@ def check(folder, compose):
     print('PASS: password opt-in, tenant checks, wrong password and rate limiting')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
-        page = browser.new_page()
+        other_admin=signup('alpha','backup',auth('team/invite',a)[1]['code'])
+        if os.getenv('WEREMOTE_CONTROL_TEST')=='password':
+            standby=signup('alpha','second',auth('team/invite',a)[1]['code'])
+        page = browser.new_page(locale='fr-FR')
+        page.on('pageerror',lambda err: print('browser error:',str(err)[:160]))
+        page.context.add_cookies([dict(name='__Host-weremote',value=a,url='https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
         page.clock.install()
         page.set_default_timeout(5000)
-        page.goto(f'http://127.0.0.1:{private}')
-        page.fill('#key', a)
-        page.click('#login button')
+        page.goto(origin)
+        page.wait_for_selector('#directory:visible')
         page.wait_for_selector('tbody .online')
+        assert page.get_attribute('html','lang')=='fr'
         assert page.inner_text('#org') == 'alpha'
         assert page.inner_text('.machine strong')=='<Écran>'
         page.click('#theme')
@@ -283,8 +431,7 @@ def check(folder, compose):
         print('PASS: browser password grant, cancellation, removal and stale grant rejection')
         ready()
         page.reload()
-        page.fill('#key',a)
-        page.click('#login button')
+        page.wait_for_selector('#directory:visible')
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect
             from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -299,8 +446,7 @@ def check(folder, compose):
                 cap = {**cap, 'X-WeRemote-Grant': new_grant}
             assert call('POST', '/v1/availability', client=winner, extra=cap)[0] == 204
             page.reload()
-            page.fill('#key', a)
-            page.click('#login button')
+            page.wait_for_selector('#directory:visible')
             page.wait_for_selector('.connect')
             page.evaluate("""() => {
                 window.messages = []
@@ -487,7 +633,8 @@ def check(folder, compose):
                                 assert page.inner_text('#requestTime')==''
                                 print('PASS: live video frames and renewed lease beyond 60 seconds')
                             if fixed:
-                                assert decision({'id': rid, 'pin': ''}, approve=False) == 204
+                                assert auth('logout',a)[0]==204
+                                assert call('GET','/api/devices',a)[0]==401
                             else:
                                 page.click('#leave')
                             assert ended.wait(3)
@@ -496,13 +643,15 @@ def check(folder, compose):
                             assert not page.locator('[data-display-id]').count()
                             print('PASS: monitor controls, scale, fullscreen and cleanup')
                             print('PASS: native TailRTC video, pointer and key events,',
-                                  'password session stopped on device' if fixed else 'code session stopped in viewer')
+                                  'password session stopped on logout' if fixed else 'code session stopped in viewer')
                     finally:
                         probe.terminate()
+            if fixed:
+                a=standby
+                page.context.add_cookies([dict(name='__Host-weremote',value=a,url='https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
             ready()
             page.reload()
-            page.fill('#key', a)
-            page.click('#login button')
+            page.wait_for_selector('#directory:visible')
         page.click('.request')
         page.wait_for_selector('#pin:visible')
         rid, state = ready()
@@ -527,7 +676,11 @@ def check(folder, compose):
         assert decision(req) == 409
         assert call('POST', '/v1/availability', client=winner)[0] == 403
         page.click('#logout')
+        page.wait_for_selector('#login:visible')
+        assert call('GET','/api/devices',a)[0]==401
+        a=other_admin
         assert page.is_visible('#login') and not page.locator('tbody tr').count()
+        accounts_ui(browser,origin)
         browser.close()
     assert presence(winner) == 403 and presence(other) == 204
     compose('restart', 'weremote')
@@ -537,7 +690,7 @@ def check(folder, compose):
     assert devices(a)[0]['alias']=='Accueil' and devices(a)[0]['site']=='Lyon'
     if os.getenv('WEREMOTE_CONTROL_TEST'):
         events=call('GET','/api/history',a)[1]
-        assert len(events)==1 and events[0]['ended'] and not events[0]['active']
+        assert len(events)==1 and events[0]['operator']=='admin' and events[0]['ended'] and not events[0]['active']
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204
@@ -550,9 +703,13 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(dir=ROOT / '.build') as path:
         folder = Path(path)
         folder.chmod(0o750)
-        env = dict(os.environ, DB_ROOT=secrets.token_hex(32), DB_APP=secrets.token_hex(32),
+        import socket
+        with socket.socket() as reservation:
+            reservation.bind(('127.0.0.1',0))
+            admin_port=reservation.getsockname()[1]
+        env = dict(os.environ, DIRECTORY_AUTH_KEY=secrets.token_hex(32), DIRECTORY_ORIGIN=f'http://localhost:{admin_port}', DB_ROOT=secrets.token_hex(32), DB_APP=secrets.token_hex(32),
                    DIRECTORY_TLS_DIR=path, DIRECTORY_TLS_GID=str(os.getgid()),
-                   DIRECTORY_ADMIN_PORT='0', DIRECTORY_PORT='0', DIRECTORY_BIND='127.0.0.1')
+                   DIRECTORY_ADMIN_PORT=str(admin_port), DIRECTORY_PORT='0', DIRECTORY_BIND='127.0.0.1')
         base = ['docker', 'compose', '-p', PROJECT, '-f', 'compose.directory.yaml',
                 '-f', 'compose.directory.pem.yaml']
         if env.get('WEREMOTE_BUILD_CA'):

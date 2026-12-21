@@ -1,3 +1,4 @@
+import {t} from './language.js';
 // The codec and input-sender modules are unmodified TailRemote v2.3.2 (AGPL).
 import {setViewerOffer, sortVideoCodecs, codecName} from './codec.js';
 import {attachTools} from './tools.js';
@@ -86,13 +87,13 @@ function attachInput(input, mouse, signal, clipboard) {
   }
 }
 
-export function openViewer(request, key, stop) {
+export function openViewer(request, stop) {
   const life = new AbortController();
   const {signal} = life;
   const panel = $('viewer');
   const status = text => { if (!signal.aborted) $('viewerStatus').textContent=text; };
   const path = '/api/devices/'+request.device+'/control/'+request.id;
-  const headers = {Authorization:'Bearer '+key,'X-WeRemote-Viewer':request.ticket};
+  const headers = {'X-WeRemote':'1','X-WeRemote-Viewer':request.ticket};
   let pc, timer, statsTimer, noticeTimer;
   function notice(message) {
     status(message);
@@ -110,7 +111,7 @@ export function openViewer(request, key, stop) {
       const lines=[video.videoWidth+' × '+video.videoHeight+' · '+codec];
       if(previous && stream.timestamp>previous.timestamp) {
         const rate=(stream.bytesReceived-previous.bytesReceived)*8/(stream.timestamp-previous.timestamp)/1000;
-        lines.push(rate.toFixed(1)+' Mbit/s · '+Math.round(stream.framesPerSecond || 0)+' i/s');
+        lines.push(rate.toFixed(1)+' Mbit/s · '+Math.round(stream.framesPerSecond || 0)+t(' i/s'));
       }
       previous=stream;
       $('streamInfo').textContent=lines.join('\n');
@@ -131,14 +132,14 @@ export function openViewer(request, key, stop) {
   panel.scrollIntoView({block:'nearest'});
   $('leave').addEventListener('click',stop,{signal});
   document.addEventListener('fullscreenchange',()=>{
-    $('expand').querySelector('.btnLabel').textContent=document.fullscreenElement===panel?'Quitter':'Plein écran';
+    $('expand').querySelector('.btnLabel').textContent=document.fullscreenElement===panel?t('Quitter'):t('Plein écran');
     video.focus({preventScroll:true});
   },{signal});
-  $('expand').querySelector('.btnLabel').textContent='Plein écran';
+  $('expand').querySelector('.btnLabel').textContent=t('Plein écran');
   $('expand').addEventListener('click',()=>{
     (document.fullscreenElement ? document.exitFullscreen() : panel.requestFullscreen()).catch(()=>{});
   },{signal});
-  status('Connexion au poste…');
+  status(t('Connexion au poste…'));
   async function connect() {
     let ice;
     for(let i=0;i<16 && !signal.aborted;i++){
@@ -158,11 +159,11 @@ export function openViewer(request, key, stop) {
       if(!signal.aborted) (e.track.kind==='audio'?$('audio'):video).srcObject=new MediaStream([e.track]);
     };
     pc.onconnectionstatechange=()=>{
-      if(pc.connectionState==='failed') status('Connexion interrompue. Vérifiez le tunnel SSH sur 28789.');
+      if(pc.connectionState==='failed') status(t('Connexion interrompue. Vérifiez le tunnel SSH sur 28789.'));
     };
     video.addEventListener('playing',()=>{
       clearTimeout(timer);
-      notice('Bureau distant · Cliquez dans l’image pour agir');
+      notice(t('Bureau distant · Cliquez dans l’image pour agir'));
       stats();
       if (!statsTimer) statsTimer=setInterval(stats,1500);
     },{signal});
@@ -185,13 +186,13 @@ export function openViewer(request, key, stop) {
     const res=await fetch(path,{method:'PUT',headers,body,signal,redirect:'error'});
     if(!res.ok) throw Error();
     const {sdp}=await res.json();
-    status('Ouverture du flux vidéo…');
-    timer=setTimeout(()=>status('Aucune image. Vérifiez le tunnel SSH sur 28789 et le poste Windows.'),9000);
+    status(t('Ouverture du flux vidéo…'));
+    timer=setTimeout(()=>status(t('Aucune image. Vérifiez le tunnel SSH sur 28789 et le poste Windows.')),9000);
     await pc.setRemoteDescription({type:'answer',sdp});
   }
   connect().catch(()=>{
     pc?.close();
-    status('Connexion impossible. Arrêtez la session et vérifiez le poste et le tunnel SSH.');
+    status(t('Connexion impossible. Arrêtez la session et vérifiez le poste et le tunnel SSH.'));
   });
   return {close,get active(){return !signal.aborted;}};
 }

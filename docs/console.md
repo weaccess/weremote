@@ -1,6 +1,6 @@
 # Console WeRemote
 
-Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la console locale sur http://127.0.0.1:28788/ et saisir la clé d’administration. Utiliser **Déconnexion** pour passer à une autre organisation. La console mémorise uniquement le thème dans le navigateur. Les fiches et les favoris sont partagés entre les administrateurs de la même organisation.
+Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la console locale sur http://localhost:28788/ et [créer son compte ou se connecter](comptes.md). Utiliser **Déconnexion** pour passer à une autre organisation. Le navigateur conserve le thème et un cookie de session valable quatre heures. Les fiches et les favoris sont partagés entre les administrateurs de la même organisation.
 
 ## Parc
 
@@ -8,7 +8,7 @@ Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la
 - L’étoile ajoute ou retire un favori. La recherche porte sur le nom Windows, l’alias, le site, le groupe et l’identifiant. La touche `/` place le curseur dans la recherche. Cliquer sur **Poste** pour inverser le tri.
 - **En ligne** indique une présence récente. **Se connecter** demande le partage du bureau quand le poste le propose. Si un mot de passe permanent est activé, la fiche offre aussi **Mot de passe**. Un **Test d’accord** n’ouvre aucune vidéo.
 - **Sessions actives** liste les demandes et accords en cours. **Historique** montre les 100 dernières ouvertures du relais pour l’organisation, ou pour le poste depuis **Dernières interventions**. Chaque ligne commence à l’ouverture du relais, avant la première image. Une interruption brutale du contrôleur peut laisser une fin inconnue. Cet historique débute avec cette version. Les heures de début et de fin sont conservées en base sans purge automatique. Aucun contenu du bureau ni du presse-papiers n’est archivé.
-- Le pilote utilise encore une clé d’administration partagée par organisation. L’historique ne permet donc pas d’identifier une personne. Le contrôleur accepte une seule prise en main simultanée.
+- Chaque nouvelle intervention indique l’identifiant du compte utilisé. Les anciennes lignes restent sans identifiant. Le contrôleur accepte une seule prise en main simultanée.
 
 ## Exécutable Windows
 

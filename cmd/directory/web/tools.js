@@ -1,3 +1,4 @@
+import {t} from './language.js';
 import {createDesktopView} from './zoom.js';
 import {installDisplaySwitcher,formatDisplayTooltip} from './display-switcher.js';
 import {copyTextToClipboard} from './clipboard-data.js';
@@ -55,10 +56,10 @@ export function attachTools(channel, signal, status) {
   $('sound').setAttribute('aria-pressed','false');
   audio.muted=true;
   $('sound').disabled=$('clipboardButton').disabled=true;
-  $('sound').title='Le partage du son doit être autorisé sur le poste';
-  $('clipboardButton').title='Le partage du texte doit être autorisé sur le poste';
+  $('sound').title=t('Le partage du son doit être autorisé sur le poste');
+  $('clipboardButton').title=t('Le partage du texte doit être autorisé sur le poste');
   $('clipResult').textContent='';
-  $('streamInfo').textContent='Connexion…';
+  $('streamInfo').textContent=t('Connexion…');
   show(null);
   on(toolbar,'pointerleave',reveal);
   on(toolbar,'focusin',reveal);
@@ -96,7 +97,7 @@ export function attachTools(channel, signal, status) {
   function renderDisplays() {
     switcher.refresh();
     $('displays').replaceChildren();
-    if (!displays.length) $('displays').textContent='Écran principal';
+    if (!displays.length) $('displays').textContent=t('Écran principal');
     for (const display of displays) {
       const button=document.createElement('button');
       button.textContent=formatDisplayTooltip(display);
@@ -117,7 +118,7 @@ export function attachTools(channel, signal, status) {
     send('audio:1');
     try { await audio.play(); }
     catch {
-      if (!signal.aborted) {mute();send('audio:0');status('Lecture du son impossible.');}
+      if (!signal.aborted) {mute();send('audio:0');status(t('Lecture du son impossible.'));}
     }
   });
   let shortcuts=false, pasteDone, pasteTimer, listTimer;
@@ -134,17 +135,17 @@ export function attachTools(channel, signal, status) {
   clipResult('');
   function transfer(direction,message) {
     if (waiting || !permitted()) return;
-    if (!send(message)) return clipResult('Canal indisponible.');
+    if (!send(message)) return clipResult(t('Canal indisponible.'));
     waiting=direction;
     $('fromHost').disabled=$('toHost').disabled=true;
-    $('clipResult').textContent='Transfert…';
-    clipTimer=setTimeout(()=>clipResult('Délai dépassé. Vérifiez le poste distant.'),5000);
+    $('clipResult').textContent=t('Transfert…');
+    clipTimer=setTimeout(()=>clipResult(t('Délai dépassé. Vérifiez le poste distant.')),5000);
   }
   function validText(text) {
     return text && !text.includes('\0') && new TextEncoder().encode(text).length<=16384;
   }
   function writeText(text) {
-    if (!validText(text)) return clipResult('Texte vide ou trop long (16 Kio maximum).');
+    if (!validText(text)) return clipResult(t('Texte vide ou trop long (16 Kio maximum).'));
     transfer('write','write:'+text);
   }
   on($('fromHost'),'click',()=>transfer('read','read'));
@@ -153,7 +154,7 @@ export function attachTools(channel, signal, status) {
       const text=await navigator.clipboard.readText();
       if(permitted() && !$('clipboard').hidden && !waiting) writeText(text);
     } catch {
-      if(!signal.aborted) clipResult('Lecture refusée. Cliquez dans le bureau, puis utilisez Ctrl+V.');
+      if(!signal.aborted) clipResult(t('Lecture refusée. Cliquez dans le bureau, puis utilisez Ctrl+V.'));
     }
   });
   // Only accept a real paste initiated inside the focused desktop. The browser
@@ -169,13 +170,13 @@ export function attachTools(channel, signal, status) {
   on(target,'input',()=>{ target.value=''; });
   function paste(done) {
     if (!permitted()) return false;
-    if (waiting || pasteDone) { status('Transfert en cours.'); return false; }
+    if (waiting || pasteDone) { status(t('Transfert en cours.')); return false; }
     pasteDone=done;
     target.focus({preventScroll:true});
     pasteTimer=setTimeout(()=>{
       if (!pasteDone || waiting) return;
       if (document.activeElement===target) video.focus({preventScroll:true});
-      clipResult('Collage indisponible. Utilisez le menu Texte.');
+      clipResult(t('Collage indisponible. Utilisez le menu Texte.'));
     },1500);
     return true;
   }
@@ -197,31 +198,31 @@ export function attachTools(channel, signal, status) {
       const [sound,clipboard,...screens]=data.slice(8).split(',');
       displays=screens.flatMap((item,i)=>{
         const m=/^(\d{1,5})x(\d{1,5})(\*?)$/.exec(item);
-        return m?[{id:String(i),name:'Écran '+(i+1),width:+m[1],height:+m[2],active:!!m[3]}]:[];
+        return m?[{id:String(i),name:t('Écran ')+(i+1),width:+m[1],height:+m[2],active:!!m[3]}]:[];
       });
       current=displays.find(d=>d.active);
       renderDisplays();
       $('sound').disabled=sound!=='1';
       $('clipboardButton').disabled=clipboard!=='1';
-      if(sound==='1') $('sound').title='Son du PC distant';
-      if(clipboard==='1') $('clipboardButton').title='Transférer du texte';
+      if(sound==='1') $('sound').title=t('Son du PC distant');
+      if(clipboard==='1') $('clipboardButton').title=t('Transférer du texte');
     } else if(data==='wr:error:audio'){
-      mute();status('Son indisponible sur le poste.');
-    } else if(data==='wr:error:display') status('Écran indisponible.');
+      mute();status(t('Son indisponible sur le poste.'));
+    } else if(data==='wr:error:display') status(t('Écran indisponible.'));
     else if(permitted() && ((waiting==='read' && data.startsWith('wr:text:')) ||
                            (waiting==='copy' && data.startsWith('wr:copied:')))){
       const text=data.slice(waiting==='copy'?10:8);
-      if(!validText(text)) return clipResult('Texte reçu incorrect ou trop long.');
+      if(!validText(text)) return clipResult(t('Texte reçu incorrect ou trop long.'));
       clearTimeout(clipTimer);
       waiting='saving';
       const ok=await copyTextToClipboard(text);
-      if(!signal.aborted) clipResult(ok?'Texte copié sur ce poste.':'Copie refusée par le navigateur. Réessayez depuis Texte.');
+      if(!signal.aborted) clipResult(ok?t('Texte copié sur ce poste.'):t('Copie refusée par le navigateur. Réessayez depuis Texte.'));
     } else if(waiting==='write' && data==='wr:written') {
       const done=pasteDone;
-      clipResult(done?'':'Texte copié sur le PC distant.');
+      clipResult(done?'':t('Texte copié sur le PC distant.'));
       if (done && permitted()) done();
     } else if(waiting && data==='wr:error:'+waiting) {
-      clipResult(waiting==='copy'?'Aucune nouvelle sélection copiée.':'Texte vide, protégé, trop long ou indisponible.');
+      clipResult(waiting==='copy'?t('Aucune nouvelle sélection copiée.'):t('Texte vide, protégé, trop long ou indisponible.'));
     }
   });
   signal.addEventListener('abort',()=>{

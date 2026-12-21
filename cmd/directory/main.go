@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/tls"
 	"database/sql"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -32,20 +31,16 @@ func main() {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(12)
-	d := directory{db, &controlSlot{}}
-	if len(os.Args) == 3 && (os.Args[1] == "create" || os.Args[1] == "rotate") {
-		key, err := d.adminKey(os.Args[2], os.Args[1] == "rotate")
-		if err != nil {
-			log.Fatal("Organisation incorrecte, déjà créée ou introuvable. Vérifier également PostgreSQL.")
-		}
-		fmt.Println(key)
-		return
-	}
+	d := directory{db: db, pilot: &controlSlot{}}
 	if len(os.Args) != 1 {
-		log.Fatal("usage: directory [create|rotate nom-organisation]")
+		log.Fatal("usage: directory [health]")
 	}
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatalf("initialisation PostgreSQL impossible (%T)", err)
+	}
+	d.accounts, err = newAuth(os.Getenv("DIRECTORY_ORIGIN"), os.Getenv("DIRECTORY_AUTH_KEY"))
+	if err != nil {
+		log.Fatal(err)
 	}
 	var crt, key string
 	config := &tls.Config{}

@@ -31,6 +31,8 @@ type control struct {
 }
 
 const permitted = ` request_id=$1 AND fingerprint=$2 AND viewer_hash IS NOT NULL
+ AND EXISTS (SELECT 1 FROM console_sessions s JOIN admins a ON a.id=s.admin_id
+ WHERE s.token_hash=devices.console_session AND NOT a.disabled AND a.tenant=devices.tenant AND s.expires>clock_timestamp())
  AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
  AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
 
@@ -83,7 +85,9 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer d.pilot.active.Store(nil)
-	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request) VALUES($1,$2,$3)`, c.tenant, c.device, id); err != nil {
+	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
+ SELECT d.tenant,d.id,d.request_id,a.login FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
+ JOIN admins a ON s.admin_id=a.id WHERE d.tenant=$1 AND d.id=$2 AND d.request_id=$3`, c.tenant, c.device, id); err != nil {
 		w.WriteHeader(500)
 		return
 	}
@@ -92,7 +96,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		d.db.ExecContext(end, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3`, c.tenant, c.device, id)
 	}()
-	// Revocation, key rotation, local withdrawal or loss of the lease
+	// Revocation, logout, local withdrawal or loss of the lease
 	// also close a live relay, independently of the browser.
 	go func() {
 		ticker := time.NewTicker(500 * time.Millisecond)
