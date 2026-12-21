@@ -1,0 +1,40 @@
+name: TailRemote Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ci/tailremote-windows]
+    paths:
+      - integrations/tailremote/revision
+      - integrations/tailremote/windows.py
+      - .github/workflows/tailremote-windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build native host, run CTest and HTTP tests, verify portable ZIP
+        shell: pwsh
+        env:
+          ESBUILD_VERSION: '0.28.2'
+        run: |
+          npm install --ignore-scripts --prefix "$env:RUNNER_TEMP" "@esbuild/win32-x64@$env:ESBUILD_VERSION"
+          if ($LASTEXITCODE) { throw 'esbuild installation failed' }
+          $env:ESBUILD_PATH = "$env:RUNNER_TEMP\node_modules\@esbuild\win32-x64\esbuild.exe"
+          python integrations/tailremote/windows.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tailremote-windows-x64-unsigned
+          include-hidden-files: true
+          path: |
+            .build/win-*/TailRemote-*-windows-x64.zip
+            .build/win-*/build.json
+            .build/win-*/ctest.xml
+          if-no-files-found: error
+          retention-days: 7

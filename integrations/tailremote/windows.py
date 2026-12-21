@@ -1,0 +1,86 @@
+"""Build the unmodified Windows host at the WeRemote TailRemote revision."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+REPO = "https://github.com/LewisOrton/tailremote.git"
+
+
+def run(*args, cwd):
+    subprocess.run(args, cwd=cwd, check=True)
+
+
+def checkout(src):
+    sha = (HERE / "revision").read_text().strip()
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise ValueError("Invalid TailRemote revision")
+    run("git", "init", "-q", cwd=src)
+    run("git", "fetch", "--depth=1", "--no-tags", REPO, sha, cwd=src)
+    run("git", "checkout", "--detach", sha, cwd=src)
+    if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src).decode().strip() != sha:
+        raise ValueError("Unexpected TailRemote checkout")
+    changelog = (src / "CHANGELOG.md").read_text(encoding="utf-8")
+    version = re.search(r"^## v(\d+\.\d+\.\d+)\b", changelog, re.M)[1]
+    print(f"TailRemote {version} ({sha})", flush=True)
+    return sha, version
+
+
+def build(root, src, version):
+    cache = root / "cache"
+    build_dir = cache / "build-x64"
+    binaries = build_dir / "Release"
+    args = ["-Architecture", "x64", "-Version", version, "-Cache", cache]
+    shell = ["pwsh", "-NoProfile", "-NonInteractive", "-File"]
+    run(*shell, "windows/build.ps1", *args, "-UnitTests", "-HttpTests", cwd=src)
+    run("ctest", "--test-dir", build_dir, "-C", "Release", "--no-tests=error",
+        "--output-on-failure", "--output-junit", root / "ctest.xml", cwd=src)
+    run(sys.executable, "tests/windows/test_http_contract.py", "--host",
+        binaries / "tailremote-http-test.exe", cwd=src)
+    run(*shell, "windows/release.ps1", *args, "-SkipBuild", "-SignThumbprint", "",
+        "-OutputDir", root, cwd=src)
+    run("git", "diff", "--exit-code", "HEAD", cwd=src)
+    return root / f"TailRemote-{version}-windows-x64.zip"
+
+
+def verify(package, sha, version):
+    with zipfile.ZipFile(package) as archive:
+        required = {"TailRemote/" + name for name in (
+            "TailRemote.exe", "tailremote.com", "Web/index.html",
+            "LICENSE", "THIRD_PARTY_LICENSES.md")}
+        missing = required.difference(archive.namelist())
+        if missing or archive.testzip():
+            raise ValueError(f"Incomplete or corrupt Windows package: {missing}")
+    report = dict(repository=REPO, revision=sha, version=version, package=package.name,
+                  sha256=hashlib.sha256(package.read_bytes()).hexdigest())
+    data = json.dumps(report, indent=2)
+    print(data)
+    (package.parent / "build.json").write_text(data + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-only", action="store_true", help="check the pin on any OS")
+    args = parser.parse_args()
+    if sys.platform != "win32" and not args.source_only:
+        parser.error("Windows x64 with Visual Studio Build Tools required")
+    base = HERE.parents[1] / ".build"
+    base.mkdir(exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="win-", dir=base))
+    print(f"Work directory: {root}", flush=True)
+    src = root / "src"
+    src.mkdir()
+    sha, version = checkout(src)
+    if not args.source_only:
+        verify(build(root, src, version), sha, version)
+
+
+if __name__ == "__main__":
+    main()
