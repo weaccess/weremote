@@ -39,6 +39,10 @@ Les ports TCP 8787 et 3478 sont publiés sur `127.0.0.1` uniquement. [Changer le
 
 Ce profil démarre également **Headscale v0.30.0-alpha.1** avec MagicDNS, DERP intégré et base persistante. Le mode `./start.sh --cert` active la configuration pour `tailscale cert` et le HTTPS de `tailscale serve` après mise en place d’un domaine et d’un fournisseur DNS. [Configurer le profil, tester la compatibilité avec TailRemote et arrêter les services](docs/headscale.md).
 
+## Vérifier la connexion à un poste Windows
+
+Après l’inscription du poste et l’activation de TailRemote, la [passerelle temporaire](docs/pilote-ovh.md#6-tester-la-passerelle-vers-tailremote) teste le certificat et lit les capacités du poste depuis le VPS. Elle nécessite la politique de refus initiale du pilote et autorise temporairement la connexion sur le port TCP 7443.
+
 ## Démarrer sans Docker
 
 Environnement testé sur Linux x86-64 avec Go 1.24 ou ultérieur, Git, Make, GCC et GNU ld, CMake 3.16+, en-têtes OpenSSL 3, FFmpeg avec libx264 et libx265, et Chromium compatible H.264. La première compilation télécharge les modules Go et la révision Git de TailRemote. Le laboratoire ne nécessite aucun compte Tailscale ni VPS.

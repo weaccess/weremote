@@ -128,3 +128,44 @@ tailscale serve status --json
 Si le port 7443 est libre, lancer [TailRemote Windows x64](https://github.com/LewisOrton/tailremote/releases) dans la session graphique en mode Tailscale. Relancer `tailscale serve status --json`. Attendre HTTPS sur 7443, route `/` vers `http://127.0.0.1:17581`, sans Funnel. Serve peut demander le certificat à la première connexion HTTPS. L'émission réelle puis la vidéo nécessitent encore un essai depuis un deuxième pair autorisé par une règle ciblée. Ne pas ouvrir les ports du poste sur Internet.
 
 Pour retirer le poste, identifier son ID avec `pilote exec -T headscale headscale nodes list`, puis exécuter `pilote exec -T headscale headscale nodes unapprove ID` en remplaçant ID. Pour fermer l'accès public direct, utiliser `pilote stop headscale` et retirer les ouvertures de pare-feu. Dans la variante Traefik, retirer aussi le fichier dynamique. Révoquer les clés OVH à la fin du pilote. Conserver le volume de données.
+
+## 6. Tester la passerelle vers TailRemote
+
+Laisser TailRemote ouvert dans la session graphique Windows. Depuis le VPS du pilote, exécuter avec le compte qui gère Docker et le dépôt, dans le répertoire où se trouve `.env.pilot`. Utiliser Python 3.9 ou ultérieur et Docker Compose. Remplacer `win10-test` par le nom court MagicDNS si nécessaire.
+
+```bash
+cd /srv/weremote
+git pull --ff-only
+python3 gateway/check.py win10-test
+```
+
+**Réserver ce test à l’instance pilote avec la politique de refus initiale.** Le script modifie temporairement `infrastructure/headscale/policy.hujson` et recharge les règles sur le serveur actif. Il refuse une politique personnalisée. Ne pas modifier le fichier ni lancer un déploiement pendant le test. Aucune modification du client Windows ou des ports publics n’est nécessaire.
+
+1. Le script compare le serveur et le domaine dans Compose à ceux du conteneur actif. Il cherche dans Headscale un poste connecté, approuvé, non expiré et portant le nom attendu.
+2. Docker démarre un client Tailscale temporaire sans port publié. Une règle Headscale autorise son étiquette unique à joindre la seule IPv4 privée du poste en TCP sur 7443. Cette règle réseau donne accès à tout le service sur ce port pendant le test. Le script utilise uniquement `GET /api/status`.
+3. Le script inscrit le client avec une clé à usage unique valide deux minutes, transmise sur l’entrée standard. Il vérifie le nom, l’adresse et la clé publique du poste dans la liste des pairs. La connexion TLS utilise le nom MagicDNS pour vérifier le certificat et transmettre l’en-tête Host à Serve.
+4. Le résultat affiche le nombre d’écrans et les codecs annoncés. Il ne prouve pas qu’un codec a été négocié. Aucune capture, offre WebRTC, action clavier ou souris n’est demandée.
+5. Le script restaure et vérifie la politique initiale puis arrête le conteneur, y compris après un échec TLS. Le client a une durée de vie maximale de trois minutes et un état en mémoire. Headscale peut encore afficher le nœud éphémère hors ligne avant son nettoyage.
+
+Si le certificat est refusé, contrôler l’horloge et les autorités de confiance du VPS ainsi que le nom affiché par `tailscale serve status`. Pour une réponse HTTP 403, vérifier que le poste Windows voit la passerelle comme pair et que TailRemote utilise le mode Tailscale. Un poste sans écran disponible peut aussi être joignable.
+
+### Vérifier les droits après une interruption brutale
+
+En cas de panne ou d’arrêt forcé, vérifier le fichier et les règles actives.
+
+```bash
+git diff -- infrastructure/headscale/policy.hujson
+docker compose --env-file .env.pilot exec -T headscale headscale policy get
+```
+
+Si le test est terminé, que la politique versionnée est le refus initial et que la seule modification est la règle temporaire `tag:wr-check-…`, rétablir les règles avec les commandes suivantes. Conserver toute autre modification locale.
+
+```bash
+git restore --source=HEAD -- infrastructure/headscale/policy.hujson
+docker compose --env-file .env.pilot exec -T headscale headscale policy reload
+docker compose --env-file .env.pilot exec -T headscale headscale policy get
+```
+
+### Reproduire le test isolé
+
+Sur une machine de développement avec Docker, Python et OpenSSL, lancer `python3 tests/gateway.py`. Le test utilise une copie de la configuration, une base en mémoire, un réseau interne, deux clients Tailscale et un serveur HTTPS qui reproduit la réponse Windows. Il vérifie la lecture de l’état, le rejet d’un certificat non approuvé et le rétablissement des règles dans les deux cas. Il n’accède à aucun poste du pilote.

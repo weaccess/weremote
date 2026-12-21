@@ -1,0 +1,11 @@
+# One disposable peer per check. No published ports, TUN device or persistent state.
+services:
+  gateway:
+    network_mode: bridge
+    image: tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/bin/timeout", "180", "tailscaled"]
+    command: ["--tun=userspace-networking", "--state=mem:", "--no-logs-no-support"]
+    logging:
+      driver: none
