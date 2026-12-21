@@ -1,0 +1,45 @@
+name: weremote-autonomous
+x-runtime: &runtime
+  image: weremote-autonomous:local
+  pull_policy: never
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  weremote:
+    <<: *runtime
+    build: .
+    command: ["hub"]
+    networks: [default, link]
+    ports:
+      - "127.0.0.1:${WEREMOTE_HTTP_PORT:-18787}:8080/tcp"
+      - "127.0.0.1:${WEREMOTE_TURN_PORT:-13478}:3478/tcp"
+    environment:
+      WEREMOTE_HTTP_PORT: "${WEREMOTE_HTTP_PORT:-18787}"
+      WEREMOTE_TURN_PORT: "${WEREMOTE_TURN_PORT:-13478}"
+    volumes:
+      - ./.autonomous/hub:/run/identity:ro
+    tmpfs:
+      - /run/weremote:rw,noexec,nosuid,nodev,size=64k,uid=10001,gid=10001,mode=0700
+    healthcheck:
+      test: ["CMD", "/app/weremote", "health"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+  agent:
+    <<: *runtime
+    command: ["agent"]
+    networks: [link]
+    depends_on:
+      weremote:
+        condition: service_healthy
+    environment:
+      WEREMOTE_HUB: wss://weremote:8443
+    volumes:
+      - ./.autonomous/agent:/run/identity:ro
+
+networks:
+  link:
+    internal: true

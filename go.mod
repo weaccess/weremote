@@ -2,7 +2,10 @@ module github.com/weaccess/weremote
 
 go 1.24.0
 
-require github.com/pion/turn/v4 v4.1.4
+require (
+	github.com/coder/websocket v1.8.15
+	github.com/pion/turn/v4 v4.1.4
+)
 
 require (
 	github.com/pion/dtls/v3 v3.0.7 // indirect

@@ -91,3 +91,29 @@ func TestTrafficAndRevocation(t *testing.T) {
 		t.Fatal("TCP timed out instead of closing")
 	}
 }
+
+func TestOnlyLiveAllocationCanReachBridge(t *testing.T) {
+	r, _, err := Start(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	conn, addr, err := r.AllocatePacketConn("udp4", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := addr.(*net.UDPAddr)
+	if !r.IsAllocation(source) {
+		t.Fatal("live allocation rejected")
+	}
+	if r.IsAllocation(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: source.Port}) ||
+		r.IsAllocation(&net.UDPAddr{IP: source.IP, Port: 0}) {
+		t.Fatal("unexpected source authorized")
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if r.IsAllocation(source) {
+		t.Fatal("expired allocation still authorized")
+	}
+}

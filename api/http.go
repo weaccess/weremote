@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/weaccess/weremote/agent"
 	"github.com/weaccess/weremote/console"
 	"github.com/weaccess/weremote/integrations/tailremote"
 )
@@ -22,9 +23,21 @@ func (l *Lab) Close()                                           { l.sessions.shu
 func (l *Lab) ServeHTTP(w http.ResponseWriter, r *http.Request) { l.handler.ServeHTTP(w, r) }
 
 func NewLab(host, token, dir string, turnPort uint16) *Lab {
+	return NewWithAgent(host, token, dir, turnPort, nil)
+}
+
+func NewWithAgent(host, token, dir string, turnPort uint16, hub *agent.Hub) *Lab {
 	m := newSessions(dir, time.Minute)
+	m.hub = hub
 	m.turnPort = turnPort
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /mode", func(w http.ResponseWriter, r *http.Request) {
+		if hub != nil {
+			io.WriteString(w, "wss")
+		} else {
+			io.WriteString(w, "local")
+		}
+	})
 	mux.Handle("/", http.FileServer(http.FS(console.Files)))
 	mux.Handle("GET /codec.js", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, filepath.Join(dir, "codec.js")) }))
 	mux.Handle("GET /TAILREMOTE-LICENSE", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +92,10 @@ func NewLab(host, token, dir string, turnPort uint16) *Lab {
 				return
 			}
 			answer, err := m.offer(key, s, string(body))
+			if err == agent.ErrUnavailable {
+				http.Error(w, "Agent indisponible. Vérifiez la liaison WSS et les certificats.", 503)
+				return
+			}
 			if err == errDuplicate {
 				http.Error(w, "Offre déjà traitée", 409)
 				return

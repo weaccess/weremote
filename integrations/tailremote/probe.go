@@ -91,3 +91,33 @@ func Start(dir, offer string) (*Probe, string, int, error) {
 	}
 	return p, answer, port, nil
 }
+
+// MapAnswer replaces only the local transport port. In particular identity,
+// ICE credentials and DTLS fingerprints pass through without renegotiation.
+func MapAnswer(s string, port int) (string, error) {
+	old, err := hostPort(s)
+	if err != nil || port < 1024 || port > 65535 || !strings.HasPrefix(s, "v=0\r\n") || strings.ContainsRune(s, 0) {
+		return "", errors.New("invalid remote SDP")
+	}
+	lines := strings.Split(s, "\r\n")
+	found := false
+	for i, line := range lines {
+		if strings.ContainsAny(line, "\r\n") {
+			return "", errors.New("invalid SDP line")
+		}
+		fields := strings.Fields(line)
+		if strings.HasPrefix(line, "a=candidate:") {
+			fields[5] = strconv.Itoa(port)
+			found = true
+		} else if strings.HasPrefix(line, "m=") && len(fields) > 1 && fields[1] == strconv.Itoa(old) {
+			fields[1] = strconv.Itoa(port)
+		} else {
+			continue
+		}
+		lines[i] = strings.Join(fields, " ")
+	}
+	if !found {
+		return "", errors.New("missing candidate")
+	}
+	return strings.Join(lines, "\r\n"), nil
+}

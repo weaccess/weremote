@@ -1,4 +1,6 @@
-# Architecture du laboratoire
+# Architecture du laboratoire local
+
+Pour le parcours actuel avec agent séparé, voir [l’architecture autonome](audit-tailremote.md) et [la procédure de test](autonome.md).
 
 Le premier parcours relie la console au moteur officiel sur une seule machine. En mode natif, le serveur Go écoute sur un port aléatoire de 127.0.0.1. En mode [Docker Compose](compose.md), Docker publie deux ports TCP fixes sur la boucle locale de l’hôte et le trafic UDP reste dans le conteneur. Chaque réservation possède son propre relais et, après négociation, son propre processus de test.
 

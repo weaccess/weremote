@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pion/turn/v4"
 )
@@ -136,16 +137,25 @@ func (r *Relay) AllocatePacketConn(_ string, requested int) (net.PacketConn, net
 	if err != nil {
 		return nil, nil, err
 	}
-	if !r.track(c) {
+	socket := &filtered{PacketConn: c, relay: r}
+	if !r.track(socket) {
 		return nil, nil, net.ErrClosed
 	}
-	return &filtered{c, r}, c.LocalAddr(), nil
+	return socket, c.LocalAddr(), nil
 }
 
 // TURN permissions are IP-based. Filter the UDP port in both directions as well.
 type filtered struct {
 	net.PacketConn
-	relay *Relay
+	relay  *Relay
+	closed atomic.Bool
+}
+
+// TURN may drop an allocation before the reservation ends. Revoke its
+// source port before the kernel can reassign it to a new UDP socket.
+func (f *filtered) Close() error {
+	f.closed.Store(true)
+	return f.PacketConn.Close()
 }
 
 func (f *filtered) ReadFrom(p []byte) (int, net.Addr, error) {
@@ -161,4 +171,19 @@ func (f *filtered) WriteTo(p []byte, addr net.Addr) (int, error) {
 		return 0, errors.New("unauthorized peer")
 	}
 	return f.PacketConn.WriteTo(p, addr)
+}
+
+// IsAllocation checks the source of the first ICE check at the WSS bridge.
+func (r *Relay) IsAllocation(from *net.UDPAddr) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || from.IP.String() != loopback {
+		return false
+	}
+	for _, s := range r.sockets {
+		if c, ok := s.(*filtered); ok && !c.closed.Load() && c.LocalAddr().(*net.UDPAddr).Port == from.Port {
+			return true
+		}
+	}
+	return false
 }

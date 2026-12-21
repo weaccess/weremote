@@ -6,6 +6,12 @@ const video = document.querySelector('video');
 const token = location.hash.slice(1);
 history.replaceState(null, '', location.pathname);
 let current;
+const remoteMode = fetch('/mode').then(r => r.text()).then(mode => {
+  if (mode === 'wss') {
+    document.querySelector('.label').textContent = 'Agent autonome / WebSocket TLS mutuel';
+  }
+  return mode === 'wss';
+}).catch(() => false);
 
 function theme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -73,7 +79,13 @@ async function monitor(s) {
   const codec = videoCodec(stats.get(stream?.codecId)?.mimeType);
   const frames = stream?.framesDecoded || 0;
   const count = s.channels.filter(ch => ch.readyState === 'open').length;
-  const relayed = local?.candidateType === 'relay' && local.relayProtocol === 'tcp'
+  // With the WSS bridge, ICE can discover the agent's loopback port instead
+  // of TURN's allocation port. Chromium then selects a peer-reflexive candidate.
+  const mapped = s.remote && local?.candidateType === 'prflx'
+    && s.pc.getConfiguration().iceTransportPolicy === 'relay'
+    && values.some(v => v.type === 'local-candidate' && v.candidateType === 'relay'
+      && v.relayProtocol === 'tcp');
+  const relayed = (local?.candidateType === 'relay' || mapped) && local.relayProtocol === 'tcp'
     && remote?.candidateType === 'host' && remote.protocol === 'udp';
   const secure = transport?.dtlsState === 'connected';
   $('time').textContent = Math.max(0, Math.ceil((s.expiry - Date.now()) / 1000)) + ' s restantes';
@@ -112,6 +124,7 @@ async function start(forceAvc = false) {
   result(forceAvc ? 'Décodage H.265 indisponible. Nouvel essai en H.264…' : 'Négociation avec le moteur TailRTC…');
   for (const el of document.querySelectorAll('dd')) el.textContent = '—';
   try {
+    s.remote = await remoteMode;
     const grant = await (await request('POST')).json();
     s.id = grant.id;
     s.expiry = Date.parse(grant.expires);

@@ -129,7 +129,7 @@ if __name__ == "__main__":
         run(*compose_link())
         raise SystemExit(0)
 
-    exe = Path(__file__).resolve().parents[1] / ".build" / "weremote"
+    exe = Path(os.environ.get("WEREMOTE_TEST_BUILD", Path(__file__).resolve().parents[1] / ".build")) / "weremote"
     with subprocess.Popen([exe], stdout=subprocess.PIPE, text=True) as server:
         try:
             server.stdout.readline()

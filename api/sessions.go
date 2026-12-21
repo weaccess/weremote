@@ -19,6 +19,11 @@ var (
 	errDuplicate = errors.New("offre déjà traitée")
 )
 
+type endpoint interface {
+	Answer(string) (string, int, error)
+	Close()
+	Done() <-chan struct{}
+}
 type reservation struct {
 	ID      string      `json:"id"`
 	ICE     gateway.ICE `json:"ice"`
@@ -29,7 +34,7 @@ type session struct {
 	grant           reservation
 	owner           principal
 	relay           *gateway.Relay
-	endpoint        agent.Lab
+	endpoint        endpoint
 	timer           *time.Timer
 	started, closed bool
 }
@@ -41,6 +46,7 @@ type sessions struct {
 	lifetime time.Duration
 	stopped  bool
 	turnPort uint16
+	hub      *agent.Hub
 }
 
 func newSessions(dir string, ttl time.Duration) *sessions {
@@ -64,7 +70,10 @@ func (m *sessions) reserve(who principal, key target) (reservation, error) {
 		owner:    who,
 		grant:    reservation{rand.Text(), ice, time.Now().Add(m.lifetime)},
 		relay:    r,
-		endpoint: agent.Lab{Dir: m.dir},
+		endpoint: &agent.Lab{Dir: m.dir},
+	}
+	if m.hub != nil {
+		s.endpoint = &agent.Remote{Hub: m.hub, IsAllocation: r.IsAllocation}
 	}
 	m.active[key] = s
 	// Publish the timer before an expiry callback can observe the session.

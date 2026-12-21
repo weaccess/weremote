@@ -45,7 +45,21 @@ test:
 	go test -race ./...
 
 e2e: build
-	python3 tests/connectivity.py
+	WEREMOTE_TEST_BUILD=$(BUILD) python3 tests/connectivity.py
 
 check: test e2e
 	ctest --test-dir $(RTC) --output-on-failure
+
+# Compare with the official branch, without modifying the mirror or the release pin.
+UPSTREAM := https://github.com/LewisOrton/tailremote.git
+UPSTREAM_REV ?= $(REV)
+export UPSTREAM_REV
+.PHONY: upstream-status upstream-check
+upstream-status:
+	@set -eu; head=$$(git ls-remote --exit-code $(UPSTREAM) refs/heads/main | cut -f1); \
+	printf 'TailRemote main  %s\nWeRemote         %s\n' "$$head" "$(REV)"; \
+	test "$$head" = "$(REV)"
+
+upstream-check:
+	@set -eu; printf '%s\n' "$$UPSTREAM_REV" | grep -Eq '^[0-9a-f]{40}$$'; \
+	$(MAKE) check REV="$$UPSTREAM_REV" BUILD=".build/compat-$$UPSTREAM_REV" TAILREMOTE_REPO="$(UPSTREAM)"

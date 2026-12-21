@@ -2,15 +2,21 @@
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Ce premier jalon teste la liaison avec **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
-Un navigateur Chromium reçoit une mire animée en H.265 ou H.264 et échange un ping avec le moteur via un relais TURN local. La console affiche le format réellement décodé dans **Codec reçu**. Le navigateur, le relais et le moteur doivent tourner sur la **même machine Linux**. Le test ne lit ni écran, ni clavier, ni souris.
+## Prototype autonome sans Tailscale
+
+Le parcours actuel sépare le serveur et l’agent dans deux conteneurs Linux. L’agent ouvre une connexion WebSocket sortante avec authentification mutuelle TLS 1.3. Chromium reçoit une mire et échange un ping avec TailRTC. Aucun écran, clavier ou pointeur réel n’est utilisé.
+
+Avec Docker Compose v2 et OpenSSL 3, lancer `./autonomous.sh` puis ouvrir le lien privé affiché. Pour un VPS, suivre les instructions de redirection des deux ports locaux. Cette étape valide la liaison en laboratoire. Les essais entre réseaux distincts restent à faire.
+
+[Guide du prototype autonome](docs/autonome.md) · [Audit de TailRemote et suivi de la branche officielle](docs/audit-tailremote.md)
 
 WeRemote privilégie **H.265 Main 8 bits** quand le navigateur le propose pour WebRTC à la résolution de la mire (640 × 360). Sinon, il utilise H.264. Si le navigateur refuse la réponse H.265 ou reçoit des paquets H.265 pendant trois secondes sans décoder une seule image, la console effectue un seul nouvel essai en H.264 si disponible. La lecture de fichiers HEVC sur le même poste ne garantit pas la prise en charge de H.265 dans WebRTC.
 
 ![Console du laboratoire pendant un essai](docs/weremote-clair.png)
 
-[Voir le mode sombre](docs/weremote-sombre.png) · [Architecture et contrat](docs/architecture.md) · [Pilote entre deux réseaux](infrastructure/README.md)
+[Voir le mode sombre](docs/weremote-sombre.png) · [Architecture et contrat](docs/architecture.md) · [Ancien pilote Headscale](infrastructure/README.md)
 
-## Démarrer avec Docker Compose
+## Laboratoire local à un seul conteneur
 
 Sur le poste de test, installer Git, Docker avec Compose v2 et un navigateur Chromium compatible H.264. La compilation de Go et de TailRTC se fait dans Docker. Utiliser un moteur Docker local avec des conteneurs Linux.
 
@@ -29,7 +35,7 @@ docker compose down     # arrêt et suppression du conteneur
 
 Les ports TCP 8787 et 3478 sont publiés sur `127.0.0.1` uniquement. [Changer les ports, mettre à jour et diagnostiquer le service](docs/compose.md).
 
-## Ajouter Headscale 0.30
+## Ancien pilote optionnel avec Headscale 0.30
 
 [Déployer le pilote OVH et inscrire Windows 10 avec ou sans Traefik](docs/pilote-ovh.md)
 
@@ -39,7 +45,7 @@ Les ports TCP 8787 et 3478 sont publiés sur `127.0.0.1` uniquement. [Changer le
 
 Ce profil démarre également **Headscale v0.30.0-alpha.1** avec MagicDNS, DERP intégré et base persistante. Le mode `./start.sh --cert` active la configuration pour `tailscale cert` et le HTTPS de `tailscale serve` après mise en place d’un domaine et d’un fournisseur DNS. [Configurer le profil, tester la compatibilité avec TailRemote et arrêter les services](docs/headscale.md).
 
-## Vérifier la connexion à un poste Windows
+### Vérifier la connexion à un poste Windows avec Headscale
 
 Après l’inscription du poste et l’activation de TailRemote, la [passerelle temporaire](docs/pilote-ovh.md#6-tester-la-passerelle-vers-tailremote) teste le certificat et lit les capacités du poste depuis le VPS. Elle nécessite la politique de refus initiale du pilote et autorise temporairement la connexion sur le port TCP 7443.
 
