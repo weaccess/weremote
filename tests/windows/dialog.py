@@ -23,8 +23,8 @@ def wait(test, label):
     raise RuntimeError(label)
 
 
-def dialog(register):
-    proc = subprocess.Popen([sys.argv[1], "--weremote"])
+def dialog(register, video=False):
+    proc = subprocess.Popen([sys.argv[1], "--weremote-video-test" if video else "--weremote"])
     hwnd = None
 
     @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -32,7 +32,7 @@ def dialog(register):
         nonlocal hwnd
         pid = w.DWORD()
         user.GetWindowThreadProcessId(window, c.byref(pid))
-        if pid.value == proc.pid and user.GetDlgItem(window, 6101):
+        if pid.value == proc.pid and user.GetDlgItem(window, 7 if video else 6101):
             hwnd = window
             return False
         return True
@@ -57,6 +57,11 @@ def dialog(register):
 
     try:
         wait(found, 'dialog')
+        if video:
+            click(7)  # IDNO. No desktop capture on the CI worker.
+            assert proc.wait(timeout=8) == 0
+            return
+        assert visible(6117)
         if register:
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
             fill(6101, sys.argv[2])
@@ -88,5 +93,6 @@ def dialog(register):
             proc.wait()
 
 
+dialog(False, video=True)
 dialog(True)
 dialog(False)
