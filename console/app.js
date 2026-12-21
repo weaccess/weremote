@@ -28,7 +28,11 @@ async function request(method, id, body) {
   if (id) headers['X-WeRemote-Session'] = id;
   if (body) headers['Content-Type'] = 'application/sdp';
   const res = await fetch('/api/session', {method, headers, body, keepalive: method === 'DELETE'});
-  if (!res.ok) throw new Error((await res.text()).trim());
+  // Closing the peer connection can release the reservation before DELETE
+  // arrives. Only a DELETE for an already absent session is idempotent.
+  if (!res.ok && !(method === 'DELETE' && res.status === 404)) {
+    throw new Error((await res.text()).trim());
+  }
   return res;
 }
 

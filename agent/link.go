@@ -120,11 +120,13 @@ func runOnce(ctx context.Context, client *http.Client, addr, dir string) error {
 	lab := &Lab{Dir: dir}
 	answer, port, err := lab.Answer(offer)
 	if err != nil {
+		log.Print("Échec du démarrage de TailRTC. Vérifier la sonde et les fichiers de mire.")
 		return err
 	}
 	defer lab.Close()
 	udp, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
 	if err != nil {
+		log.Printf("Échec de la liaison UDP locale avec TailRTC (%v)", err)
 		return err
 	}
 	defer udp.Close()
@@ -158,7 +160,7 @@ func Run(ctx context.Context, addr, dir string, cfg *tls.Config) error {
 			if ctx.Err() != nil {
 				break
 			}
-			log.Print("Liaison indisponible. Vérifier le serveur et les certificats.")
+			log.Print("Liaison indisponible. Nouvelle tentative automatique.")
 			delay = min(10*time.Second, delay*2)
 		} else {
 			delay = 200 * time.Millisecond

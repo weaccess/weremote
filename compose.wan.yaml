@@ -1,0 +1,26 @@
+name: weremote-wan
+services:
+  weremote:
+    image: weremote-wan:local
+    pull_policy: never
+    command: ["hub"]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:28787:8080/tcp"
+      - "127.0.0.1:23478:3478/tcp"
+      - "${WEREMOTE_WAN_BIND:-0.0.0.0}:${WEREMOTE_WAN_PORT:-443}:8443/tcp"
+    environment:
+      WEREMOTE_HTTP_PORT: "28787"
+      WEREMOTE_TURN_PORT: "23478"
+    volumes:
+      - ./.wan/hub:/run/identity:ro
+    tmpfs:
+      - /run/weremote:rw,noexec,nosuid,nodev,size=64k,uid=10001,gid=10001,mode=0700
+    healthcheck:
+      test: ["CMD", "/app/weremote", "health"]
+      interval: 3s
+      timeout: 2s
+      retries: 5

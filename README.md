@@ -2,9 +2,15 @@
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Ce premier jalon teste la liaison avec **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
-## Prototype autonome sans Tailscale
+## Tester un poste Windows 10 x64 distant sans Tailscale
 
-Le parcours actuel sépare le serveur et l’agent dans deux conteneurs Linux. L’agent ouvre une connexion WebSocket sortante avec authentification mutuelle TLS 1.3. Chromium reçoit une mire et échange un ping avec TailRTC. Aucun écran, clavier ou pointeur réel n’est utilisé.
+Le [guide du pilote Windows et VPS](docs/wan.md) décrit le parcours de bout en bout. Sur le VPS, lancer `./wan.sh prepare` pour construire l’image serveur et le paquet Windows avec Docker. Cette commande laisse les ports libres. Transférer le ZIP par SCP et créer la clé du poste sous Windows. Une fois son certificat public déposé sur le VPS, `./wan.sh start` publie l’entrée WSS du serveur sur TCP 443. Prévoir un autre port si Headscale utilise déjà le 443.
+
+Le test envoie une mire et ne donne aucun accès au bureau. Il utilise un serveur de confiance, un seul poste appairé et des sessions de 60 secondes. Les essais locaux avec les exécutables Windows sous Wine 12 ne valident pas encore la traversée de réseaux réels.
+
+## Prototype autonome local sans Tailscale
+
+Le laboratoire local sépare le serveur et l’agent dans deux conteneurs Linux. L’agent ouvre une connexion WebSocket sortante avec authentification mutuelle TLS 1.3. Chromium reçoit une mire et échange un ping avec TailRTC. Aucun écran, clavier ou pointeur réel n’est utilisé.
 
 Avec Docker Compose v2 et OpenSSL 3, lancer `./autonomous.sh` puis ouvrir le lien privé affiché. Pour un VPS, suivre les instructions de redirection des deux ports locaux. Cette étape valide la liaison en laboratoire. Les essais entre réseaux distincts restent à faire.
 
@@ -80,6 +86,6 @@ Si Chromium est installé ailleurs, définir la variable `CHROMIUM` avec le chem
 
 ## Périmètre et licences
 
-Le laboratoire expose un seul poste synthétique et une identité locale. Le serveur Headscale optionnel reste séparé du flux vidéo. Les comptes WeRemote, l’annuaire durable et la prise en main d’un poste réel restent à réaliser. Conserver les restrictions de boucle locale. Ne pas publier ce service sur Internet.
+Le laboratoire expose un seul poste synthétique et une identité locale. Le serveur Headscale optionnel reste séparé du flux vidéo. Les comptes WeRemote, l’annuaire durable et la prise en main d’un poste réel restent à réaliser. Garder la console et le relais TURN sur la boucle locale. Seule l’entrée WSS avec authentification mutuelle du pilote Windows est prévue pour une exposition temporaire.
 
 TailRTC et le module web de négociation proviennent de [TailRemote v2.3.2 par Lewis Orton](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f), sous [AGPL-3.0](https://github.com/LewisOrton/tailremote/blob/38c2dde9fd7676e7f7ddf83206569d984089899f/LICENSE). La compilation native extrait les sources dans `.build/src-<révision>/` et copie la licence à côté de l’exécutable. Le relais utilise [Pion TURN](https://github.com/pion/turn) sous licence MIT. Avant diffusion, déterminer les obligations de fourniture du code source de l’ensemble et les conditions de distribution des dépendances.

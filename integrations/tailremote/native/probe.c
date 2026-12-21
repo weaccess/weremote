@@ -1,10 +1,15 @@
 // Local test endpoint. There are no screen capture or input injection APIs here.
 #include "tailrtc.h"
-#include <arpa/inet.h>
-#include <errno.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#else
+#include <arpa/inet.h>
+#include <errno.h>
 #include <unistd.h>
 
 // TailRTC normally binds to a wildcard. Restrict its test executable to IPv4
@@ -21,6 +26,8 @@ int __wrap_bind(int fd, const struct sockaddr *addr, socklen_t len) {
     return __real_bind(fd, (const struct sockaddr *)&local, sizeof(local));
 }
 
+#endif
+
 static atomic_bool ping;
 static void message(void *unused, const uint8_t *data, size_t size) {
     (void)unused;
@@ -28,6 +35,11 @@ static void message(void *unused, const uint8_t *data, size_t size) {
 }
 
 int main(void) {
+#ifdef _WIN32
+    // Preserve SDP CRLF and byte counts across the process pipes.
+    if (_setmode(_fileno(stdin), _O_BINARY) < 0 ||
+        _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
+#endif
     char offer[65536] = {0}, answer[65536] = {0};
     size_t len = fread(offer, 1, sizeof(offer), stdin);
     if (!len || len == sizeof(offer) || strlen(offer) != len) return 1;
@@ -70,7 +82,11 @@ int main(void) {
             .is_keyframe = 1, .rtp_timestamp_90khz = 9000 * i
         };
         tailrtc_send_video_frame_ex(rtc, &frame);
+#ifdef _WIN32
+        Sleep(100);
+#else
         usleep(100000);
+#endif
     }
     tailrtc_destroy(rtc);
     return 0;

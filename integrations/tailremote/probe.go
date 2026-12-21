@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -59,9 +58,9 @@ func Start(dir, offer string) (*Probe, string, int, error) {
 	if !ValidOffer(offer) {
 		return nil, "", 0, errors.New("invalid lab offer")
 	}
-	cmd := exec.Command(filepath.Join(dir, "probe"))
+	cmd := exec.Command(filepath.Join(dir, executable))
 	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	configureProcess(cmd)
 	cmd.Stdin = strings.NewReader(offer)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

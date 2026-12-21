@@ -29,6 +29,10 @@ Ce choix permet de tester d’abord le trajet relayé face à un réseau privé 
 
 Le relais systématique consomme de la bande passante serveur et TCP peut accroître la latence en cas de perte. Avec dix sessions à 4 Mbit/s chacune, prévoir environ 40 Mbit/s reçus et 40 Mbit/s émis pour la seule vidéo. Mesurer les sessions simultanées et le débit réel avant de dimensionner un parc de cent postes.
 
+## Extension Windows du pilote
+
+Le [paquet pour Windows x64](wan.md) utilise le même adaptateur et le moteur officiel épinglé, compilé avec MinGW et OpenSSL statique. Le fichier `integrations/tailremote/native/loopback_windows.h` limite les sockets de test à la boucle locale pendant la compilation. Le client Go génère une clé locale et ne connaît que le serveur dont le certificat est inclus dans le ZIP. Les exécutables ont été essayés sous Wine 12 avec Chromium et un client WebRTC H.265. Après chaque mise à jour de la révision, reconstruire le paquet avec `./wan.sh prepare` et rejouer le test Windows en complément du laboratoire natif.
+
 ## Critères pour la suite
 
 - **Réseaux distincts** — Tester le transport sortant sur TCP 443 depuis deux accès Internet, puis derrière CGNAT, double NAT et pare-feu bloquant UDP. Mesurer délai de connexion, latence, pertes, débit et reprise. Les proxys bloquant WebSocket ou interceptant TLS peuvent empêcher la connexion. Conserver la vérification des certificats en cas d’échec.
