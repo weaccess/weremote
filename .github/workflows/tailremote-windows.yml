@@ -5,6 +5,8 @@ on:
     branches: [main, ci/tailremote-windows]
     paths:
       - integrations/tailremote/revision
+      - integrations/tailremote/windows-revision
+      - tests/windows/**
       - integrations/tailremote/windows.py
       - .github/workflows/tailremote-windows.yml
 
@@ -13,6 +15,10 @@ permissions:
 
 jobs:
   native:
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [official, weremote]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -27,10 +33,20 @@ jobs:
           npm install --ignore-scripts --prefix "$env:RUNNER_TEMP" "@esbuild/win32-x64@$env:ESBUILD_VERSION"
           if ($LASTEXITCODE) { throw 'esbuild installation failed' }
           $env:ESBUILD_PATH = "$env:RUNNER_TEMP\node_modules\@esbuild\win32-x64\esbuild.exe"
-          python integrations/tailremote/windows.py
+          if ("${{ matrix.edition }}" -eq "weremote") {
+            python integrations/tailremote/windows.py --weremote
+          } else {
+            python integrations/tailremote/windows.py
+          }
+      - name: Check Windows enrollment with a temporary local TLS server
+        if: matrix.edition == 'weremote'
+        shell: pwsh
+        run: |
+          $env:TAILREMOTE_EXE = (Resolve-Path .build/win-*/cache/build-x64/Release/TailRemote.exe).Path
+          go test -v -count=1 -timeout 90s ./tests/windows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tailremote-windows-x64-unsigned
+          name: tailremote-${{ matrix.edition }}-windows-x64-unsigned
           include-hidden-files: true
           path: |
             .build/win-*/TailRemote-*-windows-x64.zip

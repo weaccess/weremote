@@ -18,12 +18,12 @@ def run(*args, cwd):
     subprocess.run(args, cwd=cwd, check=True)
 
 
-def checkout(src):
-    sha = (HERE / "revision").read_text().strip()
+def checkout(src, repo, pin):
+    sha = (HERE / pin).read_text().strip()
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid TailRemote revision")
     run("git", "init", "-q", cwd=src)
-    run("git", "fetch", "--depth=1", "--no-tags", REPO, sha, cwd=src)
+    run("git", "fetch", "--depth=1", "--no-tags", repo, sha, cwd=src)
     run("git", "checkout", "--detach", sha, cwd=src)
     if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src).decode().strip() != sha:
         raise ValueError("Unexpected TailRemote checkout")
@@ -56,7 +56,7 @@ def build(root, src, version):
     return root / f"TailRemote-{version}-windows-x64.zip"
 
 
-def verify(package, sha, version):
+def verify(package, sha, version, repo):
     with zipfile.ZipFile(package) as archive:
         required = {"TailRemote/" + name for name in (
             "TailRemote.exe", "tailremote.com", "Web/index.html",
@@ -64,7 +64,7 @@ def verify(package, sha, version):
         missing = required.difference(archive.namelist())
         if missing or archive.testzip():
             raise ValueError(f"Incomplete or corrupt Windows package: {missing}")
-    report = dict(repository=REPO, revision=sha, version=version, package=package.name,
+    report = dict(repository=repo, revision=sha, version=version, package=package.name,
                   sha256=hashlib.sha256(package.read_bytes()).hexdigest())
     data = json.dumps(report, indent=2)
     print(data)
@@ -74,6 +74,7 @@ def verify(package, sha, version):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-only", action="store_true", help="check the pin on any OS")
+    parser.add_argument("--weremote", action="store_true", help="build the WeAccess branch at its separate pin")
     args = parser.parse_args()
     if sys.platform != "win32" and not args.source_only:
         parser.error("Windows x64 with Visual Studio Build Tools required")
@@ -83,9 +84,10 @@ def main():
     print(f"Work directory: {root}", flush=True)
     src = root / "src"
     src.mkdir()
-    sha, version = checkout(src)
+    repo = "https://github.com/weaccess/tailremote.git" if args.weremote else REPO
+    sha, version = checkout(src, repo, "windows-revision" if args.weremote else "revision")
     if not args.source_only:
-        verify(build(root, src, version), sha, version)
+        verify(build(root, src, version), sha, version, repo)
 
 
 if __name__ == "__main__":
