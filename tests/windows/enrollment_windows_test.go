@@ -90,8 +90,14 @@ func TestNativeEnrollment(t *testing.T) {
 			conn, e := websocket.Accept(w, r, nil)
 			if e == nil {
 				upgraded = true
-				// Refuse to send an SDP offer. CI must never capture a desktop.
-				conn.CloseNow()
+				// Hold the socket through minimize/restore without sending an SDP
+				// offer. CI must never capture a desktop.
+				go func() {
+					defer conn.CloseNow()
+					ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+					defer cancel()
+					conn.Read(ctx)
+				}()
 			}
 			return
 		}

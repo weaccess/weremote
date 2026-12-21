@@ -17,6 +17,8 @@ user.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
 user.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 user.IsWindowVisible.argtypes = [w.HWND]
 user.IsWindowEnabled.argtypes = [w.HWND]
+user.IsIconic.argtypes = [w.HWND]
+user.ShowWindow.argtypes = [w.HWND, c.c_int]
 
 
 def wait(test, label):
@@ -105,7 +107,17 @@ def dialog(register):
             proof = hashlib.sha256((sys.argv[4] + token.value.replace('-', '')).encode()).hexdigest()
             Path(sys.argv[3]).write_text(proof, encoding='ascii')
             wait(lambda: visible(6108) and not visible(6118), 'approval')
-            time.sleep(2)  # let the TLS test server observe the authenticated upgrade
+            # Exercise the actual minimize button while the control socket is open.
+            time.sleep(0.5)
+            activate(28)
+            wait(lambda: user.IsIconic(root), 'minimize')
+            time.sleep(1)
+            assert user.IsIconic(root) and user.IsWindowVisible(root)
+            user.ShowWindow(root, 9)  # SW_RESTORE
+            wait(lambda: visible(6108) and not user.IsIconic(root), 'restore during sharing')
+            title = c.create_unicode_buffer(96)
+            user.SendMessageW(root, 0x0D, len(title), c.addressof(title))
+            assert "Partage WeRemote" in title.value
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')
             user.SendMessageW(root, 0x10, 0, 0)
