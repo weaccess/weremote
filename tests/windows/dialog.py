@@ -9,6 +9,8 @@ import sys
 import time
 
 user = c.WinDLL("user32", use_last_error=True)
+user.FindWindowExW.restype = w.HWND
+user.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
 user.GetDlgItem.restype = w.HWND
 user.GetDlgItem.argtypes = [w.HWND, c.c_int]
 user.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
@@ -26,17 +28,18 @@ def wait(test, label):
     raise RuntimeError(label)
 
 
-def dialog(register, video=False):
-    proc = subprocess.Popen([sys.argv[1], "--weremote-video-test" if video else "--weremote"])
-    hwnd = None
+def dialog(register):
+    proc = subprocess.Popen([sys.argv[1], "--weremote"])
+    root = hwnd = None
 
     @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     def find(window, _):
-        nonlocal hwnd
+        nonlocal root, hwnd
         pid = w.DWORD()
         user.GetWindowThreadProcessId(window, c.byref(pid))
-        if pid.value == proc.pid and user.GetDlgItem(window, 7 if video else 6101):
-            hwnd = window
+        child = user.FindWindowExW(window, None, '#32770', None) if pid.value == proc.pid else None
+        if child and user.GetDlgItem(child, 6101):
+            root, hwnd = window, child
             return False
         return True
 
@@ -60,24 +63,34 @@ def dialog(register, video=False):
 
     try:
         wait(found, 'dialog')
-        if video:
-            click(7)  # IDNO. No desktop capture on the CI worker.
-            assert proc.wait(timeout=8) == 0
-            return
-        assert visible(6117)
+        assert not item(6117)
+        def activate(control):
+            user.SendMessageW(root, 0x8000 + 22, control, 0)  # panel UI Automation
+        activate(21)  # LAN / VPN
+        assert not user.IsWindowVisible(hwnd)
+        activate(34)  # WeRemote
+        assert user.IsWindowVisible(hwnd)
         if register:
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
             fill(6101, sys.argv[2])
             fill(6102, 'a' * 64)
             click(6103)
-            wait(lambda: visible(6104), 'enrollment')
+            wait(lambda: visible(6122), 'enrollment')
+            for control in (6122, 6124):
+                assert user.SendMessageW(item(control), 0xD2, 0, 0)
+                fill(control, "Disposable-test-719!")
+            click(6125)
+            wait(lambda: visible(6126), 'password configured')
+            click(6126)
+            wait(lambda: not visible(6126), 'password removed')
         else:
             assert not visible(6102)
-            click(6104)
+            assert not visible(6126)
+            activate(35)
             wait(lambda: visible(6113), 'available')
-            user.SendMessageW(hwnd, 0x10, 0, 0)  # close to tray
-            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd), 'background')
-            wait(lambda: visible(6107) and not user.IsIconic(hwnd), 'incoming request')
+            user.SendMessageW(root, 0x10, 0, 0)  # close to tray
+            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'background')
+            wait(lambda: visible(6107) and not user.IsIconic(root), 'incoming request')
             assert not visible(6106) and not visible(6118)
             for control in (6119, 6120):
                 assert visible(control) and not user.SendMessageW(item(control), 0xF0, 0, 0)
@@ -95,11 +108,14 @@ def dialog(register, video=False):
             time.sleep(2)  # let the TLS test server observe the authenticated upgrade
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')
-            click(2)
-            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd), 'hide')
+            user.SendMessageW(root, 0x10, 0, 0)
+            wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'hide')
             subprocess.run([sys.argv[1], "--weremote"], check=True, timeout=5)
-            wait(lambda: visible(6113) and not user.IsIconic(hwnd), 'restore existing window')
-        click(2 if register else 6113)
+            wait(lambda: visible(6113) and not user.IsIconic(root), 'restore existing window')
+        if register:
+            user.SendMessageW(root, 0x10, 0, 0)
+        else:
+            click(6113)
         assert proc.wait(timeout=8) == 0
     finally:
         if proc.poll() is None:
@@ -107,6 +123,5 @@ def dialog(register, video=False):
             proc.wait()
 
 
-dialog(False, video=True)
 dialog(True)
 dialog(False)

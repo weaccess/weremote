@@ -98,6 +98,11 @@ func TestNativeEnrollment(t *testing.T) {
 		if r.Method == "POST" && device != nil && device.Equal(cert) && gui != "" {
 			idOK := r.Header.Get("X-WeRemote-Request") == requestID
 			switch {
+			case r.URL.Path == "/v1/password" && gui == "configure" && string(body) == "Disposable-test-719!":
+				w.Header().Set("X-WeRemote-Grant", strings.Repeat("c", 32))
+				gui = "remove"
+			case r.URL.Path == "/v1/password" && gui == "remove" && len(body) == 0:
+				gui = "waiting"
 			case r.URL.Path == "/v1/availability":
 				if gui == "waiting" {
 					gui = "ready"
@@ -155,7 +160,7 @@ func TestNativeEnrollment(t *testing.T) {
 	run(true, "forget")
 	mu.Lock()
 	device = nil
-	gui = "waiting"
+	gui = "configure"
 	mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
