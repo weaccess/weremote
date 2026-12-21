@@ -326,7 +326,8 @@ export function createDesktopView(stage, video, extent, getHostScale) {
       applyLayout(0, 0, 0, 0);
       return;
     }
-    const scale = viewMode === 'actual'
+    const scale = viewMode === 'auto' ? Math.min(1 / dpr, width / videoWidth, height / videoHeight)
+      : viewMode === 'actual'
       ? Math.max(1, Math.round(dpr / currentHostScale())) / dpr
       : viewMode === 'fit' ? Math.min(width / videoWidth, height / videoHeight) : Number(viewMode) / (100 * dpr);
     imageWidth = videoWidth * scale;
@@ -362,7 +363,7 @@ export function createDesktopView(stage, video, extent, getHostScale) {
     get viewport() { return viewport; },
     get frame() {
       if (!imageWidth || !imageHeight) return null;
-      if (viewMode === 'fit') return cachedFrame;
+      if (viewMode === 'fit' || viewMode === 'auto') return cachedFrame;
       const sl = stage.scrollLeft || 0;
       const st = stage.scrollTop || 0;
       if (sl !== cachedScrollLeft || st !== cachedScrollTop) {
@@ -380,7 +381,7 @@ export function createDesktopView(stage, video, extent, getHostScale) {
     get viewMode() { return viewMode; },
     setViewMode(next) {
       viewMode = next;
-      stage.classList.toggle('actualPixels', next !== 'fit');
+      stage.classList.toggle('actualPixels', next !== 'fit' && next !== 'auto');
       stage.scrollTo(0, 0);
       measure();
     },

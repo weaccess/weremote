@@ -31,8 +31,10 @@ Si le tunnel 28788 est déjà actif, ajouter uniquement la redirection 28789 dan
 2. Depuis le même profil Windows, ouvrir **WeRemote** dans le panneau ou exécuter `.\TailRemote.exe --weremote`. Conserver l’identité existante. Activer l’interrupteur de l’onglet **WeRemote**. Attendre **Prêt** et vérifier l’organisation. Fermer le panneau le réduit dans la zone de notification quand le poste est disponible. Un nouveau poste doit d’abord [s’inscrire](consentement.md).
 3. Dans Chrome ou Edge, actualiser [l’annuaire](http://127.0.0.1:28788/) avec Ctrl+F5. Vérifier l’organisation et le poste, choisir **Qualité vidéo** puis **Connecter** ou **Code unique**. Si seul **Test d’accord** apparaît, vérifier la disponibilité et la mise à jour des deux côtés.
 4. Sur Windows, vérifier qui demande la prise en main. **Partager** donne accès à tous les écrans, au clavier et à la souris. Si besoin, cocher séparément **Partager le son du PC** et **Partager le presse-papiers (texte)** avant de cliquer. Les deux options sont désactivées par défaut. Refuser toute demande inattendue.
-5. Lire à l’administrateur les six caractères affichés sur Windows, par exemple `ABC-123`. Garder cette fenêtre visible. Dans l’onglet à l’origine de la demande, saisir le code dans les 60 secondes et cliquer sur **Valider et ouvrir**. Une tentative incorrecte annule la demande.
+5. Lire à l’administrateur les six caractères affichés sur Windows, par exemple `ABC-123`. Laisser le panneau ouvert jusqu’à la validation du code. Dans l’onglet à l’origine de la demande, saisir le code dans les 60 secondes et cliquer sur **Valider et ouvrir**. Une tentative incorrecte annule la demande.
 6. Cliquer dans l’image pour prendre la main et tester la saisie dans le Bloc-notes. Échap libère le clavier. Tester **Retirer** côté poste puis, avec une nouvelle demande, **Arrêter** côté navigateur. Vérifier l’arrêt du flux. Une coupure, un rechargement de page ou une session expirée nécessitent une nouvelle demande.
+
+Une fois le partage autorisé, **Réduire (–)** permet de réduire le panneau dans la barre des tâches sans couper la session. Pour l’arrêter, utiliser **Retirer**, fermer le panneau avec **×** ou choisir **Arrêter le partage** dans le menu de l’icône TailRemote. Ces commandes restent disponibles en mode mot de passe.
 
 Les codes d’inscription et du **Test d’accord** continuent de partir de la console. **Test d’accord** ne démarre aucune prise en main.
 
@@ -63,9 +65,16 @@ TailRemote ajuste le débit avec une cible de 30 images/s. Le lecteur privilégi
 En plein écran, remonter la souris en haut au centre pour afficher la barre flottante. L’épingle la garde visible.
 
 - **Écran** permet de choisir un moniteur parmi ceux détectés au démarrage de la session. Le partage commence sur l’écran principal.
-- **Échelle** affiche la définition reçue, le codec, le débit et la cadence. Choisir l’ajustement à la fenêtre, les pixels réels ou un zoom de 125 à 200 %. Agrandir l’image ne recrée pas les détails absents du flux.
+- **Échelle** affiche la définition reçue, le codec, le débit et la cadence. Par défaut, **Auto · 100 % si possible** ajuste le lecteur à la taille du flux reçu en tenant compte du zoom du navigateur et de la mise à l’échelle de l’écran. Chaque pixel reçu occupe un pixel physique si la place suffit. Sinon, le bureau entier reste visible à échelle réduite. **Adapter à la fenêtre** permet aussi d’agrandir un petit bureau. **100 % · Pixels réels** et les zooms de 125 à 200 % permettent de défiler dans une image plus grande que la fenêtre. Agrandir l’image ne recrée pas les détails absents du flux.
 - **Son** active ou coupe le son du PC distant après autorisation. Le microphone reste hors partage.
-- **Texte** transfère le presse-papiers à la demande. Copier sur le poste de départ, sélectionner le sens du transfert, puis coller avec Ctrl+V à destination. Autoriser l’accès au presse-papiers dans le navigateur si nécessaire. Limite de 16 Kio en UTF-8 par transfert. Le lecteur ne synchronise rien en arrière-plan.
+- **Texte** propose deux boutons pour transférer le contenu du presse-papiers sans le coller. Autoriser l’accès au presse-papiers dans le navigateur si nécessaire.
+
+### Copier et coller avec le clavier
+
+Utiliser **Code unique** et cocher **Presse-papiers (texte)** sur Windows avant de partager. Seul le texte brut est pris en charge, jusqu’à 16 Kio en UTF-8 par transfert. Aucune synchronisation en arrière-plan.
+
+- **Du PC distant vers la console** — sélectionner du texte dans le bureau distant et appuyer sur **Ctrl+C**. Attendre « Texte copié sur ce poste » puis coller dans une application locale.
+- **De la console vers le PC distant** — copier du texte localement, cliquer dans le champ distant et appuyer sur **Ctrl+V**. Le lecteur attend la confirmation de Windows avant de coller. Garder le champ actif jusqu’au collage.
 
 ## Fonctionnement et limites
 
@@ -86,4 +95,4 @@ WEREMOTE_CONTROL_TEST=1 WEREMOTE_LONG_TEST=1 python3 tests/directory.py
 WEREMOTE_CONTROL_TEST=password python3 tests/directory.py
 ```
 
-Le test utilise une mire, un certificat jetable et des événements de saisie simulés. Les commandes de changement d’écran, de son et de transfert de texte utilisent des réponses simulées. Sur le poste pilote, vérifier le basculement entre moniteurs, le son réel, la netteté du texte et un aller-retour du presse-papiers avec des accents. Recommencer sans cocher les options et vérifier que **Son** et **Texte** restent désactivés.
+Le test utilise une mire, un certificat jetable et des événements de saisie simulés. La sonde simule les réponses du poste. Le test du presse-papiers utilise le canal WebRTC et le presse-papiers de Chromium. Les tests Windows vérifient séparément les transferts de texte et la réduction du panneau. Sur le poste pilote, vérifier le basculement entre moniteurs, le son réel, la netteté du texte et un aller-retour du presse-papiers avec des accents. Recommencer sans cocher les options et vérifier que **Son** et **Texte** restent désactivés.

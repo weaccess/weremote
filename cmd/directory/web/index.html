@@ -47,6 +47,7 @@
      <div id="desktopExtent" hidden aria-hidden="true"></div>
      <video id="screen" muted playsinline autoplay tabindex="0" aria-label="Bureau distant"></video>
      <audio id="audio"></audio>
+     <textarea id="pasteTarget" tabindex="-1" aria-label="Coller dans le bureau distant" autocomplete="off" spellcheck="false"></textarea>
     </div>
       <nav id="toolbar" aria-label="Commandes du bureau">
         <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Épingler la barre" title="Garder la barre visible">
@@ -114,6 +115,7 @@
     <div class="flyout" id="scalePanel" role="dialog" aria-label="Échelle" hidden>
      <label>Échelle
       <select id="scale">
+       <option value="auto">Auto · 100 % si possible</option>
        <option value="fit">Adapter à la fenêtre</option>
        <option value="actual">100 % · Pixels réels</option>
        <option value="125">125 %</option>
@@ -125,7 +127,7 @@
     </div>
     <div class="flyout" id="clipboard" role="dialog" aria-label="Presse-papiers texte" hidden>
      <strong>Presse-papiers texte</strong>
-     <p>Copiez le texte sur le poste de départ, puis choisissez le sens du transfert. Collez ensuite avec Ctrl+V sur le poste d’arrivée.</p>
+     <p>Cliquez dans le bureau, puis utilisez Ctrl+C pour copier la sélection distante ou Ctrl+V pour y coller du texte. Les boutons ci-dessous transfèrent uniquement le presse-papiers.</p>
      <button id="toHost">Ce navigateur → PC distant</button>
      <button id="fromHost">PC distant → Ce navigateur</button>
      <span id="clipResult" role="status"></span>

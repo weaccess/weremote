@@ -26,7 +26,14 @@ select{font:inherit;border:1px solid var(--line);border-radius:8px;background:va
 .profile{font-size:14px;color:var(--faint)}.profile select{margin-left:6px}
 #unlock{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0}
 #passcode{font:bold 20px monospace;letter-spacing:3px;text-transform:uppercase;width:160px}
-#viewer{position:relative;margin-top:16px;background:#09090b;color:#f6f8ff;border-radius:12px;overflow:hidden;height:68vh;isolation:isolate}
+/* Keep the directory compact. During a session the viewer can use the full viewport. */
+main.wrap:has(#viewer:not([hidden])){width:100%}
+#directory:has(#viewer:not([hidden]))>:not(#consent),#consent:has(#viewer:not([hidden]))>:not(#viewer){
+  width:min(1120px,93%);margin-inline:auto
+}
+#consent:has(#viewer:not([hidden])){border:0;padding:16px 0;background:transparent;box-shadow:none}
+#viewer{position:relative;width:min(100%,var(--desktop-width,100%));height:min(100dvh,var(--desktop-height,68dvh));margin:16px auto 0;background:#09090b;color:#f6f8ff;border-radius:10px;overflow:hidden;isolation:isolate}
+#pasteTarget{position:absolute;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
 #viewer:fullscreen{border-radius:0;height:100%;width:100%;margin:0}
 #stage{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;overscroll-behavior:contain}
 #screen:focus{outline:none}

@@ -30,8 +30,20 @@ int __wrap_bind(int fd, const struct sockaddr *addr, socklen_t len) {
 #endif
 
 static atomic_bool ping;
+// Test-only replies travel over the same ordered channel as the native host.
+// The pattern generator never reads or writes an operating system clipboard.
+static atomic_int tool;
+static int test_tools;
+enum { WRITE, READ, COPY };
+static const char *replies[] = {"wr:written", "wr:text:Texte reçu", "wr:copied:Sélection distante"};
+
 static void message(void *unused, const uint8_t *data, size_t size) {
     (void)unused;
+    if (test_tools) {
+        if (size >= 9 && !memcmp(data,"wr:write:",9)) atomic_store(&tool, WRITE + 1);
+        if (size == 7 && !memcmp(data,"wr:read",7)) atomic_store(&tool, READ + 1);
+        if (size == 7 && !memcmp(data,"wr:copy",7)) atomic_store(&tool, COPY + 1);
+    }
     if (size == 4 && !memcmp(data, "ping", 4)) atomic_store(&ping, 1);
 }
 
@@ -46,6 +58,7 @@ int main(void) {
     if (!len || len == sizeof(offer) || strlen(offer) != len) return 1;
 
     const char *ip = "127.0.0.1";
+    test_tools = getenv("WEREMOTE_CONTROL_TEST") != NULL;
     tailrtc_config_t cfg = {.mtu = 1200, .on_datachannel_message = message};
     tailrtc_t *rtc = tailrtc_create(&cfg);
     if (!rtc) return 1;
@@ -78,6 +91,8 @@ int main(void) {
     const unsigned frame_limit = getenv("WEREMOTE_LONG_TEST") ? 900 : 650;
     for (unsigned i = 1; i <= frame_limit; i++) {
         if (atomic_exchange(&ping, 0)) tailrtc_send_datachannel(rtc, "pong", 4);
+        int reply = atomic_exchange(&tool, 0);
+        if (reply) tailrtc_send_datachannel(rtc, replies[reply-1], strlen(replies[reply-1]));
         unsigned index = (i - 1) % COUNT;
         tailrtc_video_frame_t frame = {
             .codec = stats.negotiated_codec, .data = pattern[index], .len = sizes[index],

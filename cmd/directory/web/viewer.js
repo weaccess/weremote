@@ -6,7 +6,7 @@ import {inputSender} from './input-sender.js';
 const $ = id => document.getElementById(id);
 const video = document.querySelector('#viewer video');
 
-function attachInput(input, mouse, signal) {
+function attachInput(input, mouse, signal, clipboard) {
   const send = inputSender(input, mouse);
   const keys = new Set(), buttons = new Set();
   const mods = e => +e.shiftKey | e.ctrlKey << 1 | e.altKey << 2 | e.metaKey << 3;
@@ -53,10 +53,31 @@ function attachInput(input, mouse, signal) {
     const unit = e.deltaMode===1 ? 16 : e.deltaMode===2 ? video.clientHeight : 1;
     send({type:'wheel',...point,dx:e.deltaX*unit,dy:e.deltaY*unit,modifiers:mods(e)});
   },{passive:false,signal});
+  // Paste only after Windows confirms it has committed the new text. A blur
+  // or another input while waiting must not paste into a different target.
+  let interaction=0;
+  for (const name of ['pointerdown','blur']) video.addEventListener(name,()=>interaction++,{signal});
+  function pasteShortcut() {
+    if (document.activeElement!==video || !document.hasFocus() || signal.aborted ||
+        input.readyState!=='open' || keys.size || buttons.size) return;
+    for (const [action,code] of [['down','ControlLeft'],['down','KeyV'],['up','KeyV'],['up','ControlLeft']])
+      send({type:'key',action,code,modifiers:code==='ControlLeft' && action==='up'?0:2});
+  }
   for (const action of ['down','up']) {
     video.addEventListener('key'+action,e=>{
       if (e.code==='Escape') { video.blur(); return; }
       if (!video.videoWidth || input.readyState!=='open' || !e.code) return;
+      if (action==='down') interaction++;
+      if (action==='down' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && clipboard.permitted()) {
+        if (e.code==='KeyV') {
+          // Focusing the paste target releases the remote Ctrl key synchronously.
+          let token;
+          if (e.repeat || !clipboard.paste(()=>{ if (token===interaction) pasteShortcut(); })) e.preventDefault();
+          token=interaction;
+          return;
+        }
+        if (e.code==='KeyC' && !e.repeat) clipboard.copy();
+      }
       e.preventDefault();
       if (action==='down') keys.add(e.code);
       else if (!keys.delete(e.code)) return;
@@ -131,8 +152,8 @@ export function openViewer(request, key, stop) {
     pc=new RTCPeerConnection({iceServers:[turn],iceTransportPolicy:'relay'});
     const input=pc.createDataChannel('input');
     const mouse=pc.createDataChannel('mouse',{ordered:false,maxRetransmits:0});
-    attachInput(input,mouse,signal);
-    attachTools(input,signal,notice);
+    const clipboard=attachTools(input,signal,notice);
+    attachInput(input,mouse,signal,clipboard);
     pc.ontrack=e=>{
       if(!signal.aborted) (e.track.kind==='audio'?$('audio'):video).srcObject=new MediaStream([e.track]);
     };

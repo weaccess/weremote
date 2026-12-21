@@ -270,18 +270,19 @@ def check(folder, compose):
             page.evaluate("""() => {
                 window.messages = []
                 window.receiveTool = data => inputChannel.dispatchEvent(new MessageEvent('message', {data}))
-                window.clipText = 'Depuis Chromium'
-                Object.defineProperty(navigator, 'clipboard', {value: {
-                  readText: async () => window.clipText,
-                  writeText: async text => { window.clipText=text }
-                }})
+                window.keyEvents = []
                 const send = RTCDataChannel.prototype.send
                 RTCDataChannel.prototype.send = function(data) {
                   if (this.label==='input') window.inputChannel=this
+                  if (typeof data!=='string') {
+                    const bytes=new Uint8Array(data)
+                    if (bytes[0]===5 || bytes[0]===6) keyEvents.push([bytes[0],new TextDecoder().decode(bytes.slice(4))])
+                  }
                   window.messages.push([this.label, typeof data==='string'?data:new Uint8Array(data)[0]])
                   return send.call(this, data)
                 }
             }""")
+            page.context.grant_permissions(['clipboard-read','clipboard-write'])
             page.select_option('#quality', 'native')
             if fixed:
                 page.click('.password')
@@ -366,33 +367,64 @@ def check(folder, compose):
                             else:
                                 raise AssertionError(page.text_content('#viewerStatus'))
                             page.wait_for_timeout(500)
+                            page.click('#pinBarButton')
                             page.click('video')
                             page.keyboard.press('a')
+                            page.keyboard.press('Control+c')
+                            assert not page.evaluate('messages.some(([,b])=>b==="wr:copy")')
                             assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
                             assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
                             assert page.evaluate('messages.some(([,b]) => b === "wr:list")')
-                            page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
-                            assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
-                            page.click('#sound')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
-                            page.click('#sound')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
-                            page.evaluate("receiveTool('wr:text:non sollicité')")
-                            assert page.evaluate('clipText') == 'Depuis Chromium'
-                            page.click('#clipboardButton')
-                            page.click('#toHost')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
-                            page.evaluate("receiveTool('wr:written')")
-                            page.click('#fromHost')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
-                            page.evaluate("receiveTool('wr:text:Texte reçu')")
-                            assert page.evaluate("clipText === 'Texte reçu'")
-                            page.evaluate("clipText='é'.repeat(8193)")
-                            page.click('#toHost')
-                            page.wait_for_selector('#clipResult:has-text("trop long")')
-                            assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
-                            page.click('#clipboardButton')
-                            print('PASS: audio controls, explicit text exchange, unsolicited and oversized text blocked (simulated host)')
+                            if fixed:
+                                page.evaluate("receiveTool('wr:info:0,0,3840x2160*,1920x1080')")
+                                page.keyboard.press('Control+v')
+                                assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                                assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
+                                assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                                print('PASS: password session forwards keys without sharing clipboard text')
+                            else:
+                                page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
+                                assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
+                                page.click('#sound')
+                                assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
+                                page.click('#sound')
+                                assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
+                                page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
+                                page.evaluate("receiveTool('wr:text:non sollicité')")
+                                assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
+                                page.click('#clipboardButton')
+                                page.click('#toHost')
+                                page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
+                                assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                                page.click('#fromHost')
+                                assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
+                                page.wait_for_selector('#clipResult:has-text("sur ce poste")')
+                                assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
+                                page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
+                                page.click('#toHost')
+                                page.wait_for_selector('#clipResult:has-text("trop long")')
+                                assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
+                                page.click('#clipboardButton')
+                                page.evaluate("receiveTool('wr:shortcuts')")
+                                page.click('video')
+                                page.keyboard.press('Control+c')
+                                page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
+                                assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
+                                page.evaluate("navigator.clipboard.writeText('Coller café')")
+                                page.keyboard.press('Control+v')
+                                page.wait_for_timeout(300)
+                                assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
+                                assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                                print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
+                            assert page.input_value('#scale')=='auto'
+                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
+                            page.set_viewport_size({'width':500,'height':650})
+                            page.wait_for_timeout(150)
+                            assert 0 < page.evaluate("document.querySelector('video').getBoundingClientRect().width") <= 500
+                            page.set_viewport_size({'width':1280,'height':720})
+                            page.wait_for_timeout(150)
+                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
+                            print('PASS: automatic real pixels, shrinking and restoring on resize')
                             page.click('[data-display-id="1"]')
                             assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
                             page.click('#qualityButton')
@@ -407,7 +439,6 @@ def check(folder, compose):
                             page.wait_for_timeout(200)
                             assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
                             if os.getenv('WEREMOTE_LONG_TEST'):
-                                page.click('#pinBarButton')
                                 for seconds in [5]*13:
                                     assert not ended.wait(seconds)
                                     state = call('POST','/v1/availability',client=winner,extra=cap)[1]
