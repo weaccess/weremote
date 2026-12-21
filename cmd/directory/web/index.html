@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WeRemote · Annuaire</title>
 <link rel="stylesheet" href="/style.css">
-<script defer src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 <header><div class="wrap bar">
  <strong class="logo"><svg width="37" height="37" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#1862e6"/><path d="M7 11 12 25 18 14 24 25 29 11" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>WeRemote</strong>
  <span id="tenant"></span><button id="theme" class="plain">Mode sombre</button><button class="plain" id="logout" hidden>Déconnexion</button>
@@ -30,6 +30,13 @@
    <p id="requestNote"></p>
    <output id="pin"></output>
    <span id="requestTime"></span>
+   <div id="viewer" hidden>
+    <div class="bar"><strong id="viewerStatus" role="status"></strong>
+     <button id="leave">Arrêter la session</button></div>
+    <video muted playsinline autoplay tabindex="0" aria-label="Bureau distant"></video>
+    <div class="bar"><span>Cliquez dans l’image pour utiliser le clavier. Échap libère le clavier.</span>
+     <button class="plain" id="expand">Plein écran</button></div>
+   </div>
   </section>
   <div class="box table">
    <table><thead><tr><th>Poste et identifiant</th><th>État</th><th>Vu pour la dernière fois</th><th>Fin de validité</th><th>Action</th></tr></thead><tbody></tbody></table>

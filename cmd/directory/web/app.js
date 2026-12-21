@@ -1,3 +1,4 @@
+import {openViewer} from './viewer.js';
 const $ = id => document.getElementById(id);
 let key = '', devices = [], filter = 'all', generation = 0, version = 0, timer;
 const labels = {online:'En ligne', offline:'Hors ligne', revoked:'Révoqué', expired:'Expiré'};
@@ -17,6 +18,7 @@ const decisions = {
   declined: 'Demande refusée', cancelled: 'Demande annulée', withdrawn: 'Accord retiré', expired: 'Demande expirée'
 };
 function clearRequest() {
+  tracked?.viewer?.close();
   clearTimeout(pinTimer);
   tracked = null;
   $('pin').textContent = $('requestTitle').textContent = '';
@@ -35,20 +37,29 @@ function displayRequest() {
   $('requestNote').textContent = tracked.pin
     ? 'Communiquez ce code à la personne devant le poste par un canal de confiance. Aucun écran ne sera partagé.'
     : 'Test de consentement uniquement. Aucun accès au bureau.';
+  if (tracked.ticket) {
+    $('requestNote').textContent = tracked.pin
+      ? 'Prise en main · Communiquez ce code à la personne devant le poste. Elle doit autoriser le partage de l’écran, du clavier et de la souris.'
+      : 'Prise en main limitée à 60 secondes.';
+    if (!active) tracked.viewer?.close();
+    if (device.decision === 'approved' && !tracked.viewer) {
+      tracked.viewer = openViewer(tracked, key, () => cancelRequest(device));
+    }
+  }
   $('cancelRequest').textContent = active ? 'Annuler' : 'Fermer';
   $('requestTime').textContent = active ? 'Échéance à ' + new Date(device.until).toLocaleTimeString('fr-FR') : '';
 }
-async function requestConsent(d, button) {
-  if (requesting || tracked?.pin) return;
+async function requestConsent(d, button, control=false) {
+  if (requesting || tracked?.pin || tracked?.viewer?.active) return;
   requesting = true;
   button.disabled = true;
   const started = performance.now();
-  const result = await api('devices/' + d.id + '/requests','POST');
+  const result = await api('devices/' + d.id + (control ? '/control' : '/requests'),'POST');
   button.disabled = false;
   requesting = false;
   if (!result) return;
   clearRequest();
-  tracked = {device:d.id, id:result.id, pin:result.pin};
+  tracked = {device:d.id, id:result.id, pin:result.pin, ticket:result.ticket};
   // Hide the code even if the SSH tunnel drops during the request.
   pinTimer = setTimeout(() => {
     if (tracked?.id === result.id && tracked.pin) {
@@ -63,6 +74,7 @@ async function requestConsent(d, button) {
   if (tracked) $('consent').scrollIntoView({block:'nearest'});
 }
 async function cancelRequest(d) {
+  if (tracked?.id === d.request) tracked.viewer?.close();
   if (await api('devices/' + d.id + '/requests/' + d.request + '/cancel', 'POST')) await refresh();
 }
 $('cancelRequest').onclick = () => {
@@ -70,7 +82,16 @@ $('cancelRequest').onclick = () => {
   if (d && ['pending','approved'].includes(d.decision)) cancelRequest(d);
   else clearRequest();
 };
+function abandon() {
+  if (!tracked?.ticket) return;
+  tracked.viewer?.close();
+  fetch('/api/devices/' + tracked.device + '/requests/' + tracked.id + '/cancel', {
+    method:'POST', headers:{Authorization:'Bearer ' + key}, keepalive:true, redirect:'error'
+  }).catch(() => {});
+}
+window.addEventListener('pagehide', abandon);
 function logout() {
+  abandon();
   clearRequest();
   generation++;
   key = '';
@@ -139,7 +160,17 @@ function render() {
       const button = document.createElement('button');
       button.className = 'request';
       button.textContent = active ? 'Annuler' : 'Demander un accord';
-      button.disabled = !active && !!tracked?.pin;
+      button.disabled = !active && !!(tracked?.pin || tracked?.viewer?.active);
+      if (!active && d.control) {
+        const connect = document.createElement('button');
+        connect.className = 'request connect';
+        connect.textContent = 'Connecter';
+        connect.disabled = button.disabled;
+        connect.onclick = () => requestConsent(d, connect, true);
+        action.append(connect);
+        button.classList.add('plain');
+        button.textContent = 'Test d’accord';
+      }
       button.onclick = () => active ? cancelRequest(d) : requestConsent(d, button);
       action.append(button);
     }

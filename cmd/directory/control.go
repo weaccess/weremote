@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/weaccess/weremote/agent"
+	"github.com/weaccess/weremote/gateway"
+	"github.com/weaccess/weremote/integrations/tailremote"
+)
+
+// The pilot has one loopback-only TURN listener forwarded by SSH.
+// The slot is shared across organizations, never its credentials.
+type controlSlot struct{ active atomic.Pointer[control] }
+type control struct {
+	tenant, device, id string
+	viewer             []byte
+	hub                *agent.Hub
+	ice                gateway.ICE
+	offers             chan string
+	answer             chan string
+	done               <-chan struct{}
+	used               atomic.Bool
+}
+
+const permitted = ` request_id=$1 AND fingerprint=$2 AND viewer_hash IS NOT NULL
+ AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
+ AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
+
+func (d directory) attach(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("request")
+	if !requestID.MatchString(id) || r.Header.Get("Origin") != "" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		w.WriteHeader(400)
+		return
+	}
+	fp := digest(r.TLS.PeerCertificates[0].Raw)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	c := &control{id: id, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
+	err := d.db.QueryRowContext(ctx, `UPDATE devices SET control_used=true WHERE `+permitted+`
+ AND NOT control_used RETURNING tenant,id,viewer_hash`, id, fp).Scan(&c.tenant, &c.device, &c.viewer)
+	if err != nil {
+		w.WriteHeader(403)
+		return
+	}
+	defer func() {
+		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND fingerprint=$2 AND decision='approved'`, id, fp)
+	}()
+	relay, ice, err := gateway.Start(28789)
+	if err != nil {
+		w.WriteHeader(409)
+		return
+	}
+	defer relay.Close()
+	c.ice = ice
+	if !d.pilot.active.CompareAndSwap(nil, c) {
+		w.WriteHeader(409)
+		return
+	}
+	defer d.pilot.active.Store(nil)
+	// Revocation, key rotation, local withdrawal or loss of the lease
+	// also close a live relay, independently of the browser.
+	go func() {
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				check, stop := context.WithTimeout(ctx, time.Second)
+				var one int
+				e := d.db.QueryRowContext(check, `SELECT 1 FROM devices WHERE `+permitted, id, fp).Scan(&one)
+				stop()
+				if e != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		defer cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(18 * time.Second):
+			return
+		case offer := <-c.offers:
+			remote := &agent.Remote{Hub: c.hub, IsAllocation: relay.IsAllocation}
+			defer remote.Close()
+			answer, port, err := remote.Answer(offer)
+			if err != nil || relay.Bind(port) != nil {
+				return
+			}
+			c.answer <- answer
+			select {
+			case <-ctx.Done():
+			case <-remote.Done():
+			}
+		}
+	}()
+	c.hub.AcceptControl(w, r)
+	// AcceptControl returns on disconnect or hand-off to Remote.
+	if !c.used.Load() {
+		cancel()
+	}
+	<-finished
+}
+
+func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
+	c := d.pilot.active.Load()
+	if c == nil || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
+		subtle.ConstantTimeCompare(digest([]byte(r.Header.Get("X-WeRemote-Viewer"))), c.viewer) != 1 {
+		w.WriteHeader(404)
+		return
+	}
+	if r.Method == "GET" {
+		if !c.hub.Available() || c.used.Load() {
+			w.WriteHeader(409)
+			return
+		}
+		reply(w, c.ice)
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65535))
+	if err != nil || !tailremote.ValidOffer(string(data)) {
+		w.WriteHeader(400)
+		return
+	}
+	if !c.hub.Available() || !c.used.CompareAndSwap(false, true) {
+		w.WriteHeader(409)
+		return
+	}
+	c.offers <- string(data)
+	select {
+	case answer := <-c.answer:
+		reply(w, map[string]string{"sdp": answer})
+	case <-c.done:
+		w.WriteHeader(502)
+	case <-r.Context().Done():
+	}
+}

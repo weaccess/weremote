@@ -176,6 +176,106 @@ def check(folder, compose):
         page.wait_for_selector('#invitation[open]')
         assert len(page.inner_text('#code')) == 64
         page.click('#close')
+        if os.getenv('WEREMOTE_CONTROL_TEST'):
+            from websockets.sync.client import connect
+            from websockets.exceptions import ConnectionClosed, InvalidStatus
+            import socket
+            import threading
+
+            cap = {'X-WeRemote-Capability': 'control-v1'}
+            assert call('POST', '/v1/availability', client=winner, extra=cap)[0] == 204
+            page.reload()
+            page.fill('#key', a)
+            page.click('#login button')
+            page.wait_for_selector('.connect')
+            page.evaluate("""() => {
+                window.messages = []
+                const send = RTCDataChannel.prototype.send
+                RTCDataChannel.prototype.send = function(data) {
+                  window.messages.push([this.label, new Uint8Array(data)[0]])
+                  return send.call(this, data)
+                }
+            }""")
+            page.click('.connect')
+            page.wait_for_selector('#pin:visible')
+            _, headers = call('POST', '/v1/availability', client=winner, extra=cap)
+            assert headers['X-WeRemote-Mode'] == 'control'
+            rid = headers['X-WeRemote-Request']
+            path = '/api/devices/' + alpha[0]['id'] + '/control/' + rid
+            url = f'wss://127.0.0.1:{public}/v1/control/{rid}'
+
+            def forbidden(client):
+                try:
+                    with connect(url, ssl=clients[client], proxy=None):
+                        raise AssertionError('unexpected upgrade')
+                except InvalidStatus as e:
+                    assert e.response.status_code == 403
+
+            forbidden(winner)
+            assert decision({'id': rid, 'pin':page.inner_text('#pin')}) == 409
+            status, approval = call('POST', '/v1/approve', client=winner, extra={
+                **cap, 'X-WeRemote-Request':rid, 'X-WeRemote-Code':page.inner_text('#pin')})
+            assert status == 204 and approval['X-WeRemote-Mode'] == 'control'
+            forbidden(other)
+            with connect(url, ssl=clients[winner], proxy=None, compression=None, close_timeout=1) as ws:
+                forbidden(winner)
+                assert call('GET', path, new_b)[0] == 404
+                assert call('GET', path, a)[0] == 404
+                offer = ws.recv(timeout=9)
+                assert 'candidate:' not in offer
+                with subprocess.Popen(['./probe'], cwd=ROOT / '.build', stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
+                    try:
+                        probe.stdin.write(offer.encode())
+                        probe.stdin.close()
+                        answer = probe.stdout.read(int(probe.stdout.readline())).decode()
+                        host = next(line.split() for line in answer.splitlines() if line.startswith('a=candidate:'))
+                        assert host[4] == '127.0.0.1'
+                        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                            udp.connect((host[4], int(host[5])))
+                            udp.settimeout(0.25)
+                            ended = threading.Event()
+
+                            def receive():
+                                try:
+                                    for data in ws:
+                                        udp.send(data)
+                                except ConnectionClosed:
+                                    pass
+                                finally:
+                                    ended.set()
+
+                            def send():
+                                while not ended.is_set():
+                                    try:
+                                        ws.send(udp.recv(2048))
+                                    except TimeoutError:
+                                        pass
+                                    except (OSError, ConnectionClosed):
+                                        break
+
+                            ws.send(answer)
+                            threading.Thread(target=receive, daemon=True).start()
+                            threading.Thread(target=send, daemon=True).start()
+                            for _ in range(120):
+                                if page.evaluate("document.querySelector('video').videoWidth > 0"):
+                                    break
+                                page.wait_for_timeout(100)
+                            else:
+                                raise AssertionError(page.text_content('#viewerStatus'))
+                            page.wait_for_timeout(500)
+                            page.click('video')
+                            page.keyboard.press('a')
+                            assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
+                            assert decision({'id':rid,'pin':''}, approve=False) == 204
+                            assert ended.wait(3)
+                            page.wait_for_selector('#viewer',state='hidden')
+                            print('PASS: authenticated control, native TailRTC video, pointer and key events, local stop')
+                    finally:
+                        probe.terminate()
+            ready()
+            page.reload()
+            page.fill('#key', a)
+            page.click('#login button')
         page.click('.request')
         page.wait_for_selector('#pin:visible')
         rid, state = ready()

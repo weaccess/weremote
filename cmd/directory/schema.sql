@@ -28,3 +28,9 @@ ALTER TABLE devices
   ADD COLUMN IF NOT EXISTS decision text,
   ADD COLUMN IF NOT EXISTS pin_hash bytea,
   ADD COLUMN IF NOT EXISTS decision_until timestamptz;
+
+-- Pilot control is separate from the original consent-only test.
+ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS control_capable boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS viewer_hash bytea,
+  ADD COLUMN IF NOT EXISTS control_used boolean NOT NULL DEFAULT false;

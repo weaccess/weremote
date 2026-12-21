@@ -1,5 +1,9 @@
 # WeRemote
 
+## Prise en main depuis l’annuaire
+
+Le [guide du POC Windows](docs/controle.md) décrit le bouton **Connecter**, la confirmation locale et les deux redirections SSH.
+
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
 ## Diagnostic vidéo local · Étape 4C.2

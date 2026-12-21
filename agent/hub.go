@@ -39,6 +39,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	h.accept(w, r, []string{protocol})
+}
+
+// AcceptControl is invoked only after the directory has matched the exact
+// enrolled TLS certificate and consumed a locally approved control request.
+func (h *Hub) AcceptControl(w http.ResponseWriter, r *http.Request) {
+	h.accept(w, r, nil)
+}
+
+func (h *Hub) accept(w http.ResponseWriter, r *http.Request, protocols []string) {
 	select {
 	case h.slot <- struct{}{}:
 	default:
@@ -46,7 +56,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-h.slot }()
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{protocol}})
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: protocols})
 	if err != nil {
 		return
 	}

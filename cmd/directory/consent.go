@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// A pilot consent records a local decision only. No desktop capability or
-// reusable authorization token is issued by these endpoints.
+// A test approval never authorizes control. Only a separate control request
+// returns a one-time browser credential.
 var requestID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var confirmation = regexp.MustCompile(`^[0-9]{6}$`)
 
@@ -40,14 +40,20 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 		return
 	}
 	pin := fmt.Sprintf("%06d", n)
+	var ticket string
+	var hash []byte
+	if r.PathValue("kind") == "control" {
+		ticket = randomHex(32)
+		hash = digest([]byte(ticket))
+	}
 	var until time.Time
 	err = tx.QueryRowContext(ctx, `
- UPDATE devices SET request_id=$3,decision='pending',pin_hash=$4,
+ UPDATE devices SET request_id=$3,decision='pending',pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
- AND ready_until>clock_timestamp()
+ AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
  AND (decision IS NULL OR decision NOT IN ('approved','pending') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, digest([]byte(id+pin))).Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, digest([]byte(id+pin)), hash).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -55,7 +61,7 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 	if internal(w, err) || internal(w, tx.Commit()) {
 		return
 	}
-	reply(w, map[string]any{"id": id, "pin": pin, "until": until})
+	reply(w, map[string]any{"id": id, "pin": pin, "until": until, "ticket": ticket})
 }
 
 func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string) {
@@ -76,13 +82,14 @@ func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string)
 // beyond 20 seconds permanently ends the current decision, even on reconnect.
 func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	var org, id, state string
+	var control bool
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
- last_seen=now(),ready_until=now()+interval '20 seconds',
+ last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
  decision=CASE WHEN decision IN ('approved','pending') AND
  (ready_until<=now() OR decision_until<=now()) THEN 'expired' ELSE decision END,
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()
- RETURNING tenant,coalesce(request_id,''),coalesce(decision,'')`, digest(r.TLS.PeerCertificates[0].Raw)).Scan(&org, &id, &state)
+ RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v1").Scan(&org, &id, &state, &control)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
@@ -90,13 +97,16 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	if internal(w, err) {
 		return
 	}
-	deviceReply(w, org, id, state)
+	deviceReply(w, org, id, state, control)
 }
 
-func deviceReply(w http.ResponseWriter, org, id, state string) {
+func deviceReply(w http.ResponseWriter, org, id, state string, control bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-WeRemote-Organization", org)
 	if state == "pending" || state == "approved" {
+		if control {
+			w.Header().Set("X-WeRemote-Mode", "control")
+		}
 		w.Header().Set("X-WeRemote-Request", id)
 		w.Header().Set("X-WeRemote-State", state)
 	}
@@ -126,6 +136,7 @@ func (d directory) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var org, state string
+	var control bool
 	// Consume the code even on a wrong guess. No approval can survive
 	// cancellation, revocation, lease expiry, or a previous decision.
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
@@ -135,7 +146,7 @@ func (d directory) decide(w http.ResponseWriter, r *http.Request) {
  WHERE fingerprint=$1 AND request_id=$2 AND revoked IS NULL
  AND expires>clock_timestamp() AND ready_until>clock_timestamp() AND decision_until>clock_timestamp()
  AND (decision='pending' OR (NOT $3 AND decision='approved'))
- RETURNING tenant,decision`, digest(r.TLS.PeerCertificates[0].Raw), id, approve, digest([]byte(id+pin))).Scan(&org, &state)
+ AND (viewer_hash IS NULL OR $5 OR NOT $3) RETURNING tenant,decision,viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), id, approve, digest([]byte(id+pin)), r.Header.Get("X-WeRemote-Capability") == "control-v1").Scan(&org, &state, &control)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -147,5 +158,5 @@ func (d directory) decide(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
-	deviceReply(w, org, id, state)
+	deviceReply(w, org, id, state, control)
 }

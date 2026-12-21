@@ -26,7 +26,10 @@ var schema string
 //go:embed web/*
 var assets embed.FS
 
-type directory struct{ db *sql.DB }
+type directory struct {
+	db    *sql.DB
+	pilot *controlSlot
+}
 
 var (
 	slugRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -96,6 +99,7 @@ func (d directory) adminKey(tenant string, rotate bool) (string, error) {
 }
 
 type device struct {
+	Control   bool       `json:"control"`
 	Available bool       `json:"available"`
 	Request   string     `json:"request,omitempty"`
 	Decision  string     `json:"decision,omitempty"`
@@ -117,7 +121,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  coalesce(request_id,''),
  CASE WHEN decision IN ('pending','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
- decision_until
+ decision_until,control_capable
  FROM devices WHERE tenant=$1 ORDER BY hostname,id`, tenant)
 	if internal(w, err) {
 		return
@@ -126,7 +130,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until)) {
+		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control)) {
 			return
 		}
 		devices = append(devices, dev)
@@ -138,7 +142,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "app.js"} {
+	for _, path := range []string{"index.html", "style.css", "app.js", "viewer.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"
@@ -170,6 +174,12 @@ func (d directory) admin() http.Handler {
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("POST /api/devices/{id}/requests", auth(d.request))
+	mux.HandleFunc("POST /api/devices/{id}/control", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
+		r.SetPathValue("kind", "control")
+		d.request(w, r, tenant)
+	}))
+	mux.HandleFunc("GET /api/devices/{id}/control/{request}", auth(d.view))
+	mux.HandleFunc("PUT /api/devices/{id}/control/{request}", auth(d.view))
 	mux.HandleFunc("POST /api/devices/{id}/requests/{request}/cancel", auth(d.cancel))
 	mux.HandleFunc("POST /api/invitations", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		code := randomHex(32)
@@ -211,7 +221,7 @@ func (d directory) admin() http.Handler {
 		w.WriteHeader(204)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
@@ -222,6 +232,7 @@ func (d directory) public() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/enroll", d.enroll)
 	mux.HandleFunc("POST /v1/presence", d.presence)
+	mux.HandleFunc("GET /v1/control/{request}", d.attach)
 	mux.HandleFunc("POST /v1/availability", d.availability)
 	mux.HandleFunc("POST /v1/unavailable", d.unavailable)
 	mux.HandleFunc("POST /v1/approve", d.decide)

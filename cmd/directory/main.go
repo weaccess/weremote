@@ -32,7 +32,7 @@ func main() {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(12)
-	d := directory{db}
+	d := directory{db, &controlSlot{}}
 	if len(os.Args) == 3 && (os.Args[1] == "create" || os.Args[1] == "rotate") {
 		key, err := d.adminKey(os.Args[2], os.Args[1] == "rotate")
 		if err != nil {

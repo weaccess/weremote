@@ -29,6 +29,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     networks: [default, storage]
     ports:
+      - "127.0.0.1:${DIRECTORY_TURN_PORT:-28789}:3478"
       - "127.0.0.1:${DIRECTORY_ADMIN_PORT:-28788}:8080"
       - "${DIRECTORY_BIND:-0.0.0.0}:${DIRECTORY_PORT:-443}:8443"
     environment:

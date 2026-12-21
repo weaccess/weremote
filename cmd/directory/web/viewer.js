@@ -1,0 +1,131 @@
+// The codec and input-sender modules are unmodified TailRemote v2.3.2 (AGPL).
+import {setViewerOffer, sortVideoCodecs, codecName} from './codec.js';
+import {inputSender} from './input-sender.js';
+
+const $ = id => document.getElementById(id);
+const video = document.querySelector('#viewer video');
+
+function attachInput(input, mouse, signal) {
+  const send = inputSender(input, mouse);
+  const keys = new Set(), buttons = new Set();
+  const mods = e => +e.shiftKey | e.ctrlKey << 1 | e.altKey << 2 | e.metaKey << 3;
+  let point = {x:0.5,y:0.5};
+  function locate(e) {
+    if (!video.videoWidth || !video.videoHeight) return false;
+    const rect = video.getBoundingClientRect();
+    const scale = Math.min(rect.width/video.videoWidth,rect.height/video.videoHeight);
+    const w = video.videoWidth*scale, h = video.videoHeight*scale;
+    const x = (e.clientX-rect.left-(rect.width-w)/2)/w;
+    const y = (e.clientY-rect.top-(rect.height-h)/2)/h;
+    if (!buttons.size && (x<0 || y<0 || x>1 || y>1)) return false;
+    point = {x:Math.min(1,Math.max(0,x)),y:Math.min(1,Math.max(0,y))};
+    return true;
+  }
+  function release() {
+    send.cancelPending();
+    for (const code of keys) send({type:'key',action:'up',code});
+    for (const button of buttons) send({type:'pointer',action:'up',button,...point});
+    buttons.clear();
+    keys.clear();
+  }
+  signal.addEventListener('abort',release);
+  window.addEventListener('blur',release,{signal});
+  video.addEventListener('blur',release,{signal});
+  video.addEventListener('pointercancel',release,{signal});
+  video.addEventListener('contextmenu', e=>e.preventDefault(),{signal});
+  for (const action of ['down','move','up']) {
+    video.addEventListener('pointer'+action,e=>{
+      if (!locate(e) || input.readyState!=='open') return;
+      e.preventDefault();
+      if (action==='down') {
+        video.focus({preventScroll:true});
+        video.setPointerCapture(e.pointerId);
+        buttons.add(e.button);
+      }
+      if (action==='up' && !buttons.delete(e.button)) return;
+      send({type:'pointer',action,...point,button:e.button,buttons:e.buttons,modifiers:mods(e)});
+    },{signal});
+  }
+  video.addEventListener('wheel',e=>{
+    if (!locate(e) || document.activeElement!==video) return;
+    e.preventDefault();
+    const unit = e.deltaMode===1 ? 16 : e.deltaMode===2 ? video.clientHeight : 1;
+    send({type:'wheel',...point,dx:e.deltaX*unit,dy:e.deltaY*unit,modifiers:mods(e)});
+  },{passive:false,signal});
+  for (const action of ['down','up']) {
+    video.addEventListener('key'+action,e=>{
+      if (e.code==='Escape') { video.blur(); return; }
+      if (!video.videoWidth || input.readyState!=='open' || !e.code) return;
+      e.preventDefault();
+      if (action==='down') keys.add(e.code);
+      else if (!keys.delete(e.code)) return;
+      send({type:'key',action,code:e.code,repeat:e.repeat,modifiers:mods(e)});
+    },{signal});
+  }
+}
+
+export function openViewer(request, key, stop) {
+  const life = new AbortController();
+  const {signal} = life;
+  const panel = $('viewer');
+  const status = text => { if (!signal.aborted) $('viewerStatus').textContent=text; };
+  const path = '/api/devices/'+request.device+'/control/'+request.id;
+  const headers = {Authorization:'Bearer '+key,'X-WeRemote-Viewer':request.ticket};
+  let pc, timer;
+  function close() {
+    if (signal.aborted) return;
+    life.abort();
+    clearTimeout(timer);
+    pc?.close();
+    video.srcObject=null;
+    if (document.fullscreenElement===panel) document.exitFullscreen().catch(()=>{});
+    panel.hidden=true;
+  }
+  panel.hidden=false;
+  panel.scrollIntoView({block:'nearest'});
+  $('leave').addEventListener('click',stop,{signal});
+  $('expand').addEventListener('click',()=>{
+    (document.fullscreenElement ? document.exitFullscreen() : panel.requestFullscreen()).catch(()=>{});
+  },{signal});
+  status('Connexion au poste…');
+  async function connect() {
+    let ice;
+    for(let i=0;i<16 && !signal.aborted;i++){
+      const res=await fetch(path,{headers,signal,redirect:'error'});
+      if(res.ok) { ice=await res.json(); break; }
+      if(![409,404].includes(res.status)) break;
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
+    if (!ice || signal.aborted) throw Error();
+    pc=new RTCPeerConnection({iceServers:[ice],iceTransportPolicy:'relay'});
+    const input=pc.createDataChannel('input');
+    const mouse=pc.createDataChannel('mouse',{ordered:false,maxRetransmits:0});
+    attachInput(input,mouse,signal);
+    pc.ontrack=e=>{ if (!signal.aborted) video.srcObject=new MediaStream([e.track]); };
+    pc.onconnectionstatechange=()=>{
+      if(pc.connectionState==='failed') status('Connexion interrompue. Vérifiez le tunnel SSH sur 28789.');
+    };
+    video.addEventListener('playing',()=>{
+      clearTimeout(timer);
+      status('Bureau distant · Cliquez dans l’image pour agir');
+    },{signal});
+    const tr=pc.addTransceiver('video',{direction:'recvonly'});
+    const codecs=RTCRtpReceiver.getCapabilities('video').codecs;
+    const hevc=codecs.some(c=>['H265','HEVC'].includes(codecName(c.mimeType)));
+    const preferred=hevc?'H265':'H264';
+    tr.setCodecPreferences(sortVideoCodecs(codecs,preferred,hevc));
+    await setViewerOffer(pc,{pixelWidth:1920,pixelHeight:1080},30,preferred);
+    const body=pc.localDescription.sdp.replace(/^a=candidate:.*\r\n/gm,'');
+    const res=await fetch(path,{method:'PUT',headers,body,signal,redirect:'error'});
+    if(!res.ok) throw Error();
+    const {sdp}=await res.json();
+    status('Ouverture du flux vidéo…');
+    timer=setTimeout(()=>status('Aucune image. Vérifiez le tunnel SSH sur 28789 et le poste Windows.'),9000);
+    await pc.setRemoteDescription({type:'answer',sdp});
+  }
+  connect().catch(()=>{
+    pc?.close();
+    status('Connexion impossible. Arrêtez la session et vérifiez le poste et le tunnel SSH.');
+  });
+  return {close,get active(){return !signal.aborted;}};
+}
