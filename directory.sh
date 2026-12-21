@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+if [ "${1:-}" = init ]; then
+  if [ -e .env.directory ]; then echo ".env.directory existe déjà." >&2; exit 1; fi
+  if [ "$#" != 2 ]; then echo "Usage: ./directory.sh init nom.dns | pem" >&2; exit 1; fi
+  case "$2" in
+    pem) tls='DIRECTORY_TLS_DIR=./.secrets/directory' ;;
+    ''|*[!a-z0-9.-]*) echo "Nom DNS incorrect." >&2; exit 1 ;;
+    *) tls="DIRECTORY_HOST=$2" ;;
+  esac
+  root=$(openssl rand -hex 32)
+  app=$(openssl rand -hex 32)
+  set -C
+  printf '%s\n' "$tls" "DB_ROOT=$root" "DB_APP=$app" >.env.directory
+  exit
+fi
+[ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }
+compose(){
+  # Apply overrides after the base file.
+  if grep -q '^DIRECTORY_TLS_DIR=' .env.directory; then set -- -f compose.directory.pem.yaml "$@"; fi
+  if [ -n "${WEREMOTE_BUILD_CA:-}" ]; then set -- -f compose.ca.yaml "$@"; fi
+  docker compose --env-file .env.directory -f compose.directory.yaml "$@"
+}
+case "${1:-}" in
+  start) compose up -d --wait --build ;;
+  stop) compose down ;;
+  status) compose ps ;;
+  create|rotate) [ "$#" = 2 ] || exit 1; compose exec -T weremote /directory "$1" "$2" ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | create organisation | rotate organisation | stop" >&2; exit 1 ;;
+esac

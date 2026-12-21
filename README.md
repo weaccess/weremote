@@ -2,9 +2,15 @@
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
+## Annuaire multi-tenant · Étape 4B
+
+Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Chaque organisation a sa propre clé d’administration. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.
+
+Pour le pilote, choisir l’artefact **tailremote-weremote-windows-x64-unsigned** dans [GitHub Actions](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Le ZIP officiel de référence ne contient pas les commandes WeRemote.
+
 ## Hôte Windows natif
 
-L’[étape 4A](docs/windows-natif.md) compile l’application Windows x64 officielle, exécute ses tests et vérifie le paquet portable. L’enregistrement auprès du contrôleur WeRemote viendra à l’étape 4B. Le pilote de mire reste disponible séparément.
+L’[étape 4A](docs/windows-natif.md) compile l’application Windows x64 officielle, exécute ses tests et vérifie le paquet portable. Les compilations officielles et adaptées sont vérifiées séparément. Le pilote de mire reste disponible séparément.
 
 ## Tester un poste Windows 10 x64 distant sans Tailscale
 

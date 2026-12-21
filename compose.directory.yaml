@@ -1,0 +1,49 @@
+name: weremote-directory
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: weremote
+      POSTGRES_PASSWORD: ${DB_ROOT:?Missing DB_ROOT}
+      DIRECTORY_PASSWORD: ${DB_APP:?Missing DB_APP}
+    networks: [storage]
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./infrastructure/directory-init.sql:/docker-entrypoint-initdb.d/directory.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "weremote"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  weremote:
+    build:
+      context: .
+      dockerfile: Dockerfile.directory
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [default, storage]
+    ports:
+      - "127.0.0.1:${DIRECTORY_ADMIN_PORT:-28788}:8080"
+      - "${DIRECTORY_BIND:-0.0.0.0}:${DIRECTORY_PORT:-443}:8443"
+    environment:
+      DIRECTORY_HOST: ${DIRECTORY_HOST:-}
+      DIRECTORY_DATABASE: postgres://directory:${DB_APP:?Missing DB_APP}@db:5432/weremote?sslmode=disable&connect_timeout=5
+    volumes:
+      - tls:/data
+    healthcheck:
+      test: ["CMD", "/directory", "health"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+networks:
+  storage:
+    internal: true
+volumes:
+  pg:
+  tls:

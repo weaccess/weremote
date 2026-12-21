@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeRemote · Annuaire</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+<header><div class="wrap bar">
+ <strong class="logo"><svg width="37" height="37" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#1862e6"/><path d="M7 11 12 25 18 14 24 25 29 11" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>WeRemote</strong>
+ <span id="tenant"></span><button id="theme" class="plain">Mode sombre</button><button class="plain" id="logout" hidden>Déconnexion</button>
+</div></header>
+<main class="wrap">
+ <p role="alert" id="error" hidden></p>
+ <form id="login" class="box">
+  <small>ESPACE ADMINISTRATEUR</small>
+  <h1>Accéder à l’annuaire</h1>
+  <label for="key">Clé d’administration de l’organisation</label>
+  <input id="key" type="password" autocomplete="off" required maxlength="64">
+  <button>Se connecter</button>
+ </form>
+ <section id="directory" hidden>
+  <div class="bar title"><div><small>ORGANISATION · <span id="org"></span></small><h1>Postes</h1></div>
+  <button id="invite">＋ Ajouter un poste</button></div>
+  <div class="bar filters">
+   <div id="tabs"><button data-state="all" aria-pressed="true">Tous</button><button data-state="online">En ligne</button><button data-state="offline">Hors ligne</button><button data-state="inactive">Inactifs</button></div>
+   <input type="search" id="search" placeholder="Rechercher un poste" aria-label="Rechercher un poste">
+  </div>
+  <div class="box table">
+   <table><thead><tr><th>Poste et identifiant</th><th>État</th><th>Vu pour la dernière fois</th><th>Fin de validité</th><th>Action</th></tr></thead><tbody></tbody></table>
+   <p id="empty">Aucun poste</p>
+  </div>
+  <footer class="bar"><span id="summary"></span><span id="updated"></span></footer>
+ </section>
+</main>
+<dialog id="invitation">
+ <small>TAILREMOTE · WINDOWS X64</small><h2>Enregistrer un poste</h2>
+ <p>Sur le poste à rattacher à <b id="target"></b>, lancez <code>.\tailremote.com weremote enroll serveur[:port]</code> avec l’adresse de votre contrôleur. Collez le code à l’invite.</p>
+ <output id="code"></output><p id="expiry"></p>
+ <p>Pour signaler la présence, lancez <code>.\tailremote.com weremote online</code>.</p>
+ <div class="bar"><button class="plain" id="close">Fermer</button><button id="copy">Copier le code</button></div>
+</dialog>
+</html>

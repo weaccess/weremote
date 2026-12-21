@@ -1,6 +1,6 @@
 # Étape 4A — Hôte Windows natif de TailRemote
 
-Le but est de conserver la capture Windows, les encodeurs matériels et le lecteur web de TailRemote. On commence par compiler et tester l’application complète à partir des sources officielles, avant toute adaptation. Cette version ne s’enregistre pas encore auprès de WeRemote. Le pilote de [mire sur le VPS](wan.md) reste indépendant.
+Le but est de conserver la capture Windows, les encodeurs matériels et le lecteur web de TailRemote. On commence par compiler et tester l’application complète à partir des sources officielles, avant toute adaptation. L’[étape 4B](annuaire.md) ajoute l’enregistrement dans une édition distincte. Le pilote de [mire sur le VPS](wan.md) reste indépendant.
 
 ## Reproduire la compilation
 
@@ -8,7 +8,9 @@ Dans le dépôt WeRemote, ouvrir [Actions → TailRemote Windows x64](https://gi
 
 Le [script de construction](../integrations/tailremote/windows.py) récupère depuis LewisOrton/tailremote le commit exact de [revision](../integrations/tailremote/revision), dans un répertoire neuf. Pour la référence initiale, il s’agit de [v2.3.2](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f). Il lit la version du journal des changements et la transmet explicitement aux scripts officiels, qui utilisent sinon `2.0.0` par défaut. Le workflow utilise la même image Windows que le projet officiel (`windows-latest`) et un accès GitHub en lecture seule.
 
-Le paquet de test `tailremote-windows-x64-unsigned` contient le ZIP portable non signé, le rapport CTest et `build.json` avec la révision et le SHA-256 du ZIP intérieur. Il reste disponible sept jours dans les résultats GitHub Actions. Aucun déploiement automatique n’est effectué.
+Le workflow compile deux éditions en parallèle. Le paquet de référence est `tailremote-official-windows-x64-unsigned`. Le paquet `tailremote-weremote-windows-x64-unsigned` utilise le [commit du fork](../integrations/tailremote/windows-revision) et passe aussi le test d’enrôlement Windows. La branche `main` de TailRemote reste réservée au suivi officiel. Pour adopter une nouvelle version, intégrer la révision officielle dans la branche `weremote` du fork, examiner les conflits, puis actualiser séparément les deux révisions dans WeRemote.
+
+Chaque paquet contient le ZIP portable non signé, le rapport CTest et `build.json` avec la révision et le SHA-256 du ZIP intérieur. Il reste disponible sept jours dans les résultats GitHub Actions. Aucun déploiement automatique n’est effectué.
 
 ### Lancer sur un PC de développement
 
@@ -23,7 +25,7 @@ $env:ESBUILD_PATH = Join-Path $tools "node_modules\@esbuild\win32-x64\esbuild.ex
 python integrations/tailremote/windows.py
 ```
 
-Le script affiche le répertoire de travail `.build/win-…`. Il vérifie le commit, compile en Release x64, lance les deux exécutables avec `--help`, exécute les tests unitaires Windows et les tests HTTP officiels sur la boucle locale. Il vérifie ensuite l’intégrité du ZIP et la présence de l’application, du lanceur, du lecteur web et des licences. La commande `python3 integrations/tailremote/windows.py --source-only` permet de vérifier uniquement la récupération des sources depuis Linux.
+Ajouter `--weremote` pour compiler le fork avec la fonction d’enregistrement. Le script affiche le répertoire de travail `.build/win-…`. Il vérifie le commit, compile en Release x64, lance les deux exécutables avec `--help`, exécute les tests unitaires Windows et les tests HTTP officiels sur la boucle locale. Il vérifie ensuite l’intégrité du ZIP et la présence de l’application, du lanceur, du lecteur web et des licences. La commande `python3 integrations/tailremote/windows.py --source-only` permet de vérifier uniquement la récupération des sources depuis Linux.
 
 Pour contrôler également le panneau graphique, utiliser une session Windows interactive de test. Depuis le répertoire de travail affiché par le script, lancer le test officiel avec son serveur local simulé.
 
