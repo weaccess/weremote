@@ -28,6 +28,11 @@ for role in hub agent; do
     test -s ".autonomous/$role/identity.key"
     test -s ".autonomous/$role/peer.crt"
 done
+case "${1:-}" in
+    --network-test) exec python3 tests/network.py ;;
+    "") ;;
+    *) echo "Usage ./autonomous.sh [--network-test]" >&2; exit 2 ;;
+esac
 set -- -p weremote-autonomous -f compose.autonomous.yaml
 if [ -n "${WEREMOTE_BUILD_CA:-}" ]; then set -- "$@" -f compose.ca.yaml; fi
 docker compose "$@" build weremote

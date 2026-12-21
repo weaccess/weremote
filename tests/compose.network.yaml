@@ -1,0 +1,24 @@
+# Merge with compose.autonomous.yaml for the synthetic network test only.
+services:
+  weremote:
+    image: weremote-network:local
+    networks: !override [default]
+  agent:
+    image: weremote-network:local
+    environment:
+      WEREMOTE_HUB: wss://netpath:443
+    depends_on:
+      netpath:
+        condition: service_started
+  netpath:
+    image: weremote-network:local
+    pull_policy: never
+    entrypoint: ["/simulation/netpath"]
+    command: []
+    networks: [link, default]
+    volumes:
+      - "${WEREMOTE_SIMULATION:?Run the network test}:/simulation:ro"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

@@ -34,7 +34,7 @@ video { width: 100% }
 aside { padding: 24px }
 h2 { font-size: 19px; margin: 0 0 18px; letter-spacing: -.5px }
 dl { display: grid; grid-template-columns: 1fr auto; margin: 0; font-size: 14px }
-dd,dt { padding: 14px 0; margin: 0; border-top: 1px solid var(--line) }
+dd,dt { padding: 9px 0; margin: 0; border-top: 1px solid var(--line) }
 dd { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums }
 #result { padding: 16px; margin-top: 16px; background: var(--bg); border-radius: 10px; font-size: 14px }
 [data-outcome=ok] { color: var(--success) }
@@ -42,3 +42,9 @@ dd { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums }
 footer { font-size: 13px; padding-bottom: 14px }
 a { color: var(--accent) }
 @media (max-width: 860px) { section { grid-template-columns: 1fr } .bar { padding: 14px } }
+
+.context { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px }
+#availability { color: var(--sub); font-size: 13px; font-weight: 600 }
+#availability::before { content: ""; display: inline-block; margin-right: 7px; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
+#availability[data-ready=true] { color: var(--success) }
+#export { width: 100%; margin-top: 12px }

@@ -47,9 +47,22 @@ func NewWithAgent(host, token, dir string, turnPort uint16, hub *agent.Hub) *Lab
 	// Identity and device come from the lab, never from browser parameters.
 	who := principal{"lab", "operator"}
 	key := target{who.tenant, "tailrtc"}
+	authorized := func(r *http.Request) bool {
+		return token != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) == 1
+	}
+	// Same-origin browser GETs can omit Origin. The outer handler also
+	// enforces the exact loopback Host and disables caching.
+	mux.HandleFunc("GET /api/agent", func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if !authorized(r) || (origin != "" && origin != "http://"+host) {
+			http.Error(w, "Accès refusé", 403)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"ready": hub != nil && hub.Available()})
+	})
 	mux.HandleFunc("/api/session", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "http://"+host || token == "" ||
-			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+		if r.Header.Get("Origin") != "http://"+host || !authorized(r) {
 			http.Error(w, "Accès refusé", 403)
 			return
 		}

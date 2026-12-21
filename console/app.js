@@ -6,8 +6,52 @@ const video = document.querySelector('video');
 const token = location.hash.slice(1);
 history.replaceState(null, '', location.pathname);
 let current;
+const reports = [];
+
+// Poll only between tests. A running session consumes the waiting socket.
+async function presence() {
+  const badge = $('availability');
+  if (!current) {
+    let ready;
+    try {
+      const res = await fetch('/api/agent', {
+        headers: {Authorization: 'Bearer ' + token}, signal: AbortSignal.timeout(3000)
+      });
+      if (res.ok) ready = (await res.json()).ready;
+    } catch { /* The SSH connection to the console may itself be down. */ }
+    if (!current) {
+      badge.dataset.ready = String(ready === true);
+      badge.textContent = ready === undefined ? 'État indisponible'
+        : ready ? 'Agent prêt' : 'En attente de l’agent';
+      badge.hidden = false;
+    }
+  }
+  setTimeout(presence, 2000);
+}
+
+// Never serialize the session object, ICE addresses, SDP or exception text.
+function summary(s, outcome) {
+  return {
+    outcome, transport: s.remote ? 'WSS' : 'local', codec: s.codec ?? null,
+    durationMs: Math.round(performance.now() - s.began), validatedMs: s.validatedMs ?? null,
+    frames: s.frames, videoKbps: s.rate ?? null, iceRttMs: s.rtt ?? null,
+    channels: s.open ?? 0, pong: !!s.pong, dtls: !!s.secure, turnTcp: !!s.relayed
+  };
+}
+
+$('export').onclick = () => {
+  const tests = current?.ok ? [...reports, summary(current, 'running')] : reports;
+  const blob = new Blob([JSON.stringify({tests: tests.slice(-10)}, null, 2)], {type: 'application/json'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'weremote-reseau.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
 const remoteMode = fetch('/mode').then(r => r.text()).then(mode => {
   if (mode === 'wss') {
+    if (token) presence();
     document.querySelector('.label').textContent = 'Agent autonome / WebSocket TLS mutuel';
   }
   return mode === 'wss';
@@ -56,6 +100,9 @@ async function stop(error) {
   } catch {
     if (!error && Date.now() < session.expiry) error = 'Fermeture non confirmée. La réservation expire automatiquement.';
   }
+  reports.push(summary(session, error ? 'interrupted' : session.ok ? 'validated' : 'stopped'));
+  if (reports.length > 10) reports.shift();
+  $('export').disabled = false;
   $('state').textContent = error ? 'Interrompu' : 'Terminé';
   if (error) result(error, 'error');
   else if (!session.ok) result('Test arrêté avant validation.');
@@ -92,6 +139,22 @@ async function monitor(s) {
   const relayed = (local?.candidateType === 'relay' || mapped) && local.relayProtocol === 'tcp'
     && remote?.candidateType === 'host' && remote.protocol === 'udp';
   const secure = transport?.dtlsState === 'connected';
+  s.open = count;
+  s.secure = secure;
+  s.relayed = relayed;
+  if (['H264', 'H265'].includes(codec)) s.codec = codec;
+  if (Number.isFinite(pair?.currentRoundTripTime)) s.rtt = Math.round(pair.currentRoundTripTime * 1000);
+  if (Number.isFinite(stream?.bytesReceived)) {
+    const previous = s.sample;
+    if (!previous || stream.timestamp - previous.time >= 1000) {
+      if (previous && stream.bytesReceived >= previous.bytes) {
+        s.rate = Math.round(8 * (stream.bytesReceived - previous.bytes) / (stream.timestamp - previous.time));
+      }
+      s.sample = {time: stream.timestamp, bytes: stream.bytesReceived};
+    }
+  }
+  $('rate').textContent = s.rate == null ? '—' : s.rate + ' kbit/s';
+  $('rtt').textContent = s.rtt == null ? '—' : s.rtt + ' ms';
   $('time').textContent = Math.max(0, Math.ceil((s.expiry - Date.now()) / 1000)) + ' s restantes';
   $('relay').textContent = relayed ? 'TCP → UDP' : 'En attente';
   $('dtls').textContent = secure ? 'Établi' : 'En attente';
@@ -111,6 +174,8 @@ async function monitor(s) {
   if (s.ok && (Date.now() - s.lastFrame > 3500 || count < 2)) return stop('Flux ou canal interrompu.');
   if (!s.ok && relayed && secure && ['H265', 'H264'].includes(codec) && frames >= 10 && count === 2 && s.pong) {
     s.ok = true;
+    s.validatedMs = Math.round(performance.now() - s.began);
+    $('export').disabled = false;
     $('state').textContent = 'Connecté';
     const format = codec === 'H265' ? 'H.265' : 'H.264';
     result(`Liaison validée en ${format}. La vidéo et les deux canaux fonctionnent.`, 'ok');
@@ -122,7 +187,8 @@ async function monitor(s) {
 }
 
 async function start(forceAvc = false) {
-  const s = current = {start: Date.now(), frames: 0};
+  const s = current = {start: Date.now(), began: performance.now(), frames: 0};
+  $('availability').hidden = true;
   $('action').disabled = true;
   $('state').textContent = 'Connexion…';
   result(forceAvc ? 'Décodage H.265 indisponible. Nouvel essai en H.264…' : 'Négociation avec le moteur TailRTC…');

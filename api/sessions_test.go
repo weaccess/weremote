@@ -125,3 +125,33 @@ func TestLocalAPI(t *testing.T) {
 	call("DELETE", origin, "test-token", g.ID, "", 204)
 	call("DELETE", origin, "test-token", g.ID, "", 404)
 }
+
+func TestAgentPresenceRequiresLabAccess(t *testing.T) {
+	const host = "127.0.0.1:7900"
+	const origin = "http://" + host
+	lab := NewLab(host, "test-token", t.TempDir(), 0)
+	defer lab.Close()
+	for _, tc := range []struct {
+		host, origin, token string
+		want                int
+	}{
+		{host, "", "", 403},
+		{host, origin, "invalid", 403},
+		{host, "http://other.invalid", "test-token", 403},
+		{"other.invalid", "", "test-token", 403},
+		{host, "", "test-token", 200},
+		{host, origin, "test-token", 200},
+	} {
+		req := httptest.NewRequest("GET", "http://"+tc.host+"/api/agent", nil)
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		req.Header.Set("Origin", tc.origin)
+		rec := httptest.NewRecorder()
+		lab.ServeHTTP(rec, req)
+		if rec.Code != tc.want || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("unexpected status/headers: %d", rec.Code)
+		}
+		if rec.Code == 200 && strings.TrimSpace(rec.Body.String()) != "{\"ready\":false}" {
+			t.Fatal("only the availability flag should be public to the operator")
+		}
+	}
+}

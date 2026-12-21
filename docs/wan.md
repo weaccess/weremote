@@ -97,6 +97,8 @@ Ouvrir le lien privé complet de l’étape 3 sans modifier `127.0.0.1`. Utilise
 
 L’agent s’arrête après 15 minutes. Pour tester une coupure, utiliser Ctrl+C dans sa fenêtre pendant la lecture. La console doit détecter l’arrêt. Relancer la commande de l’étape 4 pour reprendre les essais. L’agent ne s’enregistre pas au démarrage du PC.
 
+Après validation de la première liaison, suivre les [essais de reconnexion et de changement de réseau](reseau.md).
+
 ## 6. Fermer le pilote
 
 Arrêter l’agent et les redirections SSH avec Ctrl+C dans les deux fenêtres. Sur le VPS, exécuter les commandes suivantes.

@@ -8,6 +8,10 @@ Le [guide du pilote Windows et VPS](docs/wan.md) décrit le parcours de bout en 
 
 Le test envoie une mire et ne donne aucun accès au bureau. Il utilise un serveur de confiance, un seul poste appairé et des sessions de 60 secondes. Les essais locaux avec les exécutables Windows sous Wine 12 ne valident pas encore la traversée de réseaux réels.
 
+## Vérifier la reconnexion et les réseaux filtrés
+
+Le [guide des essais réseau](docs/reseau.md) couvre la mise à jour du pilote Windows existant, le partage de connexion mobile, TCP 443 et les coupures au repos et en session. La console permet de télécharger le bilan des dix derniers essais. Sous Linux, `./autonomous.sh --network-test` simule deux coupures silencieuses avec un agent de mire sur un réseau Docker séparé.
+
 ## Prototype autonome local sans Tailscale
 
 Le laboratoire local sépare le serveur et l’agent dans deux conteneurs Linux. L’agent ouvre une connexion WebSocket sortante avec authentification mutuelle TLS 1.3. Chromium reçoit une mire et échange un ping avec TailRTC. Aucun écran, clavier ou pointeur réel n’est utilisé.

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -14,9 +15,10 @@ import (
 
 // Hub pairs one outbound agent connection with one authorized offer.
 type Hub struct {
-	ctx   context.Context
-	ready chan *waiting
-	slot  chan struct{}
+	ctx       context.Context
+	ready     chan *waiting
+	slot      chan struct{}
+	available atomic.Bool
 }
 
 type waiting struct {
@@ -27,6 +29,9 @@ type waiting struct {
 func NewHub(ctx context.Context) *Hub {
 	return &Hub{ctx: ctx, ready: make(chan *waiting), slot: make(chan struct{}, 1)}
 }
+
+// Available indicates a mutually authenticated socket waiting for an offer.
+func (h *Hub) Available() bool { return h.available.Load() }
 
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != path || r.Method != "GET" || r.TLS == nil || len(r.TLS.VerifiedChains) == 0 ||
@@ -51,7 +56,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer, _ := readSDP(h.ctx, c)
 		idle.response <- answer
 	}()
-	ticker := time.NewTicker(15 * time.Second)
+	h.available.Store(true)
+	defer h.available.Store(false)
+	ticker := time.NewTicker(pingInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -64,7 +71,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.CloseNow()
 			return
 		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(h.ctx, 5*time.Second)
+			ctx, cancel := context.WithTimeout(h.ctx, pongTimeout)
 			err := c.Ping(ctx)
 			cancel()
 			if err != nil {
@@ -119,6 +126,8 @@ func (r *Remote) Answer(offer string) (string, int, error) {
 	r.done = make(chan struct{})
 	go func() {
 		defer close(r.done)
+		stopWatch := watchLink(r.Hub.ctx, r.conn)
+		defer stopWatch()
 		pump(r.Hub.ctx, r.conn, &bridge{UDPConn: udp, allowed: r.IsAllocation})
 	}()
 	return mapped, port, nil

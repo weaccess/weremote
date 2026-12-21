@@ -14,7 +14,10 @@
   <button id="theme">Mode sombre</button>
 </nav></header>
 <main>
-  <p class="label">Laboratoire local / TailRemote</p>
+  <div class="context">
+    <p class="label">Laboratoire local / TailRemote</p>
+    <span id="availability" hidden></span>
+  </div>
   <h1>Test de liaison</h1>
   <p>Vérifiez la vidéo et les canaux de données avec une mire synthétique. Aucun bureau n’est partagé.</p>
   <section>
@@ -36,10 +39,13 @@
         <dt>Chiffrement DTLS</dt><dd id="dtls">—</dd>
         <dt>Codec reçu</dt><dd id="codec">—</dd>
         <dt>Images décodées</dt><dd id="frames">—</dd>
+        <dt>Débit vidéo</dt><dd id="rate">—</dd>
+        <dt>Aller-retour ICE</dt><dd id="rtt">—</dd>
         <dt>Canaux ouverts</dt><dd id="channels">—</dd>
         <dt>Réponse au ping</dt><dd id="ping">—</dd>
       </dl>
       <p id="result" aria-live="polite">Le test attend dix images, deux canaux ouverts et une réponse du moteur.</p>
+      <button id="export" disabled>Télécharger le bilan</button>
     </aside>
   </section>
   <footer>Composants de <a href="https://github.com/LewisOrton/tailremote/tree/v2.3.2" target="_blank" rel="noreferrer">TailRemote 2.3.2</a> · Lewis Orton · <a href="/TAILREMOTE-LICENSE" target="_blank" rel="noopener">AGPL-3.0</a></footer>

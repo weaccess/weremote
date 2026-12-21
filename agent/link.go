@@ -24,6 +24,35 @@ const path = "/v1/mire"
 const protocol = "weremote.mire.v1"
 const maxDatagram = 2048
 
+// A mobile network change may lose every byte without a TCP reset. Both
+// peers need an independent deadline, including while waiting for an offer.
+// The normal SDP/datagram reader processes the WebSocket control frames.
+const pingInterval = 5 * time.Second
+const pongTimeout = 5 * time.Second
+
+func watchLink(ctx context.Context, c *websocket.Conn) context.CancelFunc {
+	ctx, stop := context.WithCancel(ctx)
+	go func() {
+		ticker := time.NewTicker(pingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				deadline, cancel := context.WithTimeout(ctx, pongTimeout)
+				err := c.Ping(deadline)
+				cancel()
+				if err != nil {
+					c.CloseNow()
+					return
+				}
+			}
+		}
+	}()
+	return stop
+}
+
 // Each side has its own self-signed leaf and the other side's public certificate.
 // The fixed server name identifies the service independently of its routing address.
 func Identity(dir string, server bool) (*tls.Config, error) {
@@ -109,6 +138,8 @@ func runOnce(ctx context.Context, client *http.Client, addr, dir string) error {
 	if c.Subprotocol() != protocol {
 		return errors.New("protocole inattendu")
 	}
+	stopWatch := watchLink(ctx, c)
+	defer stopWatch()
 	log.Print("Agent de test connecté · WSS avec authentification mutuelle")
 	offer, err := readSDP(ctx, c)
 	if err != nil {
