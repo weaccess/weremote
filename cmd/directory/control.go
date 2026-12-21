@@ -83,6 +83,15 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer d.pilot.active.Store(nil)
+	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request) VALUES($1,$2,$3)`, c.tenant, c.device, id); err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	defer func() {
+		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		d.db.ExecContext(end, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3`, c.tenant, c.device, id)
+	}()
 	// Revocation, key rotation, local withdrawal or loss of the lease
 	// also close a live relay, independently of the browser.
 	go func() {

@@ -23,6 +23,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed web/windows.json
+var windowsBuild json.RawMessage
+
 //go:embed web/*
 var assets embed.FS
 
@@ -99,6 +102,8 @@ func (d directory) adminKey(tenant string, rotate bool) (string, error) {
 }
 
 type device struct {
+	details
+	Favorite  bool       `json:"favorite"`
 	Password  bool       `json:"password,omitempty"`
 	Control   bool       `json:"control"`
 	Available bool       `json:"available"`
@@ -113,7 +118,7 @@ type device struct {
 }
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
-	rows, err := d.db.QueryContext(r.Context(), `SELECT id, hostname,
+	rows, err := d.db.QueryContext(r.Context(), `SELECT id, hostname, alias, site, team, favorite,
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
       WHEN last_seen > now()-interval '45 seconds' THEN 'online'
@@ -131,19 +136,19 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
+		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
 		}
 		devices = append(devices, dev)
 	}
 	if !internal(w, rows.Err()) {
-		reply(w, map[string]any{"tenant": tenant, "devices": devices})
+		reply(w, map[string]any{"tenant": tenant, "devices": devices, "windows": windowsBuild})
 	}
 }
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "app.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "app.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"
@@ -174,6 +179,13 @@ func (d directory) admin() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
+	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
+	mux.HandleFunc("GET /api/history", auth(d.history))
+	mux.HandleFunc("GET /api/windows", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="TailRemote.exe"`)
+		http.ServeFileFS(w, r, assets, "web/TailRemote.exe")
+	}))
 	mux.HandleFunc("POST /api/devices/{id}/requests", auth(d.request))
 	mux.HandleFunc("POST /api/devices/{id}/password", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		r.SetPathValue("kind", "password")

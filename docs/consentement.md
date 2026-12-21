@@ -19,11 +19,11 @@ Pour une première installation, commencer par le [déploiement de l’annuaire]
 ssh -N -o ExitOnForwardFailure=yes -p 32133 -L 28788:127.0.0.1:28788 codex@adresse-du-vps
 ```
 
-Sur Windows, arrêter l’ancienne commande `weremote online` avec Ctrl+C. Télécharger l’artefact **tailremote-weremote-windows-x64-unsigned** d’une [compilation réussie](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Extraire le paquet portable conformément au [guide Windows](annuaire.md#inscrire-win10-test) dans un nouveau dossier. Fermer l’ancienne instance du panneau TailRemote pour éviter de rouvrir l’édition officielle.
+Sur Windows, arrêter l’ancienne commande `weremote online` avec Ctrl+C et quitter chaque ancienne icône TailRemote et WeRemote. Ouvrir la [console](console.md), choisir **Déploiement** et télécharger l’exécutable Windows x64.
 
 ## Ouvrir la fenêtre WeRemote
 
-Dans le panneau de la version adaptée, ouvrir l’onglet **WeRemote** à côté de **LAN / VPN**. Pour ouvrir directement cet onglet, exécuter depuis le répertoire du nouveau binaire.
+Lancer le fichier téléchargé avec le même compte Windows. La fenêtre affiche directement WeRemote. La commande historique reste compatible.
 
 ```powershell
 .\TailRemote.exe --weremote
@@ -36,14 +36,14 @@ Activer l’interrupteur dans la carte **WeRemote** et attendre **Prêt**. L’o
 
 ## Recevoir une demande fenêtres fermées
 
-L’onglet WeRemote fait partie du panneau principal et suit le thème du système. Aucun service supplémentaire ni lancement automatique à l’ouverture de session n’est installé.
+La fenêtre WeRemote suit le thème du système. Aucun service supplémentaire ni lancement automatique à l’ouverture de session n’est installé.
 
 1. Après confirmation de la disponibilité, cliquer sur la croix du panneau. WeRemote reste accessible depuis la zone de notification, éventuellement sous la flèche des icônes masquées. Si Windows ne peut pas ajouter l’icône, la fenêtre reste réduite dans la barre des tâches.
 2. Attendre une minute pour dépasser le délai habituel de présence. Vérifier dans l’annuaire que le poste est encore disponible. Demander un accord. WeRemote doit réapparaître au prochain échange, normalement sous cinq secondes. Le consentement local reste obligatoire.
-3. Pour retrouver la fenêtre, cliquer sur l’icône WeRemote ou ouvrir à nouveau **WeRemote** depuis le panneau. Le lancement de `TailRemote.exe --weremote` réactive également la fenêtre existante.
-4. La croix refuse une demande affichée ou retire un accord, tout en restant disponible pour les demandes suivantes. Pour arrêter la disponibilité, utiliser l’interrupteur, **Quitter** ou le menu contextuel de l’icône **Arrêter et quitter WeRemote**. Quitter WeRemote avant de remplacer les fichiers du programme.
+3. Pour retrouver la fenêtre, cliquer sur l’icône WeRemote ou relancer le fichier.
+4. La croix refuse une demande encore en attente. Un partage de bureau déjà autorisé continue. Pour l’arrêter, utiliser **Retirer** ou le menu de l’icône. **Arrêter et quitter WeRemote** coupe la disponibilité et ferme le programme.
 
-Après une nouvelle ouverture de session Windows, réactiver la disponibilité manuellement.
+Après une nouvelle ouverture de session Windows, lancer le programme. Avec un mot de passe permanent et la disponibilité précédemment activée, attendre **Prêt**. Sinon, réactiver la disponibilité manuellement.
 
 ## Tester la demande
 

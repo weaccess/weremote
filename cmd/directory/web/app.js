@@ -1,13 +1,18 @@
+import {inventory} from './inventory.js';
 import {openViewer} from './viewer.js';
 const $ = id => document.getElementById(id);
-let key = '', devices = [], filter = 'all', generation = 0, version = 0, timer;
-const labels = {online:'En ligne', offline:'Hors ligne', revoked:'Révoqué', expired:'Expiré'};
-function theme(dark) {
-  document.documentElement.classList.toggle('dark', dark);
-  $('theme').textContent = dark ? 'Mode clair' : 'Mode sombre';
+let key = '', devices = [], generation = 0, version = 0, timer;
+function theme(mode) {
+  document.documentElement.dataset.theme=mode;
+  $('light').setAttribute('aria-pressed',mode==='light');
+  $('theme').setAttribute('aria-pressed',mode==='dark');
+  try { localStorage.setItem('weremote-theme',mode); } catch {}
 }
-theme(matchMedia('(prefers-color-scheme: dark)').matches);
-$('theme').onclick = () => theme(!document.documentElement.classList.contains('dark'));
+let preference;
+try { preference=localStorage.getItem('weremote-theme'); } catch {}
+theme(preference || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+$('light').onclick=()=>theme('light');
+$('theme').onclick=()=>theme('dark');
 function error(message='') {
   $('error').textContent = message;
   $('error').hidden = !message;
@@ -81,13 +86,14 @@ $('passwordForm').onsubmit=e=>{
 };
 async function requestConsent(d, button, control=false, secret=undefined) {
   if (requesting || tracked?.active) return;
+  fleet.hideMobile();
   requesting = true;
-  button.disabled = true;
+  if (button) button.disabled = true;
   const started = performance.now();
   const path = secret!==undefined ? '/password' : control ? '/control' : '/requests';
   const result = await api('devices/' + d.id + path,'POST',{},secret);
   secret=undefined;
-  button.disabled = false;
+  if (button) button.disabled = false;
   requesting = false;
   if (!result) return;
   clearRequest();
@@ -147,7 +153,7 @@ function logout() {
   generation++;
   key = '';
   devices = [];
-  filter = 'all';
+  fleet.reset();
   $('access').close();
   $('invitation').close();
   $('code').textContent = $('org').textContent = $('target').textContent = $('tenant').textContent = '';
@@ -177,7 +183,7 @@ async function api(path, method='GET', extra={}, body=undefined) {
       return;
     }
     if (!res.ok) throw Error();
-    const data = res.status === 204 ? true : await res.json();
+    const data = path==='windows' ? await res.blob() : res.status === 204 ? true : await res.json();
     if (generation === request) return data;
   } catch {
     if (generation === request) error('Mise à jour impossible. Vérifiez le tunnel SSH et le contrôleur.');
@@ -186,82 +192,36 @@ async function api(path, method='GET', extra={}, body=undefined) {
 function format(time) {
   return time ? new Date(time).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : 'Jamais';
 }
-function cell(row, value) {
-  const td = row.insertCell();
-  td.textContent = value;
-  return td;
-}
-function render() {
-  const rows = document.querySelector('tbody');
-  rows.replaceChildren();
-  const search = $('search').value.toLowerCase().trim();
-  for (const tab of $('tabs').children) tab.setAttribute('aria-pressed', tab.dataset.state === filter);
-  for (const d of devices) {
-    const inactive = ['expired','revoked'].includes(d.state);
-    if (filter !== 'all' && filter !== (inactive ? 'inactive' : d.state)) continue;
-    if (!(d.name + ' ' + d.id).toLowerCase().includes(search)) continue;
-    const row = rows.insertRow();
-    const id = document.createElement('code');
-    id.textContent = d.id;
-    cell(row,d.name).append(id);
-    const badge = document.createElement('span');
-    badge.className = 'badge ' + d.state;
-    badge.textContent = labels[d.state];
-    row.insertCell().append(badge);
-    cell(row,format(d.lastSeen));
-    cell(row,format(d.expires));
-    const action = row.insertCell();
-    const active = ['pending','confirming','approved'].includes(d.decision);
-    if (!inactive && d.available) {
-      const button = document.createElement('button');
-      button.className = 'request';
-      button.textContent = active ? 'Annuler' : 'Demander un accord';
-      button.disabled = !active && !!(tracked?.active);
-      if (!active && d.control) {
-        const connect = document.createElement('button');
-        connect.className = 'request connect';
-        connect.textContent = 'Connecter';
-        connect.disabled = button.disabled;
-        connect.onclick = () => requestConsent(d, connect, true);
-        action.append(connect);
-        if (d.password) {
-          const fixed=document.createElement('button');
-          fixed.className='request password';
-          fixed.textContent='Mot de passe';
-          fixed.disabled=button.disabled;
-          fixed.onclick=()=>passwordPrompt(d);
-          action.append(fixed);
-          connect.textContent='Code unique';
-        }
-        button.classList.add('plain');
-        button.textContent = 'Test d’accord';
-      }
-      button.onclick = () => active ? cancelRequest(d) : requestConsent(d, button);
-      action.append(button);
-    }
-    if (d.decision && !inactive) {
-      const state = document.createElement('div');
-      state.className = 'decision';
-      state.textContent = decisions[d.decision];
-      badge.after(state);
-    } else if (d.state === 'online' && !d.available) {
-      badge.title = 'Ouvrez WeRemote dans TailRemote et activez l’interrupteur de disponibilité.';
-    }
-    if (!inactive) {
-      const button = document.createElement('button');
-      button.className = 'plain danger';
-      button.textContent = 'Révoquer';
-      button.onclick = async () => {
-        if (!confirm('Révoquer définitivement ' + d.name + ' (' + d.id + ') dans ' + $('org').textContent + ' ?')) return;
-        if (await api('devices/' + d.id + '/revoke','POST')) refresh();
-      };
-      action.append(button);
-    }
+const fleet=inventory({
+  api,refresh,format,connect:(d,button)=>requestConsent(d,button,true),
+  request:requestConsent,password:passwordPrompt,cancel:cancelRequest,busy:()=>!!tracked?.active
+});
+function render() {fleet.render(devices);}
+
+for(const button of document.querySelectorAll('.download')) button.onclick=async()=>{
+  button.disabled=true;
+  const file=await api('windows');
+  button.disabled=false;
+  if(!file) {
+    button.textContent='Échec du téléchargement. Réessayer';
+    return;
   }
-  $('empty').hidden = !!rows.children.length;
-  $('empty').textContent = devices.length ? 'Aucun résultat pour cette recherche.' : 'Ajoutez un premier poste à cette organisation.';
-  $('summary').textContent = devices.filter(d => d.state === 'online').length + ' en ligne sur ' + devices.length;
-}
+  if(!window.crypto?.subtle) {
+    button.textContent='Ouvrez la console via HTTPS ou 127.0.0.1';
+    return;
+  }
+  const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+  const actual=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  if(actual!==$('digest').textContent){
+    button.textContent='Version modifiée. Actualisez la console.';
+    return;
+  }
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(file);
+  link.download='TailRemote.exe';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
 async function refresh() {
   const n = ++version;
   const data = await api('devices');
@@ -272,6 +232,8 @@ async function refresh() {
   $('org').textContent = $('tenant').textContent = data.tenant;
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
+  $('digest').textContent=data.windows.sha256;
+  $('source').href='https://github.com/weaccess/tailremote/tree/'+data.windows.revision;
   $('updated').textContent = 'Actualisé à ' + new Date().toLocaleTimeString('fr-FR');
   render();
 }
@@ -282,10 +244,6 @@ $('login').onsubmit = e => {
   $('key').value = '';
   refresh();
 };
-$('tabs').onclick = e => {
-  if (e.target.dataset.state) { filter = e.target.dataset.state; render(); }
-};
-$('search').oninput = render;
 $('invite').onclick = async () => {
   $('invite').disabled = true;
   const data = await api('invitations','POST');

@@ -1,10 +1,10 @@
 # Étape 4B — Annuaire multi-tenant et présence Windows
 
-Pour utiliser la nouvelle fenêtre Windows, voir [Inscription graphique et accord local](consentement.md).
+Pour déployer la version actuelle, voir la [console WeRemote](console.md), puis [Inscription graphique et accord local](consentement.md) et [Prise en main](controle.md).
 
-Ce pilote inscrit un profil Windows dans une organisation. Il transmet le nom du poste à l'inscription et signale sa présence toutes les 15 secondes en HTTPS avec certificat client. Le serveur ne renvoie aucune commande. L'annuaire ne permet ni de voir l'écran, ni de contrôler le poste, ni de transférer des fichiers.
+Cette procédure décrit le test de présence en ligne de commande. Il inscrit un profil Windows dans une organisation et signale sa présence toutes les 15 secondes en HTTPS avec certificat client. La commande `weremote online` ne rend pas le poste disponible pour une prise en main.
 
-L'exécutable Windows est celui du [fork TailRemote, branche weremote](https://github.com/weaccess/tailremote/tree/weremote). Le mode d'annuaire fonctionne indépendamment du lancement normal de TailRemote. Les modes LAN et Tailscale existants restent inchangés. Aucun service Windows supplémentaire ni démarrage automatique n'est installé.
+Le [fork de TailRemote](https://github.com/weaccess/tailremote/tree/weremote) lance uniquement WeRemote. La version officielle reste compilée séparément pour comparaison.
 
 ## Déployer sur le VPS
 
@@ -67,6 +67,8 @@ ssh -N -o ExitOnForwardFailure=yes -p 32133 -L 28788:127.0.0.1:28788 codex@adres
 Ouvrir [la console](http://127.0.0.1:28788/) et saisir la clé de l'organisation. **Ne pas donner le compte SSH Docker aux clients.** Il permet d'administrer toutes les organisations. Pendant le pilote, réserver ce tunnel à l'exploitant de confiance. Pour déléguer, prévoir un accès limité au port de la console et une authentification individuelle.
 
 ## Inscrire WIN10-TEST
+
+Pour utiliser la fenêtre graphique, télécharger le fichier depuis **Déploiement** et suivre [la procédure graphique](consentement.md#ouvrir-la-fenêtre-weremote). Les étapes suivantes concernent le paquet complet avec le lanceur en ligne de commande.
 
 1. Télécharger l'artefact **tailremote-weremote-windows-x64-unsigned** d'une [compilation réussie](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Extraire l'archive dans un dossier de test distinct de l'installation officielle. Dans le dossier contenant `build.json`, vérifier le ZIP intérieur puis l'extraire.
 

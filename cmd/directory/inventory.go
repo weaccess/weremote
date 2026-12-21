@@ -1,0 +1,85 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+type details struct {
+	Alias string `json:"alias"`
+	Site  string `json:"site"`
+	Group string `json:"group"`
+}
+
+// Only the requested fields are changed. A favorite toggle cannot overwrite
+// another administrator's site edit, and vice versa.
+func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant string) {
+	var patch struct {
+		Details  *details `json:"details"`
+		Favorite *bool    `json:"favorite"`
+	}
+	input := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	input.DisallowUnknownFields()
+	if input.Decode(&patch) != nil || input.Decode(new(any)) != io.EOF || (patch.Details == nil && patch.Favorite == nil) {
+		w.WriteHeader(400)
+		return
+	}
+	var alias, site, group *string
+	if row := patch.Details; row != nil {
+		alias, site, group = &row.Alias, &row.Site, &row.Group
+		for _, field := range []*string{alias, site, group} {
+			*field = strings.TrimSpace(*field)
+			if utf8.RuneCountInString(*field) > 64 || strings.IndexFunc(*field, unicode.IsControl) != -1 {
+				w.WriteHeader(400)
+				return
+			}
+		}
+	}
+	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET alias=coalesce($3,alias), site=coalesce($4,site),
+        team=coalesce($5,team),favorite=coalesce($6,favorite) WHERE tenant=$1 AND id=$2 AND revoked IS NULL`,
+		tenant, r.PathValue("id"), alias, site, group, patch.Favorite)
+	if internal(w, err) {
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		w.WriteHeader(404)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// A connection records the relay opening, not an assurance of a decoded frame.
+// Never include grant or session identifiers, codes, clipboard or media here.
+func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string) {
+	type entry struct {
+		Name    string     `json:"name"`
+		Started time.Time  `json:"started"`
+		Ended   *time.Time `json:"ended"`
+		Active  bool       `json:"active"`
+	}
+	rows, err := d.db.QueryContext(r.Context(), `SELECT hostname,started,ended,
+        coalesce(ended IS NULL AND request_id=request AND decision='approved' AND ready_until>now()
+        AND decision_until>now() AND revoked IS NULL AND expires>now(),false)
+        FROM connections c JOIN devices d ON d.tenant=c.tenant AND d.id=c.device
+        WHERE c.tenant=$1 AND ($2='' OR c.device=$2) ORDER BY started DESC LIMIT 100`, tenant, r.URL.Query().Get("device"))
+	if internal(w, err) {
+		return
+	}
+	defer rows.Close()
+	records := []entry{}
+	for rows.Next() {
+		var e entry
+		if internal(w, rows.Scan(&e.Name, &e.Started, &e.Ended, &e.Active)) {
+			return
+		}
+		records = append(records, e)
+	}
+	if !internal(w, rows.Err()) {
+		reply(w, records)
+	}
+}

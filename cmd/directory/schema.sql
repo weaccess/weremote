@@ -42,3 +42,21 @@ ALTER TABLE devices
   ADD COLUMN IF NOT EXISTS password_ready boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS password_next timestamptz,
   ADD COLUMN IF NOT EXISTS password_session boolean NOT NULL DEFAULT false;
+
+-- Shared by the administrators of this tenant, including across browsers.
+ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS alias text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS site text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS team text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS favorite boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS connections (
+  tenant text NOT NULL,
+  device text NOT NULL,
+  request text NOT NULL,
+  started timestamptz NOT NULL DEFAULT now(),
+  ended timestamptz,
+  PRIMARY KEY (tenant, device, request),
+  FOREIGN KEY (tenant, device) REFERENCES devices(tenant, id)
+);
+CREATE INDEX IF NOT EXISTS connections_recent ON connections(tenant,started DESC);

@@ -2,21 +2,21 @@
 
 ## Prise en main depuis l’annuaire
 
-Dans l’annuaire, **Connecter** envoie une demande au poste. Après un clic sur **Partager**, Windows affiche un code à usage unique que l’administrateur saisit dans le navigateur. Le [guide du POC Windows](docs/controle.md) détaille les deux redirections SSH, les profils vidéo, le choix du moniteur, le zoom et les autorisations de partage du son et du texte.
+Dans l’annuaire, **Se connecter** envoie une demande au poste. Après un clic sur **Partager**, Windows affiche un code à usage unique que l’administrateur saisit dans le navigateur. Le [guide du POC Windows](docs/controle.md) détaille les deux redirections SSH, les profils vidéo, le choix du moniteur, le zoom et les autorisations de partage du son et du texte.
 
 WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
 
-Le panneau Windows intègre un onglet **WeRemote** et son interrupteur de disponibilité. Les sessions actives n’ont plus de limite fixe. Le propriétaire du poste peut aussi [autoriser l’accès avec un mot de passe](docs/controle.md#autoriser-laccès-par-mot-de-passe) en complément de la clé d’organisation.
+Le client Windows x64 se télécharge depuis **Déploiement** ou **Ajouter un poste** dans la [console WeRemote](docs/console.md). Il ouvre directement WeRemote avec un seul interrupteur de disponibilité. Les sessions actives n’ont plus de limite fixe. Le propriétaire du poste peut aussi [autoriser l’accès avec un mot de passe](docs/controle.md#autoriser-laccès-par-mot-de-passe) en complément de la clé d’organisation.
 
 ## Inscription graphique et accord local · Étape 4C.1
 
-Le [guide du test de consentement](docs/consentement.md) décrit l’onglet **WeRemote** du panneau TailRemote, la mise à jour sans réinscription et le parcours de demande depuis l’annuaire. Le poste doit explicitement se rendre disponible. Un accord temporaire ne donne aucun accès au bureau.
+Le [guide du test de consentement](docs/consentement.md) décrit le panneau Windows WeRemote, la mise à jour sans réinscription et le parcours de demande depuis l’annuaire. Le poste doit explicitement se rendre disponible. Un accord temporaire ne donne aucun accès au bureau.
 
 ## Annuaire multi-tenant · Étape 4B
 
 Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Chaque organisation a sa propre clé d’administration. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.
 
-Pour le pilote, choisir l’artefact **tailremote-weremote-windows-x64-unsigned** dans [GitHub Actions](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Le ZIP officiel de référence ne contient pas les commandes WeRemote.
+Pour le paquet complet avec lanceur en ligne de commande, choisir l’artefact **tailremote-weremote-windows-x64-unsigned** dans [GitHub Actions](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Le ZIP officiel de référence ne contient pas les commandes WeRemote.
 
 ## Hôte Windows natif
 

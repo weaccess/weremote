@@ -5,42 +5,24 @@
 <title>WeRemote · Annuaire</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
-<header><div class="wrap bar">
- <strong class="logo"><svg width="37" height="37" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#1862e6"/><path d="M7 11 12 25 18 14 24 25 29 11" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>WeRemote</strong>
- <span id="tenant"></span><button id="theme" class="plain">Mode sombre</button><button class="plain" id="logout" hidden>Déconnexion</button>
-</div></header>
-<main class="wrap">
- <p role="alert" id="error" hidden></p>
- <form id="login" class="box">
-  <small>ESPACE ADMINISTRATEUR</small>
-  <h1>Accéder à l’annuaire</h1>
-  <label for="key">Clé d’administration de l’organisation</label>
-  <input id="key" type="password" autocomplete="off" required maxlength="64">
-  <button>Se connecter</button>
- </form>
- <section id="directory" hidden>
-  <div class="bar title"><div><small>ORGANISATION · <span id="org"></span></small><h1>Postes</h1></div>
-  <button id="invite">＋ Ajouter un poste</button></div>
-  <div class="bar filters">
-   <div id="tabs"><button data-state="all" aria-pressed="true">Tous</button><button data-state="online">En ligne</button><button data-state="offline">Hors ligne</button><button data-state="inactive">Inactifs</button></div>
-   <label class="profile">Qualité vidéo
-    <select id="quality" title="Appliquée à la prochaine session">
-     <option value="auto">Automatique</option>
-     <option value="native">Définition native</option>
-     <option value="eco">Économique</option>
-    </select>
-   </label>
-   <input type="search" id="search" placeholder="Rechercher un poste" aria-label="Rechercher un poste">
-  </div>
+<body>
+<p role="alert" id="error" hidden></p>
+<form id="login" class="stack">
+ <div class="brand"><svg viewBox="0 0 35 34" fill="currentColor"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</div>
+ <h1>Accéder à l’annuaire</h1>
+ <label for="key">Clé d’administration de l’organisation</label>
+ <input id="key" type="password" autocomplete="off" required maxlength="64">
+ <button class="btn primary">Se connecter <span data-i="go"></span></button>
+</form>
   <section id="consent" class="box" aria-live="polite" hidden>
-   <div class="bar"><strong id="requestTitle"></strong><button class="plain" id="cancelRequest">Annuler</button></div>
+   <div class="bar"><strong id="requestTitle"></strong><button class="btn" id="cancelRequest">Annuler</button></div>
    <p id="requestNote"></p>
    <output id="pin"></output>
    <span id="requestTime"></span>
    <form id="unlock" hidden>
     <label for="passcode">Code affiché sur le poste</label>
     <input id="passcode" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ABC-123" required>
-    <button>Valider et ouvrir</button>
+    <button class="btn primary">Valider et ouvrir</button>
    </form>
    <div id="viewer" hidden>
     <div id="stage">
@@ -135,28 +117,134 @@
     <div id="viewerStatus" role="status"></div>
    </div>
   </section>
-  <div class="box table">
-   <table><thead><tr><th>Poste et identifiant</th><th>État</th><th>Vu pour la dernière fois</th><th>Fin de validité</th><th>Action</th></tr></thead><tbody></tbody></table>
-   <p id="empty">Aucun poste</p>
+<section id="directory" hidden>
+<aside id="left" aria-label="Menu principal">
+ <div class="brand"><svg viewBox="0 0 35 34" fill="currentColor"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote<button class="icoBtn" id="closeLeft" aria-label="Fermer le menu" data-i="close"></button></div>
+
+ <div class="org"><span class="letter"></span><span class="truncate"><strong id="tenant"></strong><small>Organisation</small></span></div>
+ <nav id="navigation">
+  <h2 class="section">Parc</h2>
+  <button class="side-button active" data-scope="all"><span data-i="device"></span>Tous les postes<span class="count"></span></button>
+  <button class="side-button" data-scope="favorites"><span data-i="star"></span>Favoris<span class="count"></span></button>
+  <button class="side-button" data-scope="sessions"><span data-i="activity"></span>Sessions actives<span class="count"></span></button>
+  <button class="side-button" id="history"><span data-i="clock"></span>Historique</button>
+  <h2 class="section">Sites</h2><div id="sites"></div>
+  <h2 class="section">Administration</h2>
+  <button class="side-button" id="organize"><span data-i="folder"></span>Sites et groupes</button>
+  <button class="side-button" id="deploy"><span data-i="download"></span>Déploiement</button>
+ </nav>
+ <div class="base">
+  <label for="quality" class="muted">Qualité vidéo</label>
+  <select id="quality" title="Appliquée à la prochaine session">
+   <option value="auto">Automatique</option>
+   <option value="native">Définition native</option>
+   <option value="eco">Économique</option>
+  </select>
+  <div class="identity"><span class="avatar" data-i="shield"></span><span>Administrateur<small><button id="logout">Déconnexion</button></small></span></div>
+ </div>
+</aside>
+<header>
+ <div class="crumb"><button class="icoBtn" id="menu" aria-label="Ouvrir le menu" data-i="menu"></button>
+ <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 21V4H19V21M3 21H21M9 8H10M14 8H15M9 12H10M14 12H15M10 21V16H14V21"/></svg>
+ <span id="org"></span>
+ <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg><strong>Parc informatique</strong></div>
+ <div class="tools">
+  <div class="live"><span id="updated"></span><button class="icoBtn" id="refresh" title="Actualiser" aria-label="Actualiser" data-i="refresh"></button></div>
+  <div class="theme" role="group" aria-label="Thème">
+    <button id="light"><span data-i="sun"></span>Clair</button>
+    <button id="theme"><span data-i="moon"></span>Sombre</button>
   </div>
-  <footer class="bar"><span id="summary"></span><span id="updated"></span></footer>
- </section>
+ </div>
+</header>
+<div id="frame">
+<main>
+ <div class="heading"><div><h1 id="pageTitle">Tous les postes</h1><p id="subtitle"></p></div>
+ <button class="btn primary" id="invite" aria-label="Ajouter un poste"><span data-i="plus"></span><span class="wideLabel">Ajouter un poste</span><span class="tiny">Ajouter</span></button></div>
+ <div class="switches" id="tabs" role="group" aria-label="État du poste"></div>
+ <div class="line"><label class="search"><span data-i="search"></span><input type="search" aria-label="Rechercher un poste" id="search" autocomplete="off" placeholder="Rechercher un nom, un alias ou un site…"><kbd>/</kbd></label>
+ <div class="pick btn"><span id="siteLabel">Tous les sites</span><span data-i="down"></span><select id="site" aria-label="Site"></select></div>
+ <button class="btn" id="filters"><span data-i="filter"></span><span id="filterLabel">Filtres</span></button></div>
+
+ <div id="fleet" class="table">
+  <table aria-label="Parc informatique">
+   <thead><tr class="row labels"><th></th><th><button id="sort">Poste <span data-i="switch"></span></button></th><th>Site et groupe</th><th>État</th><th class="last">Dernière présence</th><th class="act">Action</th></tr></thead>
+   <tbody></tbody>
+  </table>
+  <p id="empty" class="empty"></p>
+ </div>
+ <div class="pager"><span id="summary"></span><span class="flex"><span data-i="shield"></span>Accès administrateur</span></div>
 </main>
+<aside id="panel" aria-label="Détail du poste" hidden></aside>
+</div>
+<div id="veil"></div>
+</section>
 <dialog id="access">
- <form id="passwordForm">
+ <form class="stack" id="passwordForm">
   <small>ACCÈS PAR MOT DE PASSE</small>
   <h2 id="accessName"></h2>
   <p>Le poste a autorisé l’accès à l’écran, au clavier et à la souris sans nouvelle confirmation locale. Le partage restera visible sur le poste.</p>
   <label for="password">Mot de passe du poste</label>
   <input id="password" type="password" required autocomplete="off" maxlength="64" minlength="14" autofocus>
-  <div class="bar"><button type="button" class="plain" id="cancelAccess">Annuler</button><button>Se connecter</button></div>
+  <div class="bar"><button type="button" class="btn" id="cancelAccess">Annuler</button><button class="btn primary">Se connecter</button></div>
  </form>
 </dialog>
 <dialog id="invitation">
  <small>TAILREMOTE · WINDOWS X64</small><h2>Enregistrer un poste</h2>
- <p>Sur le poste à rattacher à <b id="target"></b>, ouvrez <b>WeRemote</b> dans le panneau Windows de TailRemote. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
+ <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
+ <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe · Windows x64</button>
  <output id="code"></output><p id="expiry"></p>
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
- <div class="bar"><button class="plain" id="close">Fermer</button><button id="copy">Copier le code</button></div>
+ <div class="bar"><button class="btn" id="close">Fermer</button><button class="btn primary" id="copy">Copier le code</button></div>
 </dialog>
+
+<dialog id="filterDialog">
+ <form method="dialog" class="stack">
+  <h2>Filtres du parc</h2>
+  <label>Groupe<select id="group"></select></label>
+  <label>Accès<select id="availability"><option value="">Tous les accès</option><option value="control">Prise en main disponible</option><option value="password">Mot de passe actif</option></select></label>
+  <div class="spread"><button type="button" class="btn" id="resetFilters">Réinitialiser</button><button class="btn primary">Afficher les postes</button></div>
+ </form>
+</dialog>
+<dialog id="edit">
+ <form class="stack" id="editForm">
+  <h2>Organiser le parc</h2>
+  <label>Poste<select id="editDevice"></select></label>
+  <label>Alias<input id="alias" maxlength="64" placeholder="Nom affiché dans l’annuaire"></label>
+  <label>Site<input id="editSite" list="knownSites" maxlength="64"></label>
+  <label>Groupe<input id="editGroup" list="knownGroups" maxlength="64"></label>
+  <datalist id="knownSites"></datalist><datalist id="knownGroups"></datalist>
+  <div class="spread"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">Enregistrer</button></div>
+ </form>
+</dialog>
+<dialog id="log">
+ <div class="spread"><h2 id="logTitle">Historique</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <p>Les 100 dernières ouvertures du relais de prise en main.</p>
+ <div id="entries"></div>
+</dialog>
+<dialog id="deployment">
+ <div class="spread"><h2>Déployer TailRemote</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <p>Windows 10 et 11 · x64 · Version pilote non signée</p>
+ <button class="btn primary download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
+ <p>Quittez l’ancienne version, puis lancez le fichier sur le poste. Pour un nouveau poste, choisissez « Ajouter un poste » dans l’annuaire pour créer une invitation.</p>
+ <small>SHA-256</small><code id="digest"></code>
+ <p class="flex"><a href="/LICENSE">Licence AGPL</a><a href="/THIRD_PARTY_LICENSES.md">Composants</a><a id="source" target="_blank" rel="noopener noreferrer">Code source</a></p>
+</dialog>
+<template id="monitor">
+ <div class="visual" aria-hidden="true">
+ <svg viewBox="0 0 245 156" stroke-linejoin="round" stroke-linecap="round" stroke="var(--art4)" stroke-width="1.7" fill="var(--art2)">
+ <ellipse cx="122" cy="135" rx="60" ry="11" fill="var(--art3)" stroke="none" opacity=".23"/>
+ <path d="M82 130l33-14 48 10v5l-33 15-48-11Z" fill="var(--art3)"/>
+ <path d="M82 130l33-14 48 10-33 15Z"/>
+ <path d="M108 100v26l18 5 10-4V98Z" fill="var(--art3)"/>
+ <path d="M108 100v26l18 5v-25Z"/>
+ <path d="M46 15 57 10Q60 8 66 10L189 40Q198 42 198 49V126Q198 132 193 134L181 139 53 103Z" fill="var(--art3)"/>
+ <path d="M44 21Q44 13 52 15L177 45Q186 47 186 55V132Q186 141 178 139L51 108Q44 106 44 99Z"/>
+ <path d="M52 24L178 54V126L52 95Z" fill="var(--art1)" stroke-width="1.1"/>
+ <circle cx="115" cy="117" r="1.4" fill="var(--art4)"/>
+ <path d="M68 68L93 74L104 57L115 99L129 72L138 85L162 91" fill="none" stroke-width="3"/>
+ <path d="M185 49l10-4" stroke-width="1.3"/>
+ </svg></div>
+</template>
+
+</body>
 </html>

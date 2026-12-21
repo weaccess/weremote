@@ -27,14 +27,14 @@ Si le tunnel 28788 est déjà actif, ajouter uniquement la redirection 28789 dan
 
 ## Poste Windows
 
-1. Quitter WeRemote via son icône de notification et fermer la version précédente. Extraire le nouveau ZIP portable dans un répertoire distinct selon le [guide Windows](annuaire.md#inscrire-win10-test).
-2. Depuis le même profil Windows, ouvrir **WeRemote** dans le panneau ou exécuter `.\TailRemote.exe --weremote`. Conserver l’identité existante. Activer l’interrupteur de l’onglet **WeRemote**. Attendre **Prêt** et vérifier l’organisation. Fermer le panneau le réduit dans la zone de notification quand le poste est disponible. Un nouveau poste doit d’abord [s’inscrire](consentement.md).
-3. Dans Chrome ou Edge, actualiser [l’annuaire](http://127.0.0.1:28788/) avec Ctrl+F5. Vérifier l’organisation et le poste, choisir **Qualité vidéo** puis **Connecter** ou **Code unique**. Si seul **Test d’accord** apparaît, vérifier la disponibilité et la mise à jour des deux côtés.
+1. Dans la [console](console.md), ouvrir **Déploiement**, puis télécharger **TailRemote.exe**. Quitter les deux anciennes icônes de notification si elles sont encore présentes. Conserver l’exécutable dans un dossier réservé au profil Windows.
+2. Depuis le même profil Windows, lancer le nouvel exécutable. Conserver l’identité existante. Activer l’interrupteur **WeRemote** si nécessaire. Attendre **Prêt** et vérifier l’organisation. Un nouveau poste doit d’abord [s’inscrire](consentement.md).
+3. Dans Chrome ou Edge, actualiser [l’annuaire](http://127.0.0.1:28788/) avec Ctrl+F5. Vérifier l’organisation et le poste, choisir **Qualité vidéo** puis **Se connecter** ou **Code unique**. Si seul **Test d’accord** apparaît, vérifier la disponibilité et la mise à jour des deux côtés.
 4. Sur Windows, vérifier qui demande la prise en main. **Partager** donne accès à tous les écrans, au clavier et à la souris. Si besoin, cocher séparément **Partager le son du PC** et **Partager le presse-papiers (texte)** avant de cliquer. Les deux options sont désactivées par défaut. Refuser toute demande inattendue.
 5. Lire à l’administrateur les six caractères affichés sur Windows, par exemple `ABC-123`. Laisser le panneau ouvert jusqu’à la validation du code. Dans l’onglet à l’origine de la demande, saisir le code dans les 60 secondes et cliquer sur **Valider et ouvrir**. Une tentative incorrecte annule la demande.
 6. Cliquer dans l’image pour prendre la main et tester la saisie dans le Bloc-notes. Échap libère le clavier. Tester **Retirer** côté poste puis, avec une nouvelle demande, **Arrêter** côté navigateur. Vérifier l’arrêt du flux. Une coupure, un rechargement de page ou une session expirée nécessitent une nouvelle demande.
 
-Une fois le partage autorisé, **Réduire (–)** permet de réduire le panneau dans la barre des tâches sans couper la session. Pour l’arrêter, utiliser **Retirer**, fermer le panneau avec **×** ou choisir **Arrêter le partage** dans le menu de l’icône TailRemote. Ces commandes restent disponibles en mode mot de passe.
+Une fois le partage établi, **Réduire (–)** range la fenêtre dans la barre des tâches et **×** la masque dans la zone de notification. La prise en main continue dans les deux cas. Pour l’arrêter, utiliser **Retirer** ou choisir **Arrêter le partage** dans le menu de l’icône WeRemote. Une demande en attente d’accord est refusée si on ferme le panneau.
 
 Les codes d’inscription et du **Test d’accord** continuent de partir de la console. **Test d’accord** ne démarre aucune prise en main.
 
@@ -42,13 +42,13 @@ Les codes d’inscription et du **Test d’accord** continuent de partir de la c
 
 Ce mode facultatif s’adresse aux postes dont le propriétaire autorise à l’avance la prise en main. L’accès nécessite à la fois la clé de la bonne organisation et le mot de passe de ce poste. Choisir un mot de passe unique, de préférence généré par un gestionnaire. Éviter de réutiliser un mot de passe Windows.
 
-1. Sur le poste, arrêter tout partage et désactiver l’interrupteur **WeRemote**. Dans l’onglet, saisir deux fois le mot de passe puis cliquer sur **Autoriser l’accès**. Il faut entre 14 et 64 caractères ASCII imprimables sans espace, dont au moins une lettre et un chiffre.
+1. Sur le poste, arrêter tout partage et désactiver l’interrupteur **WeRemote**. Dans le panneau, saisir deux fois le mot de passe puis cliquer sur **Autoriser l’accès**. Il faut entre 14 et 64 caractères ASCII imprimables sans espace, dont au moins une lettre et un chiffre.
 2. Attendre la confirmation puis réactiver l’interrupteur. Dans l’annuaire, ouvrir **Mot de passe**, vérifier le poste et saisir son mot de passe. Le panneau Windows réapparaît avec un indicateur de partage et **Retirer**. Aucune confirmation supplémentaire n’est requise. Le son et le presse-papiers restent désactivés dans ce mode. Utiliser **Code unique** pour les autoriser ponctuellement.
-3. Pour interrompre le partage, utiliser **Retirer**, fermer le panneau ou couper la disponibilité. Pour retirer l’autorisation des prochaines connexions, couper la disponibilité et choisir **Supprimer**. **Remplacer** change le mot de passe. Vérifier la confirmation avant de réactiver l’interrupteur.
+3. Pour interrompre le partage, utiliser **Retirer**, le menu de l’icône ou l’interrupteur de disponibilité. Pour retirer l’autorisation des prochaines connexions, couper la disponibilité et choisir **Supprimer**. **Remplacer** change le mot de passe. Vérifier la confirmation avant de réactiver l’interrupteur.
 
-Seul le poste inscrit peut configurer ce mode via son certificat client. Le contrôleur traite le mot de passe à travers les canaux protégés (HTTPS mutuel pour le poste et tunnel SSH pour la console). PostgreSQL conserve une empreinte bcrypt de coût 12 et un identifiant de configuration. Le profil Windows conserve cet identifiant et vérifie sa concordance avant de partager. Le contrôleur espace les tentatives de cinq secondes par poste. Une révocation efface la configuration côté contrôleur.
+Seul le poste inscrit peut configurer ce mode via son certificat client. Le contrôleur traite le mot de passe à travers les canaux protégés (HTTPS mutuel pour le poste et tunnel SSH pour la console). PostgreSQL conserve une empreinte bcrypt de coût 12 et un identifiant de configuration. Le profil Windows conserve cet identifiant et vérifie sa concordance avant de partager. Une fois la disponibilité activée avec ce mot de passe, le programme la rétablit à la prochaine ouverture. L’interrupteur désactivé suspend cette reprise. Le mot de passe reste configuré jusqu’à sa suppression ou son remplacement. Le contrôleur espace les tentatives de cinq secondes par poste. Une révocation efface la configuration côté contrôleur.
 
-La disponibilité doit être réactivée après avoir quitté le programme ou redémarré Windows. Cette version fonctionne dans une session Windows interactive. Elle ne permet pas de se connecter avant l’ouverture de session Windows.
+Après redémarrage de Windows, relancer TailRemote avec le même compte. En mode code unique seul, réactiver la disponibilité manuellement. Cette version fonctionne dans une session Windows interactive. Elle ne permet pas de se connecter avant l’ouverture de session Windows.
 
 ## Qualité et commandes du lecteur
 

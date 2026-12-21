@@ -1,0 +1,44 @@
+"""Import a verified WeRemote Windows CI artifact into the offline controller build."""
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path, PurePosixPath
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+WEB = HERE.parents[1] / 'cmd/directory/web'
+
+
+def extract(data, digest):
+    if 'sha256:' + hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError('Artifact differs from the GitHub Actions digest')
+    with zipfile.ZipFile(io.BytesIO(data)) as artifact:
+        manifest, = (n for n in artifact.namelist() if n.endswith('/build.json') or n == 'build.json')
+        info = json.loads(artifact.read(manifest))
+        if (info['revision'] != (HERE / 'windows-revision').read_text().strip() or
+                info['repository'] != 'https://github.com/weaccess/tailremote.git'):
+            raise ValueError('Unexpected Windows source or revision')
+        raw = artifact.read(str(PurePosixPath(manifest).with_name(info['package'])))
+    if hashlib.sha256(raw).hexdigest() != info['sha256']:
+        raise ValueError('Invalid package digest')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        exe = archive.read('TailRemote/TailRemote.exe')
+        notices = archive.read('TailRemote/THIRD_PARTY_LICENSES.md')
+        if not exe.startswith(b'MZ') or archive.testzip() is not None:
+            raise ValueError('Invalid Windows archive')
+        if archive.read('TailRemote/LICENSE').replace(b'\r\n', b'\n').strip() != (WEB / 'LICENSE').read_bytes().strip():
+            raise ValueError('Check the updated license before distributing')
+    (WEB / 'TailRemote.exe').write_bytes(exe)
+    (WEB / 'THIRD_PARTY_LICENSES.md').write_bytes(notices.replace(b'\r\n',b'\n'))
+    meta = dict(revision=info['revision'], version=info['version'],
+                sha256=hashlib.sha256(exe).hexdigest(), artifact=digest)
+    (WEB / 'windows.json').write_text(json.dumps(meta, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('artifact', type=Path)
+    parser.add_argument('digest', help='sha256:... reported by the successful CI job')
+    args = parser.parse_args()
+    extract(args.artifact.read_bytes(), args.digest)

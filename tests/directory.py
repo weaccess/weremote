@@ -102,6 +102,17 @@ def check(folder, compose):
     assert alpha[0]['name'] == bravo[0]['name'] == 'WIN10-TEST'
     assert alpha[0]['id'] != bravo[0]['id']
     assert alpha[0]['state'] == 'online' and bravo[0]['state'] == 'offline'
+    path = '/api/devices/' + alpha[0]['id']
+    change = json.dumps({'details': {'alias':'<Écran>', 'site':'Lyon', 'group':'Compta'}}).encode()
+    assert call('PATCH',path,b,body=change)[0]==404
+    assert call('PATCH',path,a,body=b'{"tenant":"bravo"}')[0]==400
+    assert call('PATCH',path,a,body=change)[0]==204
+    assert call('PATCH',path,a,body=b'{"favorite":true}')[0]==204
+    row=devices(a)[0]
+    assert row['favorite'] and row['site']=='Lyon' and row['group']=='Compta' and row['alias']=='<Écran>'
+    assert not devices(b)[0]['site'] and not devices(b)[0]['favorite']
+    assert call('GET','/api/history',a)==(200,[])
+    print('PASS: tenant isolation of shared site, group, favorite and alias')
     revoke = '/api/devices/' + alpha[0]['id'] + '/revoke'
     assert call('POST', revoke, b)[0] == 404
     assert presence(winner) == 204
@@ -224,7 +235,31 @@ def check(folder, compose):
         page.click('#login button')
         page.wait_for_selector('tbody .online')
         assert page.inner_text('#org') == 'alpha'
+        assert page.inner_text('.machine strong')=='<Écran>'
         page.click('#theme')
+        assert page.get_attribute('html','data-theme')=='dark'
+        page.click('[data-scope=favorites]')
+        page.click('tbody .fav')
+        page.wait_for_selector('#empty:visible')
+        page.click('[data-scope=all]')
+        page.click('#organize')
+        page.fill('#alias','Accueil')
+        page.click('#editForm button:last-child')
+        page.wait_for_selector('tbody .machine:has-text("Accueil")')
+        page.fill('#search','Compta')
+        assert page.locator('tbody tr').count()==1
+        page.fill('#search','')
+        page.click('#history')
+        page.wait_for_selector('#entries .empty')
+        page.click('#log [data-close]')
+        page.click('#deploy')
+        with page.expect_download() as download:
+            page.click('#deployment .download')
+        assert download.value.suggested_filename=='TailRemote.exe'
+        binary=download.value.path().read_bytes()
+        assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')
+        page.click('#deployment [data-close]')
+        print('PASS: themes, favorites, editing, search, history and authenticated Windows download')
         page.click('#invite')
         page.wait_for_selector('#invitation[open]')
         assert len(page.inner_text('#code')) == 64
@@ -367,6 +402,9 @@ def check(folder, compose):
                             else:
                                 raise AssertionError(page.text_content('#viewerStatus'))
                             page.wait_for_timeout(500)
+                            events=call('GET','/api/history',a)[1]
+                            assert len(events)==1 and events[0]['active'] and not events[0]['ended']
+                            assert call('GET','/api/history?device='+alpha[0]['id'],new_b)==(200,[])
                             page.click('#pinBarButton')
                             page.click('video')
                             page.keyboard.press('a')
@@ -495,7 +533,13 @@ def check(folder, compose):
     compose('restart', 'weremote')
     compose('up', '-d', '--wait', '--no-build')
     # Docker can reassign ephemeral ports after a restart.
-    public = int(compose('port', 'weremote', '8443').split(':')[-1])
+    public, private = (int(compose('port','weremote',port).split(':')[-1]) for port in ('8443','8080'))
+    assert devices(a)[0]['alias']=='Accueil' and devices(a)[0]['site']=='Lyon'
+    if os.getenv('WEREMOTE_CONTROL_TEST'):
+        events=call('GET','/api/history',a)[1]
+        assert len(events)==1 and events[0]['ended'] and not events[0]['active']
+        assert not call('GET','/api/history',new_b)[1]
+        print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204
     print('PASS: browser, persistent revocation, unaffected second tenant')
 

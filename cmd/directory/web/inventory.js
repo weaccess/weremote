@@ -1,0 +1,249 @@
+import {icon} from './icons.js';
+
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
+  .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const states = {all:'Tous',online:'En ligne',busy:'En intervention',offline:'Hors ligne',inactive:'Inactifs'};
+const live = d => ['pending','confirming','approved'].includes(d.decision);
+const inactive = d => ['revoked','expired'].includes(d.state);
+const state = d => inactive(d) ? 'inactive' : live(d) && d.control ? 'busy' : d.state;
+const title = d => d.alias || d.name;
+const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
+const compare = (a,b) => a.localeCompare(b,'fr',{numeric:true,sensitivity:'base'});
+const options = list => list.map(s=>'<option>'+esc(s)+'</option>').join('');
+const mobile = matchMedia('(max-width:960px)');
+function badge(d) {
+  const name=state(d);
+  const label={revoked:'Révoqué',expired:'Expiré'}[d.state] || states[name];
+  return '<span class="status '+d.state+' '+({online:'s0',offline:'s1',busy:'s2',inactive:'s3'}[name])+'">'+label+'</span>';
+}
+function favorite(d) {
+  return '<button class="icoBtn fav '+(d.favorite?'on':'')+'" aria-pressed="'+d.favorite+'" aria-label="Favori · '+esc(title(d))+'" '+(d.state==='revoked'?'disabled':'')+'>'+icon('star')+'</button>';
+}
+
+export function inventory({api,refresh,format,connect,password,request,cancel,busy}) {
+  let devices=[], selected, scope='all', filter='all', site='', group='', access='', direction=1;
+  let previous='', revision=0;
+  const panel=$('panel');
+  document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
+  const closeMenu=()=>document.body.classList.remove('menu');
+  $('menu').onclick=()=>document.body.classList.add('menu');
+  $('closeLeft').onclick=closeMenu;
+  $('veil').onclick=()=>document.body.classList.contains('menu')?closeMenu():select(null);
+  for(const button of document.querySelectorAll('[data-close]')) button.onclick=()=>button.closest('dialog').close();
+  $('refresh').onclick=refresh;
+  $('search').oninput=()=>render();
+  $('sort').onclick=()=>{direction*=-1;render();};
+  $('site').onchange=()=>{site=$('site').value;render();};
+  $('tabs').onclick=e=>{
+    const tab=e.target.closest('button');
+    if(tab){filter=tab.dataset.state;render();}
+  };
+  document.addEventListener('keydown',e=>{
+    if($('directory').hidden || document.querySelector('dialog[open]') || !$('consent').hidden) return;
+    if(e.key==='Escape'){closeMenu();select(null);}
+    if(e.key==='/' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !e.altKey){
+      e.preventDefault();$('search').focus();
+    }
+  });
+  const resetFilters=()=>{
+    filter='all';site=group=access=$('search').value='';
+  };
+  document.querySelectorAll('[data-scope]').forEach(button=>button.onclick=()=>{
+    scope=button.dataset.scope;
+    resetFilters();closeMenu();render();
+  });
+  $('filters').onclick=()=>{
+    $('group').innerHTML='<option value="">Tous les groupes</option>'+options(values(devices,'group'));
+    $('group').value=group;
+    $('availability').value=access;
+    $('filterDialog').showModal();
+  };
+  $('filterDialog').querySelector('form').onsubmit=()=>{
+    group=$('group').value;access=$('availability').value;render();
+  };
+  $('resetFilters').onclick=()=>{resetFilters();$('filterDialog').close();render();};
+
+  function populate() {
+    const d=devices.find(row=>row.id===$('editDevice').value);
+    if(!d) return;
+    $('alias').value=d.alias;
+    $('editSite').value=d.site;
+    $('editGroup').value=d.group;
+  }
+  function edit(id) {
+    closeMenu();
+    const editable=devices.filter(d=>d.state!=='revoked');
+    $('editDevice').replaceChildren(...editable.map(d=>new Option(d.name+' · '+d.id.slice(0,8),d.id)));
+    if(editable.some(d=>d.id===id)) $('editDevice').value=id;
+    $('knownSites').innerHTML=options(values(devices,'site'));
+    $('knownGroups').innerHTML=options(values(devices,'group'));
+    populate();
+    $('edit').showModal();
+  }
+  $('organize').onclick=()=>edit(selected);
+  $('editDevice').onchange=populate;
+  async function save(id,patch){
+    const ok=await api('devices/'+id,'PATCH',{'Content-Type':'application/json'},JSON.stringify(patch));
+    if(ok) await refresh();
+    return ok;
+  }
+  $('editForm').onsubmit=async e=>{
+    e.preventDefault();
+    const id=$('editDevice').value;
+    const details={alias:$('alias').value,site:$('editSite').value,group:$('editGroup').value};
+    e.submitter.disabled=true;
+    if(await save(id,{details})) $('edit').close();
+    e.submitter.disabled=false;
+  };
+
+  function bindFavorite(root,d){
+    root.querySelector('.fav').onclick=async e=>{
+      e.stopPropagation();
+      const button=e.currentTarget;
+      button.disabled=true;
+      await save(d.id,{favorite:!d.favorite});
+      button.disabled=false;
+    };
+  }
+  function select(id){
+    selected=id;render();
+  }
+  function action(d){
+    if(d.available && !live(d) && d.control && !inactive(d))
+      return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?'Code unique':'Se connecter')+'</span><span class="tiny">Code</span>'+icon('up')+'</button>';
+    return '<button class="action view">'+(live(d)?'Voir le statut':'Voir la fiche')+'</button>';
+  }
+  function bindConnect(root,d){
+    const button=root.querySelector('.connect');
+    if(button) button.onclick=e=>{e.stopPropagation();closeMenu();if(mobile.matches) select(null);connect(d,button);};
+  }
+  async function history(d) {
+    closeMenu();
+    const n=++revision;
+    const logs=await api('history'+(d?'?device='+encodeURIComponent(d.id):''));
+    if(!logs || n!==revision) return;
+    $('logTitle').textContent=d?'Historique · '+title(d):'Historique du parc';
+    $('entries').innerHTML=logs.map(entry=>{
+      const duration=entry.ended?Math.max(1,Math.round((Date.parse(entry.ended)-Date.parse(entry.started))/1000))+' s':
+        entry.active?'En cours':'Fin inconnue';
+      return '<div class="activity"><span><strong>'+esc(entry.name)+'</strong><small>'+format(entry.started)+'</small></span>'+duration+'</div>';
+    }).join('') || '<p class="empty">Aucune connexion enregistrée.</p>';
+    $('log').showModal();
+  }
+  $('history').onclick=()=>history();
+  $('deploy').onclick=()=>{closeMenu();$('deployment').showModal();};
+
+  function details(d){
+    panel.hidden=!d;
+    if(!d){panel.replaceChildren();return;}
+    const join=d.available && !inactive(d) && !live(d);
+    const primary=join && d.control;
+    const disabled=busy()?'disabled':'';
+    const line=(k,v)=>'<div class="spread"><dt>'+k+'</dt><dd>'+v+'</dd></div>';
+    const path=[$('org').textContent,d.site,d.group].filter(Boolean).map(esc).join(' <b>/</b> ');
+    panel.innerHTML=`
+      <div class="toprow"><h2 class="section">Détail du poste</h2><div class="flex">${favorite(d)}
+      <button id="dismiss" class="icoBtn" aria-label="Fermer la fiche">${icon('close')}</button></div></div>
+      ${$('monitor').innerHTML}
+      <h2>${esc(title(d))}</h2><div class="summary">${path}</div>
+      ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?'Code unique':'Se connecter')+' '+icon('up')+'</button>':''}
+      ${primary?'<div class="info">'+icon('shield')+'Accord local demandé</div>':''}
+      ${primary && d.password?'<button class="btn wide password" '+disabled+'>Mot de passe</button>':''}
+      ${live(d)?'<button class="btn wide cancel">Arrêter la demande</button>':''}
+      <dl>${line('État',badge(d))}${line('Nom du poste',esc(d.name))}
+      ${line('Accès',d.password?'Code ou mot de passe':primary?'Code unique':live(d)?'Demande en cours':join?'Accord uniquement':'Indisponible')}
+      ${line('Dernière présence',format(d.lastSeen))}${line('Fin de validité',format(d.expires))}
+      ${line('Identifiant','<code>'+esc(d.id)+'</code>')}</dl>
+      <button class="side-button history">${icon('clock')}Dernières interventions ${icon('right')}</button>
+      ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+'Modifier la fiche</button>':''}
+      ${join?'<button class="side-button request" '+disabled+'>'+icon('shield')+'Test d’accord</button>':''}
+      ${!inactive(d)?'<button class="side-button danger">Révoquer le poste</button>':''}`;
+    bindFavorite(panel,d);
+    bindConnect(panel,d);
+    $('dismiss').onclick=()=>select(null);
+    const bind=(name,fn)=>{const el=panel.querySelector('.'+name);if(el) el.onclick=()=>fn(el);};
+    bind('history',()=>history(d));
+    bind('edit',()=>edit(d.id));
+    bind('password',()=>password(d));
+    bind('cancel',()=>cancel(d));
+    bind('request',el=>{if(mobile.matches) select(null);request(d,el);});
+    bind('danger',async()=>{
+      if(!confirm('Révoquer définitivement '+d.name+' ('+d.id+') dans '+$('org').textContent+' ?')) return;
+      if(await api('devices/'+d.id+'/revoke','POST')) await refresh();
+    });
+  }
+
+  function render(rows=devices){
+    devices=rows;
+    const sites=values(rows,'site');
+    if(!sites.includes(site)) site='';
+    if(!values(rows,'group').includes(group)) group='';
+    const scopes={all:rows,favorites:rows.filter(d=>d.favorite),sessions:rows.filter(live)};
+    const query=$('search').value.trim().toLocaleLowerCase('fr');
+    const base=scopes[scope].filter(d=>(!site || d.site===site) && (!group || d.group===group)
+      && (!access || (d.available && d[access]))
+      && [d.name,d.alias,d.site,d.group,d.id].join(' ').toLocaleLowerCase('fr').includes(query));
+    const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
+    if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
+    const current=visible.find(d=>d.id===selected);
+    const signature=JSON.stringify([rows,scope,filter,site,group,access,query,direction,selected,busy()]);
+    if(signature===previous) return;
+    previous=signature;
+    $('organize').disabled=!rows.some(d=>d.state!=='revoked');
+    document.querySelector('.letter').textContent=$('org').textContent[0]?.toUpperCase() || '';
+    $('pageTitle').textContent={all:'Tous les postes',favorites:'Favoris',sessions:'Sessions actives'}[scope];
+    const count=rows.filter(d=>d.available && d.control && !live(d)).length;
+    $('subtitle').textContent=count+(count===1?' poste disponible':' postes disponibles')+' · '+sites.length+' site'+(sites.length===1?'':'s');
+    document.querySelectorAll('[data-scope]').forEach(button=>{
+      button.classList.toggle('active',scope===button.dataset.scope && !site);
+      button.querySelector('.count').textContent=scopes[button.dataset.scope].length;
+    });
+    $('sites').replaceChildren(...sites.map(name=>{
+      const b=document.createElement('button');
+      b.className='side-button'+(site===name?' active':'');
+      b.innerHTML=icon('pin')+'<span class="truncate">'+esc(name)+'</span><span class="count">'+rows.filter(d=>d.site===name).length+'</span>';
+      b.onclick=()=>{scope='all';resetFilters();site=name;closeMenu();render();};
+      return b;
+    }));
+    if(!sites.length) $('sites').innerHTML='<small>Aucun site attribué</small>';
+    $('site').innerHTML='<option value="">Tous les sites</option>'+options(sites);
+    $('site').value=site;
+    $('siteLabel').textContent=site||'Tous les sites';
+    $('filterLabel').textContent=group||access?'Filtres •':'Filtres';
+    $('tabs').innerHTML=Object.entries(states).map(([k,label])=>{
+      const n=k==='all'?base.length:base.filter(d=>state(d)===k).length;
+      return '<button data-state="'+k+'" aria-pressed="'+(k===filter)+'">'+label+' <span class="tag">'+n+'</span></button>';
+    }).join('');
+    const body=document.querySelector('tbody');
+    body.replaceChildren(...visible.map(d=>{
+      const tr=document.createElement('tr');
+      tr.className='row'+(d===current?' selected':'');
+      tr.innerHTML=`<td>${favorite(d)}</td>
+        <td><button class="machine"><span class="os">${icon('win')}</span><span class="name"><strong>${esc(title(d))}</strong><small>${esc(d.alias?d.name:'Windows')}</small></span></button></td>
+        <td class="place"><strong>${esc(d.site||'Non attribué')}</strong><small>${esc(d.group)}</small></td>
+        <td>${badge(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
+      tr.onclick=()=>select(d.id);
+      bindFavorite(tr,d);
+      bindConnect(tr,d);
+      return tr;
+    }));
+    $('empty').hidden=!!visible.length;
+    $('empty').textContent=rows.length?'Aucun poste ne correspond aux filtres.':'Ajoutez un premier poste à cette organisation.';
+    $('summary').textContent=visible.length+' poste'+(visible.length===1?'':'s')+' sur '+rows.length;
+    details(current);
+  }
+  return {
+    render,
+    hideMobile(){if(mobile.matches) select(null);},
+    reset(){
+      revision++;previous='';devices=[];selected=undefined;direction=1;scope='all';resetFilters();closeMenu();
+      for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+      for(const id of ['entries','sites','editDevice','knownSites','knownGroups','site','group','tabs']) $(id).replaceChildren();
+      $('editForm').reset();
+      for(const id of ['logTitle','summary','subtitle','siteLabel','accessName','updated','expiry']) $(id).textContent='';
+      $('availability').value='';
+      details(null);
+    }
+  };
+}
