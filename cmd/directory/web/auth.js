@@ -2,43 +2,51 @@ import {t} from './language.js';
 
 const $=id=>document.getElementById(id);
 async function submit(path,body={},flow=''){
-  const res=await fetch('/api/auth/'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+  const res=await fetch('/api/auth/'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(14000),
     headers:{'X-WeRemote':'1','Content-Type':'application/json','X-WeRemote-Flow':flow},
-    body:JSON.stringify(body)});
+    body:JSON.stringify({...body,language:document.documentElement.lang})});
   if(!res.ok) throw new Error(String(res.status));
   return res.status===204?null:res.json();
 }
-export function authentication(signedIn,refresh){
-  let pending,account,qr,timeout;
+const titles={
+  signin:'Connexion',signup:'Créer un compte',factorForm:'Double authentification',verify:'Activer mon compte',
+  checkMail:'Consultez votre messagerie',migrate:'Migrer mon compte',confirmMigration:'Confirmer mon adresse',bootstrap:'Reprendre mon organisation'
+};
+const fresh='Action refusée. Reconnectez-vous avec un code temporaire.';
+const invalid='Connexion refusée. Vérifiez vos informations et utilisez un nouveau code.';
+const linkError='Lien invalide, expiré ou déjà utilisé. Rouvrez le dernier lien reçu ou demandez un nouvel envoi.';
+export function authentication(signedIn,refresh,devices){
+  let pending,account,qr,timeout,options={},editing='',captcha='',version=0;
+  const signupPage=location.search==='?signup=1';
+  window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#activate=')||['#migration','#reprise-pilote'].includes(location.hash))location.reload();});
+  const fragment=location.hash;
+  if(fragment)history.replaceState(null,'',location.pathname);
   function message(text=''){
-    const output=$('security').open?$('securityStatus'):$('loginError');
+    const output=$('team').open?$('teamStatus'):$('security').open?$('securityStatus'):$('loginError');
     output.textContent=t(text);
   }
   function stage(mode){
-    for(const id of ['signin','signup','verify']){
+    version++;
+    clearTimeout(timeout);
+    pending=null;
+    $('otpSeed').textContent=$('enrolling').textContent=$('migrationTarget').textContent='';
+    $('otpQR').removeAttribute('src');
+    if(qr) URL.revokeObjectURL(qr);
+    qr=null;
+    for(const id of Object.keys(titles)){
       $(id).hidden=mode!==id;
-      if(mode!==id) $(id).reset();
+      if(mode!==id) $(id).reset?.();
     }
     $('passkeyLogin').hidden=mode!=='signin';
-    $('authTitle').textContent=t(mode==='signin'?'Connexion':mode==='signup'?'Créer un compte':'Double authentification');
+    $('authTitle').textContent=t(titles[mode]);
     $('switchAuth').textContent=t(mode==='signin'?'Créer un compte':'Retour à la connexion');
-    if(mode!=='verify'){
-      pending=null;
-      clearTimeout(timeout);
-      $('otpSeed').textContent=$('enrolling').textContent='';
-      $('otpQR').removeAttribute('src');
-      if(qr) URL.revokeObjectURL(qr);
-      qr=null;
-    }
-    $('joinMode').onchange();
+    $('switchAuth').hidden=mode==='signin' && !options.signup;
     message();
   }
-  $('switchAuth').onclick=()=>stage($('signin').hidden?'signin':'signup');
-  $('joinMode').onchange=()=>{
-    const join=$('joinMode').value==='join';
-    $('newOrgLabel').hidden=$('newOrg').disabled=join;
-    $('tokenLabel').hidden=$('adminInvite').disabled=!join;
-    $('adminInvite').required=join;
+  $('switchAuth').onclick=()=>{
+    if(signupPage){location.replace('/');return;}
+    if(!$('signin').hidden && options.siteKey){location.assign('/?signup=1');return;}
+    stage($('signin').hidden?'signin':'signup');
   };
   function action(id,fn){
     const form=$(id).tagName==='FORM';
@@ -48,48 +56,82 @@ export function authentication(signedIn,refresh){
       button.disabled=true;message();
       try {await fn();}
       catch(err){
-        if(id==='verify')stage('signup');
-        if(id==='signin')$('loginCode').value='';
+        if(['verify','factorForm','confirmMigration'].includes(id))stage('signin');
+        if(id==='signup' && window.turnstile)window.turnstile.reset();
         message(err.message==='429'?'Trop de tentatives. Patientez une minute.':
-          err.message==='409'?'Organisation ou identifiant indisponible.':
-          id==='signin'?'Connexion refusée. Vérifiez vos informations et utilisez un nouveau code.':
-          id==='signup'||id==='verify'?'Inscription refusée. Vérifiez le nom, l’invitation et le code. Recommencez la configuration.':
+          err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
+          id==='signin'||id==='factorForm'||id==='migrate'?invalid:
+          id==='verify'||id==='confirmMigration'?linkError:
+          id==='signup'||id==='bootstrap'?'Inscription refusée. Vérifiez les informations saisies.':
           id==='passkeyLogin'||id==='registerKey'?'Clé d’accès indisponible ou opération annulée.':
-          'Action refusée. Reconnectez-vous avec un code temporaire.');
+          id==='inviteForm'&&err.message==='409'?'Cette invitation ne peut pas être envoyée.':fresh);
       }finally{button.disabled=false;}
     };
   }
   async function enter(){
-    stage('signin');
-    $('signin').reset();
+    stage('signin');$('signin').reset();
     await signedIn();
   }
   action('signin',async()=>{
-    const password=$('loginPassword').value;
+    const v=version,password=$('loginPassword').value;
     $('loginPassword').value='';
-    await submit('login',{tenant:$('loginOrg').value,login:$('loginName').value,password,code:$('loginCode').value});
+    const res=await submit('login',{email:$('loginName').value,password,force:$('forceMFA').checked});
+    if(!res)return enter();
+    if(v!==version)return;
+    stage('factorForm');
+    pending=res.flow;
+    $('factorText').textContent=t(res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
+    $('loginCode').focus();
+    timeout=setTimeout(()=>{stage('signin');message(invalid);},300000);
+  });
+  action('factorForm',async()=>{
+    await submit('factor',{code:$('loginCode').value,trust:$('trustBrowser').checked},pending);
     await enter();
   });
   action('signup',async()=>{
-    const login=$('newLogin').value;
-    const join=$('joinMode').value==='join';
-    const response=await submit('setup',{login,tenant:join?'':$('newOrg').value,invitation:join?$('adminInvite').value.trim():''});
-    if($('signup').hidden)return;
-    pending=response.flow;
+    await submit('request',{email:$('newLogin').value,tenant:$('newOrg').value,captcha});
+    stage('checkMail');
+  });
+  action('migrate',async()=>{
+    await submit('migrate',{email:$('oldEmail').value,tenant:$('oldOrg').value,login:$('oldLogin').value,password:$('oldPassword').value,code:$('oldCode').value});
+    stage('checkMail');
+  });
+  action('bootstrap',async()=>{
+    await submit('bootstrap',{email:$('pilotEmail').value,token:$('pilotKey').value.trim()});
+    stage('checkMail');
+  });
+  action('confirmMigration',async()=>{
+    await submit('confirm',{token:pending});
+    stage('signin');message('Adresse confirmée. Connectez-vous avec votre e-mail.');
+  });
+  $('factorChoice').onchange=()=>{
+    const mail=$('factorChoice').value==='email';
+    $('totpChoice').hidden=$('confirmCode').disabled=mail;
+    $('emailChoice').hidden=!mail;
+  };
+  async function activate(token){
+    const response=await submit('setup',{token});
+    if(response.purpose==='migrate'){
+      stage('confirmMigration');pending=token;
+      $('migrationTarget').textContent=response.tenant+' / '+response.email;
+      return;
+    }
     stage('verify');
-    $('enrolling').textContent=response.data.tenant+' / '+login;
+    pending=response.flow;
+    $('factorChoice').onchange();
+    $('enrolling').textContent=response.data.tenant+' / '+response.data.email;
     $('otpSeed').textContent=response.data.secret;
     const png=Uint8Array.from(atob(response.data.qr),c=>c.charCodeAt(0));
     qr=URL.createObjectURL(new Blob([png],{type:'image/png'}));
     $('otpQR').src=qr;
-    timeout=setTimeout(()=>{stage('signup');message('Configuration expirée. Recommencez.');},300000);
-  });
+    timeout=setTimeout(()=>{stage('signin');message(linkError);},300000);
+  }
   action('verify',async()=>{
     const password=$('newPassword').value;
     if(password!==$('repeatPassword').value || [...password].length<14 || new TextEncoder().encode(password).length>72){
       message('Vérifiez la longueur et la confirmation du mot de passe.');return;
     }
-    await submit('signup',{password,code:$('confirmCode').value},pending);
+    await submit('signup',{name:$('fullName').value.trim(),password,code:$('confirmCode').value,factor:$('factorChoice').value},pending);
     await enter();
   });
   async function passkey(register){
@@ -110,61 +152,128 @@ export function authentication(signedIn,refresh){
     if(!confirm(t('Supprimer vos clés d’accès et fermer vos autres sessions ?')))return;
     await submit('remove');await refresh();message('Clés retirées.');
   });
-  action('inviteAdmin',async()=>{
-    const data=await submit('team/invite');
-    if(!$('security').open)return;
-    $('teamCode').textContent=data.code;
-    $('inviteResult').hidden=false;
+  action('forget',async()=>{
+    await submit('forget');
+    message('Navigateurs de confiance oubliés.');
   });
   action('resetTeam',async()=>{
     if(!confirm(t('Déconnecter les autres administrateurs et annuler toutes les invitations ?')))return;
-    await submit('team/reset');clearInvite();message('Autres sessions fermées et invitations annulées.');
+    await submit('team/reset');await refresh();message('Autres sessions fermées et invitations annulées.');
   });
-  function clearInvite(){
-    $('teamCode').textContent='';
-    $('inviteResult').hidden=true;
+  $('inviteRole').onchange=()=>{
+    const admin=$('inviteRole').value==='admin';
+    $('scope').hidden=$('scopeSite').disabled=$('scopeGroup').disabled=admin;
+    $('adminHint').hidden=!admin;
+  };
+  function edit(member){
+    $('inviteForm').reset();
+    editing=member?.id||'';
+    $('inviteEmail').disabled=!!editing;
+    $('stopEdit').hidden=!editing;
+    if(member){
+      $('inviteEmail').value=member.email;
+      $('inviteRole').value=member.role;
+      $('scopeSite').value=member.site;
+      $('scopeGroup').value=member.group;
+    }
+    $('inviteAdmin').textContent=t(editing?'Enregistrer les droits':'Envoyer l’invitation');
+    $('inviteRole').onchange();
   }
+  $('stopEdit').onclick=()=>edit();
+  action('inviteForm',async()=>{
+    const role=$('inviteRole').value,update=!!editing;
+    const body={role,site:role==='admin'?'':$('scopeSite').value.trim(),group:role==='admin'?'':$('scopeGroup').value.trim()};
+    if(update)await submit('team/access',{...body,id:editing});
+    else await submit('team/invite',{...body,email:$('inviteEmail').value});
+    edit();await members();
+    message(update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien est valable 30 minutes.');
+  });
   async function members(){
     const res=await fetch('/api/team',{headers:{'X-WeRemote':'1'},redirect:'error'});
     if(!res.ok)throw new Error();
-    const names=await res.json();
-    if(!$('security').open || !account?.owner)return;
-    $('members').replaceChildren(...names.map(login=>{
-      const row=document.createElement('div'),button=document.createElement('button');
-      row.className='spread';
-      button.textContent=t('Désactiver');
-      button.disabled=!account.recent;
-      button.onclick=async()=>{
-        if(!confirm(t('Désactiver définitivement ce compte ?')+' '+login))return;
-        try{await submit('team/disable',{login});clearInvite();await members();}
-        catch{message('Action refusée. Reconnectez-vous avec un code temporaire.');}
-      };
-      row.append(login,button);
+    const rows=await res.json();
+    if(!$('team').open||!account?.owner)return;
+    $('members').replaceChildren(...rows.map(member=>{
+      const row=document.createElement('div'),info=document.createElement('div'),desc=document.createElement('small');
+      row.className='spread';info.className='member';
+      const role=t(member.role==='admin'?'Administrateur':'Technicien');
+      desc.textContent=[member.name,role,member.site,member.group,member.pending?t('Invitation en attente'):member.factor==='email'?t('Code par e-mail'):'TOTP'].filter(Boolean).join(' · ');
+      info.append(member.email,desc);row.append(info);
+      function add(label,fn){
+        const b=document.createElement('button');b.className='authLink';b.textContent=t(label);
+        b.disabled=!account.recent;b.onclick=fn;row.append(b);
+      }
+      if(!member.pending)add('Modifier',()=>edit(member));
+      add(member.pending?'Annuler':'Désactiver',async()=>{
+        if(!confirm(t(member.pending?'Annuler cette invitation ?':'Désactiver définitivement ce compte ?')+' '+member.email))return;
+        try{
+          if(member.pending)await submit('team/cancel',{email:member.email});
+          else await submit('team/disable',{id:member.id});
+          edit();await members();
+        }catch{message(fresh);}
+      });
       return row;
     }));
   }
   action('account',async()=>{
     $('securityStatus').textContent='';
     $('security').showModal();
-    if(account.owner)await members();
   });
-  $('security').onclose=()=>{clearInvite();$('members').replaceChildren();};
+  action('users',async()=>{
+    document.body.classList.remove('menu');
+    $('teamStatus').textContent=account.recent?'':t(fresh);
+    const names=(id,key)=>$(id).replaceChildren(...Array.from(new Set(devices().map(d=>d[key]).filter(Boolean)),value=>new Option(value,value)));
+    names('knownSites','site');names('knownGroups','group');
+    $('team').showModal();edit();await members();
+  });
+  $('team').onclose=()=>{edit();$('members').replaceChildren();};
+  async function start(){
+    $('switchAuth').hidden=true;
+    try{
+      const res=await fetch('/api/options',{headers:{'X-WeRemote':'1'},redirect:'error'});
+      if(!res.ok)throw new Error();
+      options=await res.json();
+      $('forget').hidden=$('trustLabel').hidden=$('forceLabel').hidden=!options.trust;
+      if(fragment.startsWith('#activate=')){await activate(fragment.slice(10));return;}
+      if(fragment==='#migration'){stage('migrate');return;}
+      if(fragment==='#reprise-pilote' && location.hostname==='localhost'){stage('bootstrap');return;}
+      if(signupPage && options.signup){
+        stage('signup');
+        if(options.siteKey){
+          const script=document.createElement('script');
+          script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+          script.onload=()=>window.turnstile.render('#captcha',{sitekey:options.siteKey,action:'signup',callback:key=>{captcha=key;},'expired-callback':()=>{captcha='';}});
+          script.onerror=()=>message('Vérification indisponible.');
+          document.head.append(script);
+        }
+        return;
+      }
+      stage('signin');
+      if(!options.mail)message('Envoi des e-mails non configuré.');
+      await refresh();
+    }catch{stage('signin');message(fragment?linkError:'Service indisponible.');}
+  }
   return {
+    start,
     show(data,tenant){
       account=data;
+      document.body.classList.toggle('technician',data.role==='technician');
       $('account').textContent=t('Mon compte');
       $('profileName').textContent=tenant+' / '+data.login;
+      $('teamOwner').textContent=data.login+' · '+t('Propriétaire');
       $('keyCount').textContent=data.passkeys;
-      $('team').hidden=!data.owner;
+      $('users').hidden=$('resetTeam').hidden=!data.owner;
       $('freshRequired').hidden=data.recent;
       for(const id of ['registerKey','removeKeys','inviteAdmin','resetTeam'])$(id).disabled=!data.recent;
       $('removeKeys').hidden=!data.passkeys;
       if(data.passkeys>=8)$('registerKey').disabled=true;
+      for(const b of $('members').querySelectorAll('button'))b.disabled=!data.recent;
     },
     reset(){
       account=null;
-      clearInvite();stage('signin');
-      $('profileName').textContent='';
+      document.body.classList.remove('technician');
+      stage('signin');
+      $('profileName').textContent=$('teamOwner').textContent='';
     }
   };
 }

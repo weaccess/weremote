@@ -411,3 +411,17 @@ body:has(#viewer:not([hidden])) #directory{display:none}
 #members button{color:var(--danger)}
 #securityStatus{position:sticky;bottom:0;background:var(--bg);color:var(--link)}
 #profileName,#enrolling{overflow-wrap:anywhere}
+#login .check {display:flex;align-items:center;gap:8px;line-height:1.45}
+#login .check input {width:16px;height:16px;flex-shrink:0}
+#login :is(p,small),#team small {line-height:1.55;color:var(--sub)}
+#login #loginError {color:var(--danger)}
+#login:has(#verify:not([hidden])) {margin-block:18px}
+#team {width:min(610px,94vw)}
+#teamOwner,#members,#migrationTarget {overflow-wrap:anywhere}
+#members .spread {flex-wrap:wrap;border-bottom:1px solid var(--line);padding-block:10px}
+#members .member {flex:1 1 200px;display:grid;gap:3px}
+#members .authLink:first-of-type,#teamStatus {color:var(--link)}
+#teamStatus:empty,#captcha:empty {display:none}
+#inviteForm {border-radius:12px;background:var(--soft);padding:16px;margin-top:0}
+#team #scope {margin-top:0}
+body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {display:none!important}

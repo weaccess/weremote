@@ -110,3 +110,45 @@ END;
 $$;
 CREATE OR REPLACE TRIGGER session_ended AFTER DELETE ON console_sessions
  FOR EACH ROW EXECUTE FUNCTION cancel_console_requests();
+
+-- Only an address confirmed by email can be used to sign in by email.
+-- Historical logins (even those resembling an email) are not trusted.
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS email text;
+CREATE UNIQUE INDEX IF NOT EXISTS verified_address ON admins (lower(email));
+DELETE FROM admin_invites;
+CREATE TABLE IF NOT EXISTS email_links (
+ token_hash bytea PRIMARY KEY,
+ purpose text NOT NULL CHECK (purpose IN ('create','invite','migrate','bootstrap')),
+ tenant text NOT NULL,
+ email text NOT NULL,
+ admin_id text REFERENCES admins(id),
+ created timestamptz NOT NULL DEFAULT now(),
+ expires timestamptz NOT NULL DEFAULT (now()+interval '30 minutes')
+);
+CREATE INDEX IF NOT EXISTS email_links_expiry ON email_links(expires);
+CREATE UNIQUE INDEX IF NOT EXISTS email_team_invite ON email_links(tenant,email) WHERE purpose='invite';
+CREATE TABLE IF NOT EXISTS mail_limits (
+ address_hash bytea PRIMARY KEY,
+ started timestamptz NOT NULL DEFAULT now(),
+ last_sent timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 1
+);
+-- NULL is used exclusively for verified mailbox-based MFA accounts.
+ALTER TABLE admins ALTER COLUMN otp DROP NOT NULL;
+ALTER TABLE console_sessions DROP CONSTRAINT IF EXISTS console_sessions_method_check;
+ALTER TABLE console_sessions ADD CONSTRAINT console_sessions_method_check CHECK(method IN ('totp','email','passkey','trusted'));
+ALTER TABLE admins
+ ADD COLUMN IF NOT EXISTS full_name text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK(role IN ('admin','technician')),
+ ADD COLUMN IF NOT EXISTS scope_site text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS scope_team text NOT NULL DEFAULT '';
+ALTER TABLE email_links
+ ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK(role IN ('admin','technician')),
+ ADD COLUMN IF NOT EXISTS scope_site text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS scope_team text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS trusted_browsers(
+ token_hash bytea PRIMARY KEY,
+ admin_id text NOT NULL REFERENCES admins(id),
+ expires timestamptz NOT NULL DEFAULT (now()+interval '7 days')
+);
+CREATE INDEX IF NOT EXISTS trusted_admin ON trusted_browsers(admin_id);

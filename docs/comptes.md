@@ -1,32 +1,62 @@
 # Comptes et accès à la console
 
-Les comptes et les organisations se créent dans le navigateur. Les commandes `directory.sh create` et `directory.sh rotate` ont été retirées. Chaque compte appartient à une seule organisation.
+Toutes les opérations concernant les comptes passent par le Web. Un e-mail vérifié identifie une personne dans une seule organisation. L’organisation est déterminée par le serveur. Le domaine de messagerie ne donne aucun droit. La console suit les préférences français et anglais du navigateur.
 
-## Première connexion
+## Configuration SMTP
 
-Ouvrir [la console](http://localhost:28788/) dans Chrome ou Edge récent, avec le [tunnel du pilote](controle.md) actif. Utiliser **localhost** pour les clés d’accès. La console suit les préférences de langue du navigateur, avec le français et l’anglais disponibles et l’anglais par défaut.
+Sur le VPS, sauvegarder PostgreSQL et le fichier privé `.env.directory` **avant la mise à jour**. Sur une installation neuve, `./directory.sh init` inclut les champs de messagerie. Sur une installation existante, compléter ce même fichier une seule fois avec les champs du [modèle](../infrastructure/directory.env.example). Conserver toutes les valeurs existantes, en particulier `DIRECTORY_AUTH_KEY`. Ne pas relancer `init`. Éviter les définitions en double.
 
-1. Cliquer sur **Créer un compte**.
-2. Pour **récupérer une organisation existante**, choisir **Invitation ou ancienne clé d’administration** et coller son ancienne clé. Le premier compte activé devient propriétaire. Pour rejoindre une équipe, choisir la même option avec l’invitation reçue. Pour un nouvel annuaire vide, choisir **Créer une organisation** et un nom disponible.
-3. Choisir un identifiant individuel et cliquer sur **Configurer le second facteur**. Vérifier le nom de l’organisation affichée avant de continuer.
-4. Scanner le QR avec une application d’authentification TOTP. Conserver une sauvegarde protégée du secret de récupération de l’application, séparément du mot de passe. Le QR et le secret permettent de générer les codes. Ne jamais les partager. Choisir un mot de passe unique de 14 caractères minimum et 72 octets maximum. Saisir le code à six chiffres et activer le compte dans les cinq minutes. En cas d’échec, recommencer avec le nouveau QR.
-5. Contrôler les postes de l’organisation. Dans **Mon compte**, cliquer sur **Ajouter une clé d’accès** puis confirmer sur l’appareil.
+```dotenv
+DIRECTORY_SMTP_ADDR=smtp.example.org:587
+DIRECTORY_SMTP_TLS=starttls
+DIRECTORY_SMTP_FROM=weremote@weaccess.fr
+DIRECTORY_SMTP_USER=weremote@weaccess.fr
+DIRECTORY_SMTP_PASSWORD='REMPLACER_PAR_LE_SECRET_DU_RELAIS'
+DIRECTORY_TRUST_BROWSER=false
+```
 
-L’ancienne clé d’administration permet de prendre possession de l’organisation jusqu’à la première activation. Effectuer cette migration en privé avec une personne habilitée. La validation consomme la clé, annule les anciens codes d’inscription de postes et interrompt les demandes en cours. Les postes et leurs certificats sont conservés. Le nom seul ne donne jamais accès à une organisation existante.
+Remplacer le serveur fictif et les identifiants par les valeurs données par le fournisseur. Le compte SMTP peut être distinct de l’expéditeur. Prévoir une autorisation d’envoi pour cette adresse. Le DNS chez BIND ou OVH ne permet pas de déduire le relais SMTP. Vérifier les enregistrements SPF, DKIM et DMARC avec le fournisseur d’envoi.
 
-## Se connecter et gérer l’équipe
+- Utiliser `starttls` avec STARTTLS obligatoire, généralement sur 587, ou `implicit` avec TLS immédiat, généralement sur 465. Le certificat du relais doit être valide pour le nom configuré. TLS 1.2 minimum. Le contrôleur utilise SMTP AUTH PLAIN sous TLS si des identifiants sont fournis. Laisser les deux champs d’authentification vides uniquement pour un relais privé autorisé.
+- Restreindre `.env.directory` au compte de déploiement avec `chmod 600 .env.directory`. Les guillemets simples protègent notamment les caractères dollar dans Compose. Ne pas partager le fichier, le résultat de `docker compose config` ou l’inspection du conteneur. Les opérateurs Docker peuvent lire ces paramètres. Conserver une sauvegarde chiffrée hors du VPS.
+- Sans SMTP, la vérification des adresses et la connexion avec code par mail sont indisponibles. L’origine publique HTTPS exige la configuration du relais. Le démarrage ne teste pas sa délivrabilité.
+- Après modification, exécuter `./directory.sh start`, puis `./directory.sh status`. Les migrations SQL se font au démarrage. Contrôler l’envoi à une boîte de test autorisée et la réception du code avant de migrer le parc. Les erreurs d’envoi sont visibles dans les journaux du contrôleur sans mot de passe ni contenu de message.
 
-- Utiliser l’organisation, l’identifiant, le mot de passe et un code TOTP inédit. Si le code vient de servir, attendre le suivant. L’autre méthode est **Connexion par clé d’accès** avec vérification par l’appareil.
-- Pour ajouter ou retirer des clés ou administrer l’équipe, se connecter depuis moins de cinq minutes avec le mot de passe et le code TOTP. L’activation initiale remplit cette condition. Après une connexion par clé d’accès, se déconnecter et utiliser le mot de passe et le code pour ces opérations.
-- Le propriétaire ouvre **Mon compte → Inviter un administrateur**. Transmettre le code de façon confidentielle à la personne prévue. Il est valable 15 minutes et consommé une seule fois. Un nouveau code remplace le précédent. **Ajouter un poste** produit un autre code, réservé au client Windows.
-- Les administrateurs invités peuvent gérer et contrôler tous les postes de leur organisation selon les autorisations du poste. Seul le propriétaire gère l’équipe. **Désactiver** est définitif. L’identifiant reste réservé. La désactivation ferme les sessions du membre et annule les invitations en attente de l’organisation, y compris celles des postes.
-- **Fermer les autres sessions et annuler les invitations** déconnecte les autres sessions de toute l’organisation. **Retirer toutes mes clés d’accès** supprime les clés du compte courant et ferme ses autres sessions. La déconnexion et l’expiration de la session Web au bout de quatre heures interrompent les prises en main correspondantes.
-- Le pilote ne propose pas encore de récupération autonome en cas de perte du mot de passe ou du second facteur. Une clé d’accès permet encore une connexion ordinaire mais ne permet pas de réinitialiser ces facteurs. Prévoir une sauvegarde avant de migrer le propriétaire.
+## Migration du pilote
 
-## Exploitation et limites
+Conserver le [tunnel privé](controle.md) et ouvrir les liens sur l’ordinateur qui dispose du tunnel. Les liens privés pointent vers `localhost`. Un autre appareil ne peut pas les utiliser sans accès au même service. Les codes d’invitation d’administrateur de l’ancienne version sont invalidés. Envoyer de nouvelles invitations avec la console.
 
-Pour une installation existante, sauvegarder PostgreSQL et `.env.directory` avant la [mise à jour du service](controle.md). Le premier `./directory.sh start` ajoute automatiquement `DIRECTORY_AUTH_KEY` si elle manque. Sauvegarder à nouveau le fichier après ce démarrage. Protéger la sauvegarde séparément de la base. Cette clé chiffre les secrets TOTP et doit être restaurée avec la base. Sa perte ou son remplacement rend les codes inutilisables. Aucun compte n’est créé au démarrage.
+1. **Compte individuel de l’ancienne version** — ouvrir [Migrer mon compte](http://localhost:28788/#migration). Saisir l’organisation, l’identifiant existant, le mot de passe, le code de l’application et l’e-mail à vérifier. Confirmer le lien reçu uniquement si la demande vient de vous. Les sessions du compte sont fermées. Se reconnecter avec l’e-mail, le mot de passe existant et un nouveau code. Les droits, les postes et les clés d’accès du même domaine sont conservés.
+2. **Organisation du pilote avec uniquement une clé partagée** — depuis le tunnel privé, ouvrir [Reprendre mon organisation](http://localhost:28788/#reprise-pilote). Fournir la clé et son e-mail. Le premier compte activé devient propriétaire et invalide la clé, les codes d’inscription de postes en attente et les demandes en cours. Les postes restent inscrits. Cette procédure est refusée en HTTPS et dès qu’un compte existe.
+3. Vérifier les postes et les droits de chacun. Tester la connexion sur un second navigateur avant de fermer le premier. Un changement de nom d’hôte impose de réenregistrer les passkeys via mot de passe et code.
 
-La console reste privée. Garder les ports 28788 et 28789 sur la boucle locale. Le service HTTPS des postes sur 443 utilise leurs certificats clients. Pour un futur frontal HTTPS dédié à la console, configurer `DIRECTORY_ORIGIN` avec son origine exacte sans barre finale, conserver le Host et isoler la liaison vers le contrôleur. Un changement de nom d’hôte impose de réenregistrer les clés d’accès via le mot de passe et le code TOTP. Un frontal HTTP seul ne transporte pas TURN/TCP.
+## Nouvelle organisation ou invitation
 
-**Avant toute ouverture publique**, tester la restauration et la récupération des comptes, revoir les permissions et l’isolation, encadrer les inscriptions libres et la consommation de ressources, prévoir la journalisation et les alertes, puis faire valider le déploiement HTTPS et le relais. Les limites de tentatives du contrôleur sont locales au processus. Une seule prise en main est possible à la fois sur l’ensemble de cette instance. Les contrôles automatisés ne constituent pas un audit complet.
+**Créer un compte** demande l’identifiant de la nouvelle organisation (1 à 63 lettres ASCII, chiffres ou tirets, premier caractère alphanumérique) et l’e-mail. La réponse reste identique si le nom ou l’adresse est déjà utilisé. Une organisation existante se rejoint uniquement via une invitation nominative du propriétaire.
+
+Le lien est valable une seule fois pendant 30 minutes. Le lien ouvert, vérifier l’organisation, renseigner son nom et son mot de passe (14 caractères minimum, 72 octets maximum), puis choisir le second facteur. La page d’activation expire en cinq minutes. En cas d’erreur, rouvrir le lien tant qu’il reste valable. L’organisation et son propriétaire sont créés ensemble à la validation.
+
+- **Application recommandée** — scanner le QR et saisir le code de l’application TOTP. Conserver une sauvegarde protégée du secret hors de la messagerie et séparée du mot de passe.
+- **E-mail** — le lien initial vérifie l’adresse. Pour les connexions suivantes, le contrôleur envoie un code à six chiffres après validation du mot de passe. Il est valable cinq minutes pour une tentative. Un nouveau défi remplace le précédent. Éviter cette option pour les comptes à privilèges.
+- **Clé d’accès** — dans **Mon compte**, enregistrer une passkey avec vérification locale de l’utilisateur. Elle peut ensuite servir directement à la connexion. La gestion des clés et de l’équipe exige une connexion par mot de passe et code datant de moins de cinq minutes.
+- **Navigateur de confiance** — option désactivée par défaut. Avec `DIRECTORY_TRUST_BROWSER=true`, le membre peut autoriser ce navigateur pendant sept jours après vérification de son code. Le mot de passe reste exigé. Pour administrer la sécurité, cocher **Demander un code même sur ce navigateur**. La déconnexion ne supprime pas cette confiance. Utiliser **Mon compte → Oublier tous mes navigateurs de confiance**.
+
+Le pilote ne permet pas encore la récupération autonome d’un mot de passe ou d’un second facteur perdu. Une passkey peut ouvrir une session ordinaire. Elle ne permet pas de réinitialiser ces facteurs. Prévoir une sauvegarde avant migration.
+
+## Utilisateurs et droits
+
+Le propriétaire ouvre **Utilisateurs** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
+
+| Rôle | Parc et interventions | Administration |
+|---|---|---|
+| Propriétaire | Toute l’organisation | Comptes, droits et parc |
+| Administrateur | Toute l’organisation | Postes, révocations, sites et groupes |
+| Technicien | Un site, éventuellement réduit à un groupe exact | Consultation et prise en main uniquement |
+
+Dans cette version, utiliser le site comme premier niveau, par exemple le nom du client, et le groupe comme second niveau. Un groupe vide autorise tous les groupes du site. La correspondance respecte les majuscules. Déplacer ou renommer un site ou groupe modifie le périmètre des techniciens, y compris l’historique des postes affectés. Vérifier les droits après chaque changement de classement.
+
+La session Web dure au maximum quatre heures. La déconnexion, l’expiration et la révocation interrompent les prises en main correspondantes. Les autorisations sur le poste restent nécessaires.
+
+## Inscription publique
+
+Le paramètre `DIRECTORY_SIGNUP` accepte `invite` ou `open`. Par défaut, la création d’organisations est ouverte sur localhost et réservée aux invitations en HTTPS. Créer le propriétaire avant de passer sur invitation uniquement. En HTTPS, `open` exige les deux clés Turnstile décrites dans le [guide de sécurité](securite-console.md). Le mode sur invitation n’utilise aucun script Turnstile pour la connexion.

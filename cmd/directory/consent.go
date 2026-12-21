@@ -59,10 +59,12 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
  UPDATE devices SET console_session=$7,request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
+ AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND NOT a.disabled AND a.tenant=devices.tenant
+ AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))))
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
  AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r)).Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -76,7 +78,7 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string) {
 	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET decision='cancelled',pin_hash=NULL
  WHERE tenant=$1 AND id=$2 AND request_id=$3 AND decision IN ('pending','confirming','approved')
- AND decision_until>now() AND revoked IS NULL`, tenant, r.PathValue("id"), r.PathValue("request"))
+ AND decision_until>now() AND revoked IS NULL AND ($4<>'technician' OR console_session=$5)`, tenant, r.PathValue("id"), r.PathValue("request"), current(r).Role, sessionHash(r))
 	if internal(w, err) {
 		return
 	}
@@ -224,10 +226,10 @@ func (d directory) unlock(w http.ResponseWriter, r *http.Request, tenant string)
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
  decision=CASE WHEN pin_hash=$5 THEN 'approved' ELSE 'invalid' END, pin_hash=NULL,
  decision_until=clock_timestamp()+interval '60 seconds'
- WHERE tenant=$1 AND id=$2 AND request_id=$3 AND viewer_hash=$4 AND decision='confirming'
+ WHERE tenant=$1 AND id=$2 AND request_id=$3 AND viewer_hash=$4 AND console_session=$6 AND decision='confirming'
  AND NOT control_used AND revoked IS NULL AND expires>clock_timestamp()
  AND ready_until>clock_timestamp() AND decision_until>clock_timestamp()
- RETURNING decision`, tenant, r.PathValue("id"), id, digest([]byte(ticket)), digest([]byte(id+code))).Scan(&state)
+ RETURNING decision`, tenant, r.PathValue("id"), id, digest([]byte(ticket)), digest([]byte(id+code)), sessionHash(r)).Scan(&state)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return

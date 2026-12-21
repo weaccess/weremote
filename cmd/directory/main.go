@@ -35,12 +35,38 @@ func main() {
 	if len(os.Args) != 1 {
 		log.Fatal("usage: directory [health]")
 	}
-	if _, err := db.Exec(schema); err != nil {
-		log.Fatalf("initialisation PostgreSQL impossible (%T)", err)
-	}
 	d.accounts, err = newAuth(os.Getenv("DIRECTORY_ORIGIN"), os.Getenv("DIRECTORY_AUTH_KEY"))
 	if err != nil {
 		log.Fatal(err)
+	}
+	d.accounts.mail, err = configuredMailer()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err = d.accounts.configure(); err != nil {
+		log.Fatal(err)
+	}
+	if d.accounts.mail == nil {
+		log.Print("SMTP non configuré, inscriptions et invitations indisponibles")
+	}
+	if _, err := db.Exec(schema); err != nil {
+		log.Fatalf("initialisation PostgreSQL impossible (%T)", err)
+	}
+	// Detect a replaced or lost encryption key before accepting new accounts.
+	var id string
+	var encrypted []byte
+	err = db.QueryRow("SELECT id,otp FROM admins WHERE otp IS NOT NULL AND NOT disabled LIMIT 1").Scan(&id, &encrypted)
+	if err == nil {
+		if len(encrypted) < d.accounts.box.Overhead() {
+			log.Fatal("invalid encrypted TOTP record")
+		}
+		secret, e := d.accounts.box.Open(nil, nil, encrypted, []byte(id))
+		clear(secret)
+		if e != nil {
+			log.Fatal("DIRECTORY_AUTH_KEY does not match stored TOTP data")
+		}
+	} else if err != sql.ErrNoRows {
+		log.Fatal("unable to verify TOTP configuration")
 	}
 	var crt, key string
 	config := &tls.Config{}

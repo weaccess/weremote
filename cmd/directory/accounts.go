@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
-	"strings"
 )
 
 var loginRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{2,63}$`)
@@ -14,9 +14,9 @@ var loginRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{2,63}$`)
 const sessionCookie = "__Host-weremote"
 
 type principal struct {
-	ID, Tenant, Login string
-	Recent, Owner     bool
-	Passkeys          int
+	ID, Tenant, Login, Role, Site, Group string
+	Recent, Owner                        bool
+	Passkeys                             int
 }
 type principalKey struct{}
 
@@ -43,15 +43,34 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 			return
 		}
 		var p principal
-		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.tenant,a.login,a.owner,
-    s.method='totp' AND s.created>now()-interval '5 minutes',
-    (SELECT count(*) FROM passkeys WHERE admin_id=a.id)`+validSession, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Recent, &p.Passkeys)
+		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.tenant,coalesce(a.email,a.login),a.owner,a.role,a.scope_site,a.scope_team,
+    s.method IN ('totp','email') AND s.created>now()-interval '5 minutes',
+    (SELECT count(*) FROM passkeys WHERE admin_id=a.id)`+validSession, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
 			return
 		}
 		if internal(w, err) {
 			return
+		}
+		if p.Role == "technician" {
+			switch r.Pattern {
+			case "GET /api/devices", "GET /api/history", "POST /api/auth/register/start", "POST /api/auth/register/finish", "POST /api/auth/remove", "POST /api/auth/forget":
+			case "POST /api/devices/{id}/requests", "POST /api/devices/{id}/control", "POST /api/devices/{id}/password",
+				"GET /api/devices/{id}/control/{request}", "PUT /api/devices/{id}/control/{request}", "POST /api/devices/{id}/control/{request}/unlock", "POST /api/devices/{id}/requests/{request}/cancel":
+				var allowed bool
+				err := d.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM devices WHERE tenant=$1 AND id=$2 AND site=$3 AND site<>'' AND ($4='' OR team=$4))`, p.Tenant, r.PathValue("id"), p.Site, p.Group).Scan(&allowed)
+				if internal(w, err) {
+					return
+				}
+				if !allowed {
+					w.WriteHeader(404)
+					return
+				}
+			default:
+				w.WriteHeader(403)
+				return
+			}
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)), p.Tenant)
 	}
@@ -72,18 +91,32 @@ func (d directory) team(w http.ResponseWriter, r *http.Request, tenant string) {
 		w.WriteHeader(403)
 		return
 	}
-	rows, err := d.db.QueryContext(r.Context(), "SELECT login FROM admins WHERE tenant=$1 AND NOT disabled AND NOT owner ORDER BY login", tenant)
+	rows, err := d.db.QueryContext(r.Context(), `SELECT id,coalesce(email,login),false,role,scope_site,scope_team,full_name,
+  CASE WHEN otp IS NULL THEN 'email' ELSE 'totp' END FROM admins
+ WHERE tenant=$1 AND NOT disabled AND NOT owner
+ UNION ALL SELECT '',email,true,role,scope_site,scope_team,'','' FROM email_links WHERE tenant=$1 AND purpose='invite' AND expires>now()
+ ORDER BY 2`, tenant)
 	if internal(w, err) {
 		return
 	}
 	defer rows.Close()
-	members := []string{}
+	type member struct {
+		ID      string `json:"id"`
+		Email   string `json:"email"`
+		Pending bool   `json:"pending"`
+		Role    string `json:"role"`
+		Site    string `json:"site"`
+		Group   string `json:"group"`
+		Name    string `json:"name"`
+		Factor  string `json:"factor"`
+	}
+	members := []member{}
 	for rows.Next() {
-		var login string
-		if internal(w, rows.Scan(&login)) {
+		var m member
+		if internal(w, rows.Scan(&m.ID, &m.Email, &m.Pending, &m.Role, &m.Site, &m.Group, &m.Name, &m.Factor)) {
 			return
 		}
-		members = append(members, login)
+		members = append(members, m)
 	}
 	if !internal(w, rows.Err()) {
 		reply(w, members)
@@ -96,6 +129,22 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 		w.WriteHeader(403)
 		return
 	}
+	if r.PathValue("action") == "invite" {
+		s, ok := readSignIn(w, r)
+		if !ok {
+			return
+		}
+		if !validEmail(s.Email) || !s.validRole() {
+			w.WriteHeader(400)
+			return
+		}
+		if !d.accounts.allow("invites:"+tenant, 10) {
+			w.WriteHeader(429)
+			return
+		}
+		d.issueLink(w, r, emailLink{Email: s.Email, Tenant: tenant, Purpose: "invite", Role: s.Role, Site: s.Site, Group: s.Group}, s.Language == "en")
+		return
+	}
 	tx, err := d.db.BeginTx(r.Context(), nil)
 	if internal(w, err) {
 		return
@@ -106,16 +155,43 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 		return
 	}
 	switch r.PathValue("action") {
-	case "invite":
-		code := randomHex(32)
-		if _, err = tx.Exec("DELETE FROM admin_invites WHERE tenant=$1", tenant); internal(w, err) {
+	case "cancel":
+		s, ok := readSignIn(w, r)
+		if !ok {
 			return
 		}
-		_, err = tx.Exec("INSERT INTO admin_invites(tenant,token_hash) VALUES($1,$2)", tenant, digest([]byte(code)))
-		if internal(w, err) || internal(w, tx.Commit()) {
+		_, err = tx.Exec("DELETE FROM email_links WHERE tenant=$1 AND email=$2 AND purpose='invite'", tenant, s.Email)
+		if !internal(w, err) && !internal(w, tx.Commit()) {
+			w.WriteHeader(204)
+		}
+		return
+	case "access":
+		s, ok := readSignIn(w, r)
+		if !ok {
 			return
 		}
-		reply(w, map[string]string{"code": code})
+		if !s.validRole() {
+			w.WriteHeader(400)
+			return
+		}
+		res, err := tx.Exec("UPDATE admins SET role=$3,scope_site=$4,scope_team=$5 WHERE tenant=$1 AND id=$2 AND NOT owner AND NOT disabled", tenant, s.ID, s.Role, s.Site, s.Group)
+		if internal(w, err) {
+			return
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			w.WriteHeader(404)
+			return
+		}
+		if _, err = tx.Exec("DELETE FROM trusted_browsers WHERE admin_id=$1", s.ID); internal(w, err) {
+			return
+		}
+		if _, err = tx.Exec("DELETE FROM console_sessions WHERE admin_id=$1", s.ID); internal(w, err) {
+			return
+		}
+		if !internal(w, tx.Commit()) {
+			log.Printf("security event=team_%s tenant=%s actor=%s", r.PathValue("action"), tenant, p.ID)
+			w.WriteHeader(204)
+		}
 		return
 	case "disable":
 		s, ok := readSignIn(w, r)
@@ -123,15 +199,21 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 			return
 		}
 		var id string
-		err = tx.QueryRow("UPDATE admins SET disabled=true WHERE tenant=$1 AND login=$2 AND NOT owner AND NOT disabled RETURNING id", tenant, strings.ToLower(s.Login)).Scan(&id)
+		err = tx.QueryRow("UPDATE admins SET disabled=true WHERE tenant=$1 AND id=$2 AND NOT owner AND NOT disabled RETURNING id", tenant, s.ID).Scan(&id)
 		if err != nil {
 			w.WriteHeader(404)
+			return
+		}
+		if _, err = tx.Exec("DELETE FROM trusted_browsers WHERE admin_id=$1", id); internal(w, err) {
 			return
 		}
 		if _, err = tx.Exec("DELETE FROM console_sessions WHERE admin_id=$1", id); internal(w, err) {
 			return
 		}
 	case "reset":
+		if _, err = tx.Exec("DELETE FROM trusted_browsers WHERE admin_id IN (SELECT id FROM admins WHERE tenant=$1)", tenant); internal(w, err) {
+			return
+		}
 		_, err = tx.Exec("DELETE FROM console_sessions WHERE admin_id IN (SELECT id FROM admins WHERE tenant=$1) AND token_hash<>$2", tenant, sessionHash(r))
 		if internal(w, err) {
 			return
@@ -140,12 +222,20 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 		w.WriteHeader(404)
 		return
 	}
-	for _, table := range []string{"invitations", "admin_invites"} {
-		if _, err = tx.Exec("DELETE FROM "+table+" WHERE tenant=$1", tenant); internal(w, err) {
+	for _, query := range []string{"DELETE FROM invitations WHERE tenant=$1", "DELETE FROM email_links WHERE tenant=$1 AND purpose='invite'"} {
+		if _, err = tx.Exec(query, tenant); internal(w, err) {
 			return
 		}
 	}
 	if !internal(w, tx.Commit()) {
+		log.Printf("security event=team_%s tenant=%s actor=%s", r.PathValue("action"), tenant, p.ID)
 		w.WriteHeader(204)
 	}
+}
+
+func (s signIn) validRole() bool {
+	if s.Role == "admin" {
+		return s.Site == "" && s.Group == ""
+	}
+	return s.Role == "technician" && validLabel(s.Site) && (s.Group == "" || validLabel(s.Group))
 }

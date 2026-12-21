@@ -11,32 +11,62 @@
  <div class="brand"><svg viewBox="0 0 35 34" fill="currentColor"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</div>
  <h1 id="authTitle">Connexion</h1>
  <form id="signin" class="stack">
-  <label>Organisation<input id="loginOrg" required maxlength="63" autocapitalize="off" spellcheck="false" placeholder="weaccess"></label>
-  <label>Identifiant<input id="loginName" autocomplete="username" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
+  <label>Adresse e-mail<input id="loginName" type="email" autocomplete="username" required maxlength="254" placeholder="nom@entreprise.fr"></label>
   <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required maxlength="72"></label>
-  <label>Code de l’application d’authentification<input id="loginCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000 000" required></label>
+  <label id="forceLabel" class="check" hidden><input type="checkbox" id="forceMFA">Demander un code même sur ce navigateur</label>
   <button class="btn primary">Se connecter à la console <span data-i="go"></span></button>
  </form>
  <button class="btn subtle" id="passkeyLogin"><span data-i="shield"></span>Connexion par clé d’accès</button>
+ <form id="factorForm" class="stack" hidden>
+  <p id="factorText"></p>
+  <label>Code à six chiffres<input id="loginCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000 000" required></label>
+  <label id="trustLabel" class="check" hidden><input type="checkbox" id="trustBrowser">Faire confiance à ce navigateur pendant 7 jours</label>
+  <button class="btn primary">Vérifier</button>
+ </form>
  <form id="signup" class="stack" hidden>
-  <label>Organisation<select id="joinMode"><option value="new">Créer une organisation</option><option value="join">Invitation ou ancienne clé d’administration</option></select></label>
-  <label id="newOrgLabel">Identifiant de l’organisation<input id="newOrg" required maxlength="63" autocapitalize="off" spellcheck="false" placeholder="mon-entreprise"></label>
-  <label id="tokenLabel" hidden>Invitation administrateur ou ancienne clé<input id="adminInvite" type="password" autocomplete="off" maxlength="64" disabled></label>
-  <label>Identifiant<input id="newLogin" autocomplete="username" required minlength="3" maxlength="64" autocapitalize="off" spellcheck="false"></label>
-  <small>3 à 64 caractères. Lettres latines, chiffres ou . _ @ + -</small>
-  <button class="btn primary">Configurer le second facteur</button>
+  <label>Identifiant de l’organisation<input id="newOrg" required maxlength="63" autocapitalize="off" spellcheck="false" pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{0,62}" placeholder="mon-entreprise"></label>
+  <label>Adresse e-mail<input id="newLogin" type="email" autocomplete="email" required maxlength="254"></label>
+  <small>Vous recevrez un lien valable 30 minutes pour créer votre organisation. Pour rejoindre une équipe, ouvrez le lien reçu par e-mail.</small>
+  <div id="captcha"></div>
+  <button class="btn primary">Recevoir le lien d’activation</button>
+ </form>
+ <form id="migrate" class="stack" hidden>
+  <label>Organisation<input id="oldOrg" required maxlength="63"></label>
+  <label>Ancien identifiant<input id="oldLogin" required maxlength="64" autocomplete="username"></label>
+  <label>Mot de passe<input id="oldPassword" type="password" autocomplete="current-password" required></label>
+  <label>Code de l’application d’authentification<input id="oldCode" required pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label>
+  <label>Adresse e-mail<input id="oldEmail" type="email" required maxlength="254"></label>
+  <button class="btn primary">Vérifier mon adresse</button>
+ </form>
+ <form id="bootstrap" class="stack" hidden>
+  <label>Clé du pilote<input id="pilotKey" type="password" autocomplete="off" required maxlength="64"></label>
+  <label>Adresse e-mail<input id="pilotEmail" type="email" required maxlength="254"></label>
+  <button class="btn primary">Vérifier mon adresse</button>
+ </form>
+ <form id="confirmMigration" class="stack" hidden>
+  <strong id="migrationTarget"></strong>
+  <p>Confirmez uniquement si vous avez demandé ce changement sur votre compte.</p>
+  <button class="btn primary">Confirmer mon adresse</button>
  </form>
  <form id="verify" class="stack" hidden>
   <strong id="enrolling"></strong>
-  <p>Scannez ce QR code dans votre application d’authentification ou saisissez la clé manuellement. Gardez une sauvegarde sécurisée de cette clé.</p>
-  <img id="otpQR" width="172" height="172" alt="QR code de configuration">
-  <code id="otpSeed"></code>
+  <label>Prénom et nom<input id="fullName" autocomplete="name" required maxlength="64"></label>
   <label>Mot de passe<input id="newPassword" type="password" required autocomplete="new-password" minlength="14" maxlength="72"></label>
   <small>Au moins 14 caractères et 72 octets maximum.</small>
   <label>Confirmer le mot de passe<input id="repeatPassword" type="password" required autocomplete="new-password" minlength="14" maxlength="72"></label>
-  <label>Code à six chiffres<input id="confirmCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+  <label>Double authentification<select id="factorChoice"><option value="totp">Application d’authentification (recommandé)</option><option value="email">Code par e-mail</option></select></label>
+  <small id="emailChoice" hidden>Votre adresse est vérifiée. Un code sera envoyé à chaque nouvelle connexion par mot de passe.</small>
+  <div class="stack" id="totpChoice">
+   <p>Scannez ce QR code dans votre application d’authentification ou saisissez la clé manuellement. Gardez une sauvegarde sécurisée de cette clé.</p>
+   <img id="otpQR" width="172" height="172" alt="QR code de configuration">
+   <code id="otpSeed"></code>
+   <label>Code à six chiffres<input id="confirmCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+  </div>
   <button class="btn primary">Activer mon compte</button>
  </form>
+ <div id="checkMail" class="stack" hidden>
+  <p>Si la demande peut aboutir, vous recevrez un lien valable 30 minutes. Vérifiez aussi vos courriers indésirables.</p>
+ </div>
  <p id="loginError" class="authError" role="alert"></p>
  <button class="authLink" id="switchAuth">Créer un compte</button>
 </section>
@@ -48,15 +78,29 @@
   <small id="freshRequired">Pour modifier la sécurité, reconnectez-vous avec votre mot de passe et un code temporaire depuis moins de cinq minutes.</small>
   <button class="btn primary" id="registerKey">Ajouter une clé d’accès</button>
   <button class="btn" id="removeKeys">Retirer toutes mes clés d’accès</button>
-  <div id="team" class="stack" hidden>
-   <h3>Administrateurs de l’organisation</h3>
-   <p>Les administrateurs peuvent contrôler les postes et gérer le parc. Seul le propriétaire gère les comptes.</p>
-   <div id="members"></div>
-   <button class="btn" id="inviteAdmin">Inviter un administrateur</button>
-   <div id="inviteResult" hidden><small>À transmettre par un canal sûr. Usage unique, 15 minutes. Remplace l’invitation précédente.</small><output id="teamCode"></output></div>
-   <button class="authLink" id="resetTeam">Fermer les autres sessions et annuler les invitations</button>
-  </div>
+  <button class="authLink" id="forget" hidden>Oublier tous mes navigateurs de confiance</button>
+  <button class="authLink" id="resetTeam" hidden>Fermer les autres sessions et annuler les invitations</button>
   <p id="securityStatus" role="status"></p>
+ </div>
+</dialog>
+<dialog id="team">
+ <div class="spread"><h2>Utilisateurs</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <div class="stack">
+  <p id="teamOwner"></p>
+  <div id="members"></div>
+  <form id="inviteForm" class="stack">
+   <label>Adresse e-mail<input required id="inviteEmail" type="email" maxlength="254" autocomplete="off"></label>
+   <label>Rôle<select id="inviteRole"><option value="technician">Technicien</option><option value="admin">Administrateur</option></select></label>
+   <div id="scope" class="stack">
+    <label>Site autorisé<input required id="scopeSite" maxlength="64" list="knownSites"></label>
+    <label>Groupe autorisé<input id="scopeGroup" maxlength="64" list="knownGroups" placeholder="Tous les groupes du site"></label>
+    <small>Le technicien peut consulter et contrôler les postes de ce périmètre.</small>
+   </div>
+   <small id="adminHint" hidden>Un administrateur peut gérer et contrôler tout le parc.</small>
+   <button class="btn primary" id="inviteAdmin">Envoyer l’invitation</button>
+   <button class="authLink" id="stopEdit" type="button" hidden>Annuler</button>
+  </form>
+  <p id="teamStatus" role="status"></p>
  </div>
 </dialog>
   <section id="consent" class="box" aria-live="polite" hidden>
@@ -175,6 +219,7 @@
   <button class="side-button" id="history"><span data-i="clock"></span>Historique</button>
   <h2 class="section">Sites</h2><div id="sites"></div>
   <h2 class="section">Administration</h2>
+  <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>
   <button class="side-button" id="organize"><span data-i="folder"></span>Sites et groupes</button>
   <button class="side-button" id="deploy"><span data-i="download"></span>Déploiement</button>
  </nav>

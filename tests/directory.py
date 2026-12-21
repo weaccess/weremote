@@ -2,6 +2,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection
 import base64
+import re
+from email import policy
+from email.parser import BytesParser
 import hmac
 import struct
 import time
@@ -33,14 +36,14 @@ def certificate(folder, label):
     key, cert = folder / (label + '.key'), folder / (label + '.crt')
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                     '-days', '1', '-subj', '/CN=localhost', '-addext',
-                    'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert],
+                    'subjectAltName=IP:127.0.0.1,DNS:smtp', '-keyout', key, '-out', cert],
                    stderr=subprocess.DEVNULL, check=True)
     for path in (cert, key):
         path.chmod(0o640)
     return cert, key
 
 
-def accounts_ui(browser,origin):
+def accounts_ui(browser,origin,mail):
     context=browser.new_context(locale='en-US')
     page=context.new_page()
     page.set_default_timeout(6500)
@@ -52,14 +55,21 @@ def accounts_ui(browser,origin):
         protocol='ctap2',transport='internal',hasResidentKey=True,
         hasUserVerification=True,isUserVerified=True,automaticPresenceSimulation=True)})
     page.goto(origin)
+    page.wait_for_selector('#switchAuth:visible')
     assert page.get_attribute('html','lang')=='en' and page.inner_text('#switchAuth')=='Sign up'
+    assert page.locator('#loginOrg,#adminInvite,#joinMode').count()==0
     page.click('#switchAuth')
     page.fill('#newOrg','example')
-    page.fill('#newLogin','alex')
+    page.fill('#newLogin','alex@example.org')
     page.click('#signup button')
+    page.wait_for_selector('#checkMail:visible')
+    link=mail('alex@example.org')
+    page.goto(origin+'/#activate='+link)
     page.wait_for_selector('#otpSeed:visible')
+    assert page.url==origin+'/'
     seed=page.inner_text('#otpSeed')
     assert page.evaluate('document.querySelector("#otpQR").naturalWidth')>0
+    page.fill('#fullName','Alex Martin')
     for field in ['newPassword','repeatPassword']:
         page.fill('#'+field,'Temporary-pass-for-test-230!')
     page.fill('#confirmCode',otp(seed))
@@ -68,11 +78,14 @@ def accounts_ui(browser,origin):
     page.click('#account')
     page.click('#registerKey')
     page.wait_for_selector('#keyCount:has-text("1")')
-    page.click('#inviteAdmin')
-    page.wait_for_selector('#teamCode:visible')
-    invitation=page.inner_text('#teamCode')
-    assert len(invitation)==64
     page.click('#security [data-close]')
+    page.click('#users')
+    page.fill('#inviteEmail','sophie@example.org')
+    page.select_option('#inviteRole','admin')
+    page.click('#inviteAdmin')
+    page.wait_for_selector('#members:has-text("sophie@example.org")')
+    invitation=mail('sophie@example.org')
+    page.click('#team [data-close]')
     page.click('#logout')
     page.wait_for_selector('#login:visible')
     page.click('#passkeyLogin')
@@ -83,11 +96,11 @@ def accounts_ui(browser,origin):
     page.click('#security [data-close]')
     page.click('#logout')
     page.wait_for_selector('#login:visible')
-    page.fill('#loginOrg','example')
-    page.fill('#loginName','alex')
+    page.fill('#loginName','alex@example.org')
     page.fill('#loginPassword','Temporary-pass-for-test-230!')
-    page.fill('#loginCode',otp(seed,1))
     page.click('#signin button')
+    page.fill('#loginCode',otp(seed,1))
+    page.click('#factorForm button')
     page.wait_for_selector('#directory:visible')
     page.click('#account')
     page.on('dialog',lambda dialog:dialog.accept())
@@ -96,24 +109,40 @@ def accounts_ui(browser,origin):
     context.close()
     guest=browser.new_page(locale='fr-FR')
     guest.set_default_timeout(6500)
-    guest.goto(origin)
-    guest.click('#switchAuth')
-    guest.select_option('#joinMode','join')
-    guest.fill('#adminInvite',invitation)
-    guest.fill('#newLogin','sophie')
-    guest.click('#signup button')
+    guest.goto(origin+'/#activate='+invitation)
     guest.wait_for_selector('#otpSeed:visible')
-    assert guest.inner_text('#enrolling')=='example / sophie'
+    assert guest.inner_text('#enrolling')=='example / sophie@example.org'
+    guest.fill('#fullName','Sophie Martin')
     for field in ['newPassword','repeatPassword']:
         guest.fill('#'+field,'Temporary-pass-for-test-567!')
-    guest.fill('#confirmCode',otp(guest.inner_text('#otpSeed')))
+    guest.select_option('#factorChoice','email')
     guest.click('#verify button')
     guest.wait_for_selector('#directory:visible')
     assert guest.inner_text('#org')=='example'
+    assert guest.is_hidden('#users')
+    def start_login():
+        guest.click('#logout')
+        guest.wait_for_selector('#login:visible')
+        guest.fill('#loginName','sophie@example.org')
+        guest.fill('#loginPassword','Temporary-pass-for-test-567!')
+        guest.click('#signin button')
+    start_login()
+    guest.wait_for_selector('#loginCode:visible')
+    guest.fill('#loginCode',mail('sophie@example.org',True))
+    guest.check('#trustBrowser')
+    guest.click('#factorForm button')
+    guest.wait_for_selector('#directory:visible')
+    start_login()
+    guest.wait_for_selector('#directory:visible')
     guest.click('#account')
-    assert guest.is_hidden('#team')
+    assert guest.is_disabled('#registerKey')
+    guest.click('#forget')
+    guest.wait_for_selector('#securityStatus:has-text("oubliés")')
+    guest.click('#security [data-close]')
+    start_login()
+    guest.wait_for_selector('#loginCode:visible')
     guest.close()
-    print('PASS: owner invitation and French web signup as a team administrator')
+    print('PASS: owner invitation, French email MFA and trusted browser with restricted security actions')
     print('PASS: signup, TOTP sign-in, verified WebAuthn enrollment, sign-in and removal')
 
 
@@ -125,6 +154,8 @@ def check(folder, compose):
         if i:
             ctx.load_cert_chain(*certificate(folder, str(i)))
         clients.append(ctx)
+    (folder/'mail').mkdir()
+    subprocess.run(['go','build','-o',folder/'smtp-test','tests/testdata/smtp.go'],check=True,env=dict(os.environ,CGO_ENABLED='0'))
     compose('up', '--build', '-d', '--wait')
     public, private = (int(compose('port', 'weremote', port).split(':')[-1])
                        for port in ('8443', '8080'))
@@ -172,6 +203,7 @@ def check(folder, compose):
     used_codes={}
     secret_login='Secure-test-Credentials-99!'
     def auth(path,token='',flow='',**fields):
+        if 'token_value' in fields:fields['token']=fields.pop('token_value')
         return call('POST','/api/auth/'+path,token,body=json.dumps(fields).encode(),
                     extra={'Content-Type':'application/json','X-WeRemote-Flow':flow})
 
@@ -182,43 +214,95 @@ def check(folder, compose):
         assert 'HttpOnly' in value and 'Secure' in value and 'SameSite=Strict' in value
         return value.split(';')[0].split('=',1)[1]
 
+    seen=set()
+    def mail(address,code=False):
+        for _ in range(90):
+            for file in (folder/'mail').iterdir():
+                if file in seen:continue
+                msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
+                if msg['To']!=address:continue
+                content=msg.get_content()
+                if not content:continue
+                seen.add(file)
+                if code:return re.search(r'\b[0-9]{6}\b',content).group()
+                assert origin+'/#activate=' in content
+                return content.split('#activate=')[1][:64]
+            time.sleep(.1)
+        raise AssertionError('No mail received for '+address)
+    def address(tenant,login='admin'):
+        return login+'@'+tenant+'.example'
+    def join_token(a,tenant,login,role='admin',site='',group=''):
+        email=address(tenant,login)
+        status,_=auth('team/invite',a,email=email,role=role,site=site,group=group)
+        assert status==204,status
+        return mail(email)
     def signup(tenant,login='admin',invitation=''):
-        status,info=auth('setup',tenant=tenant,login=login,invitation=invitation)
-        assert status==200 and info['data']['tenant']==tenant
+        email=address(tenant,login)
+        if not invitation:
+            assert auth('request',tenant=tenant,email=email)[0]==204
+            invitation=mail(email)
+        status,info=auth('setup',token_value=invitation)
+        assert status==200 and info['data']['tenant']==tenant and info['data']['email']==email,status
         seed=info['data']['secret']
         seeds[tenant,login]=seed
         used_codes[tenant,login]=otp(seed)
-        result=auth('signup',flow=info['flow'],password=secret_login,code=used_codes[tenant,login])
-        assert auth('signup',flow=info['flow'],password=secret_login,code=otp(seed))[0]==400
+        result=auth('signup',flow=info['flow'],name='Demo User',factor='totp',password=secret_login,code=used_codes[tenant,login])
+        assert result[0]==204,result[0]
+        assert auth('signup',flow=info['flow'],name='Demo User',factor='totp',password=secret_login,code=otp(seed))[0]==400
+        assert auth('setup',token_value=invitation)[0]==403
         return cookie(result)
-
+    def login(tenant,code):
+        status,info=auth('login',email=address(tenant).upper(),password=secret_login)
+        assert status==200 and info['data']['factor']=='totp',status
+        return auth('factor',flow=info['flow'],code=code)
     def reset_sessions(tenant):
         seed=seeds[tenant,'admin']
-        session=cookie(auth('login',tenant=tenant,login='admin',password=secret_login,code=otp(seed,1)))
+        session=cookie(login(tenant,otp(seed,1)))
         assert auth('team/reset',session)[0]==204
         return session
 
     old=secrets.token_hex(32)
     sql("INSERT INTO tenants(slug,admin_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(old.encode()).hexdigest())
     assert call('GET','/api/devices',extra={'Authorization':'Bearer '+old})[0]==401
-    assert auth('setup',tenant='alpha',login='attendant')[0]==409
+    assert auth('setup',tenant='alpha',login='attendant')[0]==400
+    assert auth('request',tenant='bad',email='invalid')[0]==400
+    assert auth('bootstrap',token_value=old,email=address('alpha'))[0]==204
+    bootstrap=mail(address('alpha'))
     prior=secrets.token_hex(32)
     sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
     assert enroll(prior,4)==201 and presence(4)==204
-    a,b=signup('alpha',invitation=old),signup('bravo')
+    a,b=signup('alpha',invitation=bootstrap),signup('bravo')
     assert presence(4)==204 and devices(a)[0]['name']=='WIN10-TEST' and devices(b)==[]
     sql("DELETE FROM devices WHERE tenant='alpha'")
     print('PASS: existing device certificate retained across web migration')
-    assert auth('setup',invitation=old,login='attendant')[0]==403
-    assert auth('login',tenant='alpha',login='admin',password=secret_login,code=used_codes['alpha','admin'])[0]==401
+    assert auth('bootstrap',token_value=old,email='other@test.example')[0]==403
+    assert login('alpha',used_codes['alpha','admin'])[0]==401
+    assert auth('login',tenant='alpha',email=address('alpha'),password=secret_login)[0]==400
+    assert auth('request',tenant='alpha',email='other@test.example')[0]==204
+    assert auth('request',tenant='extra',email=address('alpha'))[0]==204
     assert call('POST','/api/invitations',a,extra={'Origin':'https://example.net'})[0]==403
     assert call('POST','/api/invitations',a,extra={'X-WeRemote':''})[0]==403
-    join=auth('team/invite',a)[1]['code']
+    join=join_token(a,'alpha','support')
     teammate=signup('alpha','support',join)
-    assert auth('setup',invitation=join,login='visitor')[0]==403
+    assert auth('setup',token_value=join)[0]==403
     assert auth('team/invite',teammate)[0]==403
-    assert auth('team/disable',a,login='support')[0]==204
+    member=call('GET','/api/team',a)[1][0]
+    assert auth('team/disable',b,id=member['id'])[0]==404
+    assert auth('team/disable',a,id=member['id'])[0]==204
+    join=join_token(a,'alpha','cancelled')
+    pending=auth('setup',token_value=join)[1]
+    assert auth('team/cancel',a,email=address('alpha','cancelled'))[0]==204
+    assert auth('signup',flow=pending['flow'],name='Cancelled',password=secret_login,factor='email')[0]==409
     assert call('GET','/api/devices',teammate)[0]==401
+    prior_session=signup('alpha','legacy',join_token(a,'alpha','legacy'))
+    sql("UPDATE admins SET email=NULL, login='ancien' WHERE email='legacy@alpha.example'")
+    assert auth('migrate',email='verified@alpha.example',tenant='alpha',login='ancien',password=secret_login,code=otp(seeds['alpha','legacy'],1))[0]==204
+    migration=mail('verified@alpha.example')
+    assert auth('setup',token_value=migration)[1]['purpose']=='migrate'
+    assert auth('confirm',token_value=migration)[0]==204
+    assert auth('confirm',token_value=migration)[0]==409
+    assert call('GET','/api/devices',prior_session)[0]==401
+    assert auth('login',email='verified@alpha.example',password=secret_login)[1]['data']['factor']=='totp'
     print('PASS: web signup, migration, TOTP, origin, admin invitation and revocation')
     assert call('GET', '/api/devices')[0] == 401
     assert call('GET', '/api/devices', a, 1)[0] == 404
@@ -256,6 +340,19 @@ def check(folder, compose):
     assert not devices(b)[0]['site'] and not devices(b)[0]['favorite']
     assert call('GET','/api/history',a)==(200,[])
     print('PASS: tenant isolation of shared site, group, favorite and alias')
+    tech=signup('alpha','tech',join_token(a,'alpha','tech','technician','Lyon','Compta'))
+    assert len(devices(tech))==1
+    assert call('POST','/api/invitations',tech)[0]==403
+    assert call('PATCH',path,tech,body=change)[0]==403
+    assert call('POST',path+'/revoke',tech)[0]==403
+    assert call('GET','/api/team',tech)[0]==403
+    sql("UPDATE devices SET team='Other' WHERE tenant='alpha'")
+    assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
+    sql("UPDATE devices SET team='Compta' WHERE tenant='alpha'")
+    tech_id=next(x['id'] for x in call('GET','/api/team',a)[1] if x['email']==address('alpha','tech'))
+    assert auth('team/access',a,id=tech_id,role='technician',site='Marseille')[0]==204
+    assert call('GET','/api/devices',tech)[0]==401
+    print('PASS: technician scope and immediate role revocation')
     revoke = '/api/devices/' + alpha[0]['id'] + '/revoke'
     assert call('POST', revoke, b)[0] == 404
     assert presence(winner) == 204
@@ -370,9 +467,9 @@ def check(folder, compose):
     print('PASS: password opt-in, tenant checks, wrong password and rate limiting')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
-        other_admin=signup('alpha','backup',auth('team/invite',a)[1]['code'])
+        other_admin=signup('alpha','backup',join_token(a,'alpha','backup'))
         if os.getenv('WEREMOTE_CONTROL_TEST')=='password':
-            standby=signup('alpha','second',auth('team/invite',a)[1]['code'])
+            standby=signup('alpha','second',join_token(a,'alpha','second'))
         page = browser.new_page(locale='fr-FR')
         page.on('pageerror',lambda err: print('browser error:',str(err)[:160]))
         page.context.add_cookies([dict(name='__Host-weremote',value=a,url='https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
@@ -680,7 +777,7 @@ def check(folder, compose):
         assert call('GET','/api/devices',a)[0]==401
         a=other_admin
         assert page.is_visible('#login') and not page.locator('tbody tr').count()
-        accounts_ui(browser,origin)
+        accounts_ui(browser,origin,mail)
         browser.close()
     assert presence(winner) == 403 and presence(other) == 204
     compose('restart', 'weremote')
@@ -690,7 +787,7 @@ def check(folder, compose):
     assert devices(a)[0]['alias']=='Accueil' and devices(a)[0]['site']=='Lyon'
     if os.getenv('WEREMOTE_CONTROL_TEST'):
         events=call('GET','/api/history',a)[1]
-        assert len(events)==1 and events[0]['operator']=='admin' and events[0]['ended'] and not events[0]['active']
+        assert len(events)==1 and events[0]['operator']==address('alpha') and events[0]['ended'] and not events[0]['active']
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204
@@ -707,11 +804,11 @@ if __name__ == '__main__':
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1',0))
             admin_port=reservation.getsockname()[1]
-        env = dict(os.environ, DIRECTORY_AUTH_KEY=secrets.token_hex(32), DIRECTORY_ORIGIN=f'http://localhost:{admin_port}', DB_ROOT=secrets.token_hex(32), DB_APP=secrets.token_hex(32),
+        env = dict(os.environ, SMTP_TEST_UID=str(os.getuid()), DIRECTORY_AUTH_KEY=secrets.token_hex(32), DIRECTORY_ORIGIN=f'http://localhost:{admin_port}', DB_ROOT=secrets.token_hex(32), DB_APP=secrets.token_hex(32),
                    DIRECTORY_TLS_DIR=path, DIRECTORY_TLS_GID=str(os.getgid()),
                    DIRECTORY_ADMIN_PORT=str(admin_port), DIRECTORY_PORT='0', DIRECTORY_BIND='127.0.0.1')
         base = ['docker', 'compose', '-p', PROJECT, '-f', 'compose.directory.yaml',
-                '-f', 'compose.directory.pem.yaml']
+                '-f', 'compose.directory.pem.yaml','-f','tests/compose.smtp.yaml']
         if env.get('WEREMOTE_BUILD_CA'):
             base.extend(['-f', 'compose.ca.yaml'])
 

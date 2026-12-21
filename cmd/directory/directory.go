@@ -99,7 +99,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
  decision_until,control_capable,coalesce(password_ready AND ready_until>now() AND revoked IS NULL AND expires>now(),false)
- FROM devices WHERE tenant=$1 ORDER BY hostname,id`, tenant)
+ FROM devices WHERE tenant=$1 AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group)
 	if internal(w, err) {
 		return
 	}
@@ -113,7 +113,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		devices = append(devices, dev)
 	}
 	if !internal(w, rows.Err()) {
-		reply(w, map[string]any{"tenant": tenant, "devices": devices, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
+		reply(w, map[string]any{"tenant": tenant, "devices": devices, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
@@ -201,6 +201,9 @@ func (d directory) admin() http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+		if r.URL.Path == "/" && r.URL.Query().Get("signup") == "1" && d.accounts != nil && d.accounts.policy.SiteKey != "" {
+			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com")
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if d.accounts != nil && !d.accounts.permit(w, r) {

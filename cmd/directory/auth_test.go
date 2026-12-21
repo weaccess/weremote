@@ -87,3 +87,58 @@ func TestAuthChallengeIsBoundAndSingleUse(t *testing.T) {
 		t.Error("expired ceremony accepted")
 	}
 }
+
+func TestEmailValidation(t *testing.T) {
+	for _, address := range []string{"alice@weaccess.fr", "prenom.nom+test@sub.example.org"} {
+		if !validEmail(address) {
+			t.Errorf("valid mailbox rejected %q", address)
+		}
+	}
+	for _, address := range []string{"admin", "test@localhost", "a@.example", "x@-bad.example", "foo@example.org\r\nTo: a@example.org", "Nom <a@example.org>", "foo@x..com", strings.Repeat("x", 65) + "@example.org"} {
+		if validEmail(address) {
+			t.Errorf("invalid mailbox accepted %q", address)
+		}
+	}
+}
+func TestPublicRegistrationPolicy(t *testing.T) {
+	for _, key := range []string{"SIGNUP", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET", "TRUST_BROWSER"} {
+		t.Setenv("DIRECTORY_"+key, "")
+	}
+	u, _ := url.Parse("https://console.example")
+	a := authService{origin: u}
+	if a.configure() == nil {
+		t.Fatal("HTTPS without mail delivery")
+	}
+	a.mail = &mailer{}
+	if a.configure() != nil || a.policy.Signup || a.policy.Trust {
+		t.Fatal("public defaults must deny signup and browser trust")
+	}
+	t.Setenv("DIRECTORY_SIGNUP", "open")
+	if a.configure() == nil {
+		t.Fatal("missing captcha")
+	}
+	t.Setenv("DIRECTORY_TURNSTILE_SITE_KEY", "public")
+	t.Setenv("DIRECTORY_TURNSTILE_SECRET", "secret")
+	if err := a.configure(); err != nil {
+		t.Fatal(err)
+	}
+	if a.acceptSignup(t.Context(), "") {
+		t.Fatal("missing proof accepted")
+	}
+}
+func TestSmtpRequiresTLS(t *testing.T) {
+	t.Setenv("DIRECTORY_SMTP_ADDR", "smtp.example.org:587")
+	t.Setenv("DIRECTORY_SMTP_FROM", "weremote@example.org")
+	t.Setenv("DIRECTORY_SMTP_USER", "test")
+	t.Setenv("DIRECTORY_SMTP_PASSWORD", "")
+	if _, err := configuredMailer(); err == nil {
+		t.Fatal("partial authentication settings")
+	}
+	t.Setenv("DIRECTORY_SMTP_PASSWORD", "test")
+	for _, mode := range []string{"none", "plain", "opportunistic"} {
+		t.Setenv("DIRECTORY_SMTP_TLS", mode)
+		if _, err := configuredMailer(); err == nil {
+			t.Errorf("insecure transport %s allowed", mode)
+		}
+	}
+}

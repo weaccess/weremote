@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image/png"
 	"io"
+	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -28,21 +33,26 @@ import (
 )
 
 type ceremony struct {
-	kind, tenant, login, secret string
-	invitation, session         []byte
-	web                         *wa.SessionData
-	until                       time.Time
+	kind, tenant, login, secret, purpose, adminID string
+	role, site, group                             string
+	codeHash                                      []byte
+	invitation, session                           []byte
+	web                                           *wa.SessionData
+	until                                         time.Time
 }
 type authService struct {
-	origin   *url.URL
-	box      cipher.AEAD
-	web      *wa.WebAuthn
-	mu       sync.Mutex
-	pending  map[string]ceremony
-	counters map[string]int
-	reset    time.Time
-	workers  chan struct{}
-	dummy    []byte
+	policy     registrationPolicy
+	origin     *url.URL
+	box        cipher.AEAD
+	web        *wa.WebAuthn
+	mu         sync.Mutex
+	pending    map[string]ceremony
+	counters   map[string]int
+	reset      time.Time
+	workers    chan struct{}
+	dummy      []byte
+	mail       *mailer
+	deliveries chan struct{}
 }
 
 func newAuth(origin, key string) (*authService, error) {
@@ -73,7 +83,7 @@ func newAuth(origin, key string) (*authService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &authService{origin: u, box: box, web: web, pending: make(map[string]ceremony), workers: make(chan struct{}, 4), dummy: dummy}, nil
+	return &authService{deliveries: make(chan struct{}, 4), origin: u, box: box, web: web, pending: make(map[string]ceremony), workers: make(chan struct{}, 4), dummy: dummy}, nil
 }
 
 // The tunnel and the dedicated TLS reverse proxy must preserve the configured
@@ -123,7 +133,7 @@ func (a *authService) begin(w http.ResponseWriter, c ceremony, data any) {
 	a.mu.Lock()
 	now := time.Now()
 	for k, item := range a.pending {
-		if !item.until.After(now) {
+		if !item.until.After(now) || (c.kind == "factor" && item.kind == "factor" && item.adminID == c.adminID) {
 			delete(a.pending, k)
 		}
 	}
@@ -166,8 +176,14 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 			fn(w, r)
 		})
 	}
+	mux.HandleFunc("GET /api/options", func(w http.ResponseWriter, r *http.Request) { reply(w, a.policy) })
 	mux.HandleFunc("GET /api/team", d.authenticated(d.team))
 	route("team/{action}", d.authenticated(d.manage))
+	route("request", d.requestLink)
+	route("migrate", d.requestLink)
+	route("bootstrap", d.requestLink)
+	route("confirm", d.confirmMigration)
+	route("factor", d.factor)
 	route("setup", d.setup)
 	route("signup", d.signup)
 	route("login", d.login)
@@ -176,6 +192,13 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 	route("register/start", d.authenticated(d.registerStart))
 	route("register/finish", d.authenticated(d.registerFinish))
 	route("remove", d.authenticated(d.removePasskeys))
+	route("forget", d.authenticated(func(w http.ResponseWriter, r *http.Request, _ string) {
+		if _, err := d.db.ExecContext(r.Context(), "DELETE FROM trusted_browsers WHERE admin_id=$1", current(r).ID); internal(w, err) {
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: trustCookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+		w.WriteHeader(204)
+	}))
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		_, err := d.db.ExecContext(r.Context(), "DELETE FROM console_sessions WHERE token_hash=$1", sessionHash(r))
 		if internal(w, err) {
@@ -189,7 +212,7 @@ func setCookie(w http.ResponseWriter, value string, age int) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: age})
 }
 
-func (d directory) session(w http.ResponseWriter, r *http.Request, id, method string) {
+func (d directory) session(w http.ResponseWriter, r *http.Request, id, method string, remember bool) {
 	token := randomHex(32)
 	tx, err := d.db.BeginTx(r.Context(), nil)
 	if internal(w, err) {
@@ -209,23 +232,41 @@ func (d directory) session(w http.ResponseWriter, r *http.Request, id, method st
 		w.WriteHeader(401)
 		return
 	}
+	if _, err = tx.Exec("DELETE FROM trusted_browsers WHERE expires<=now()"); internal(w, err) {
+		return
+	}
+	if remember && d.accounts.policy.Trust && (method == "email" || method == "totp") {
+		key := randomHex(32)
+		if _, err = tx.Exec("INSERT INTO trusted_browsers(token_hash,admin_id) VALUES($1,$2)", digest([]byte(key)), id); internal(w, err) {
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: trustCookie, Value: key, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: 7 * 86400})
+	}
 	if internal(w, tx.Commit()) {
 		return
 	}
+	log.Printf("security event=signin account=%s method=%s", id, method)
 	setCookie(w, token, 4*3600)
 	w.WriteHeader(204)
 }
 
-type signIn struct{ Tenant, Login, Password, Code, Invitation string }
+type signIn struct {
+	Tenant, Login, Password, Code, Email, Token, Language, Factor, ID, Role, Site, Group, Name, Captcha string
+	Trust, Force                                                                                        bool
+}
 
+func validLabel(s string) bool {
+	return s != "" && strings.TrimSpace(s) == s && utf8.RuneCountInString(s) <= 64 && strings.IndexFunc(s, unicode.IsControl) == -1
+}
 func readSignIn(w http.ResponseWriter, r *http.Request) (s signIn, ok bool) {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 6144))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&s) != nil || decoder.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
 		return s, false
 	}
 	s.Tenant = strings.ToLower(strings.TrimSpace(s.Tenant))
+	s.Email = strings.ToLower(strings.TrimSpace(s.Email))
 	s.Login = strings.ToLower(strings.TrimSpace(s.Login))
 	return s, true
 }
@@ -234,39 +275,22 @@ func (d directory) setup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !loginRE.MatchString(s.Login) {
+	if !tokenRE.MatchString(s.Token) {
 		w.WriteHeader(400)
 		return
 	}
-	var hash []byte
-	tenant := s.Tenant
-	if s.Invitation == "" {
-		if !slugRE.MatchString(tenant) {
-			w.WriteHeader(400)
-			return
-		}
-		var exists bool
-		err := d.db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM tenants WHERE slug=$1)", tenant).Scan(&exists)
-		if internal(w, err) {
-			return
-		}
-		if exists {
-			w.WriteHeader(409)
-			return
-		}
-	} else {
-		if !tokenRE.MatchString(s.Invitation) {
-			w.WriteHeader(400)
-			return
-		}
-		hash = digest([]byte(s.Invitation))
-		err := d.db.QueryRowContext(r.Context(), `SELECT tenant FROM admin_invites WHERE token_hash=$1 AND expires>now()
-   UNION ALL SELECT slug FROM tenants WHERE admin_hash=$1 AND NOT EXISTS(SELECT 1 FROM admins WHERE tenant=slug)`, hash).Scan(&tenant)
-		if err != nil {
-			w.WriteHeader(403)
-			return
-		}
+	hash := digest([]byte(s.Token))
+	l, err := d.getLink(r.Context(), hash)
+	if err != nil {
+		w.WriteHeader(403)
+		return
 	}
+	if l.Purpose == "migrate" {
+		reply(w, map[string]string{"purpose": l.Purpose, "email": l.Email, "tenant": l.Tenant})
+		return
+	}
+	tenant := l.Tenant
+	s.Login = l.Email
 	key, err := totp.Generate(totp.GenerateOpts{Issuer: "WeRemote", AccountName: tenant + "/" + s.Login})
 	if internal(w, err) {
 		return
@@ -279,8 +303,8 @@ func (d directory) setup(w http.ResponseWriter, r *http.Request) {
 	if internal(w, png.Encode(&buf, img)) {
 		return
 	}
-	d.accounts.begin(w, ceremony{kind: "signup", session: sessionHash(r), tenant: tenant, login: s.Login, invitation: hash, secret: key.Secret()},
-		map[string]string{"tenant": tenant, "secret": key.Secret(), "qr": base64.StdEncoding.EncodeToString(buf.Bytes())})
+	d.accounts.begin(w, ceremony{kind: "signup", purpose: l.Purpose, session: sessionHash(r), tenant: tenant, login: s.Login, invitation: hash, secret: key.Secret()},
+		map[string]string{"tenant": tenant, "email": l.Email, "purpose": l.Purpose, "secret": key.Secret(), "qr": base64.StdEncoding.EncodeToString(buf.Bytes())})
 }
 
 var sixDigits = regexp.MustCompile(`^[0-9]{6}$`)
@@ -306,66 +330,41 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, ok := d.accounts.take(r, "signup")
-	if !ok || utf8.RuneCountInString(s.Password) < 14 || len(s.Password) > 72 || strings.TrimSpace(s.Password) == "" {
+	if !ok || !validLabel(s.Name) || utf8.RuneCountInString(s.Password) < 14 || len(s.Password) > 72 || strings.TrimSpace(s.Password) == "" {
 		w.WriteHeader(400)
 		return
 	}
-	step := otpStep(c.secret, s.Code, time.Now())
-	if step < 0 {
-		w.WriteHeader(403)
+	if s.Factor != "totp" && s.Factor != "email" {
+		w.WriteHeader(400)
 		return
+	}
+	var encrypted []byte
+	id := randomHex(16)
+	var step int64
+	if s.Factor == "totp" {
+		step = otpStep(c.secret, s.Code, time.Now())
+		if step < 0 {
+			w.WriteHeader(403)
+			return
+		}
+		encrypted = d.accounts.box.Seal(nil, nil, []byte(c.secret), []byte(id))
 	}
 	password, err := bcrypt.GenerateFromPassword([]byte(s.Password), 12)
 	if internal(w, err) {
 		return
 	}
-	id := randomHex(16)
-	encrypted := d.accounts.box.Seal(nil, nil, []byte(c.secret), []byte(id))
 	tx, err := d.db.BeginTx(r.Context(), nil)
 	if internal(w, err) {
 		return
 	}
 	defer tx.Rollback()
-	owner := len(c.invitation) == 0
-	if owner {
-		if !d.accounts.allow("new-tenant", 10) {
-			w.WriteHeader(429)
-			return
-		}
-		_, err = tx.Exec("INSERT INTO tenants(slug) VALUES($1)", c.tenant)
-	} else {
-		// Lock the tenant before consuming either the single-use team invitation
-		// or the old organization key during migration. Never join just by name.
-		var locked string
-		err = tx.QueryRow("SELECT slug FROM tenants WHERE slug=$1 FOR UPDATE", c.tenant).Scan(&locked)
-		if err != nil {
-			w.WriteHeader(403)
-			return
-		}
-		res, e := tx.Exec(`UPDATE tenants SET admin_hash=NULL WHERE slug=$1 AND admin_hash=$2
-   AND NOT EXISTS(SELECT 1 FROM admins WHERE tenant=$1)`, c.tenant, c.invitation)
-		if internal(w, e) {
-			return
-		}
-		n, _ := res.RowsAffected()
-		owner = n == 1
-		if !owner {
-			err = tx.QueryRow("DELETE FROM admin_invites WHERE tenant=$1 AND token_hash=$2 AND expires>clock_timestamp() RETURNING tenant", c.tenant, c.invitation).Scan(&locked)
-			if err != nil {
-				w.WriteHeader(403)
-				return
-			}
-		} else {
-			if _, err = tx.Exec("DELETE FROM invitations WHERE tenant=$1", c.tenant); internal(w, err) {
-				return
-			}
-			if _, err = tx.Exec("UPDATE devices SET decision='cancelled',pin_hash=NULL WHERE tenant=$1 AND decision IN ('pending','confirming','approved')", c.tenant); internal(w, err) {
-				return
-			}
-		}
+	if c.purpose == "create" && !d.accounts.allow("new-tenant", 10) {
+		w.WriteHeader(429)
+		return
 	}
+	owner, err := consumeSignup(tx, &c)
 	if err == nil {
-		_, err = tx.Exec("INSERT INTO admins(id,tenant,login,password,otp,last_step,owner) VALUES($1,$2,$3,$4,$5,$6,$7)", id, c.tenant, c.login, password, encrypted, step, owner)
+		_, err = tx.Exec("INSERT INTO admins(id,tenant,login,password,otp,last_step,owner,email,full_name,role,scope_site,scope_team) VALUES($1,$2,$3,$4,$5,$6,$7,$3,$8,$9,$10,$11)", id, c.tenant, c.login, password, encrypted, step, owner, s.Name, c.role, c.site, c.group)
 	}
 	if err != nil {
 		w.WriteHeader(409)
@@ -374,7 +373,69 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 	if internal(w, tx.Commit()) {
 		return
 	}
-	d.session(w, r, id, "totp")
+	// The single-use link has just verified control of the mailbox.
+	d.session(w, r, id, s.Factor, false)
+}
+
+func (d directory) verifyPassword(w http.ResponseWriter, r *http.Request, s signIn, legacy bool) (string, bool) {
+	key := s.Email
+	if legacy {
+		key = s.Tenant + "/" + s.Login
+	}
+	if len(s.Password) > 72 || s.Password == "" {
+		w.WriteHeader(401)
+		return "", false
+	}
+	if !d.accounts.allow("login:"+key, 5) {
+		w.WriteHeader(429)
+		return "", false
+	}
+	var id string
+	var hash []byte
+	var err error
+	if legacy {
+		err = d.db.QueryRowContext(r.Context(), "SELECT id,password FROM admins WHERE email IS NULL AND tenant=$1 AND login=$2 AND NOT disabled", s.Tenant, s.Login).Scan(&id, &hash)
+	} else {
+		err = d.db.QueryRowContext(r.Context(), "SELECT id,password FROM admins WHERE email=$1 AND NOT disabled", s.Email).Scan(&id, &hash)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		hash = d.accounts.dummy
+	} else if internal(w, err) {
+		return "", false
+	}
+	if bcrypt.CompareHashAndPassword(hash, []byte(s.Password)) != nil || id == "" {
+		log.Print("security event=signin_failed")
+		w.WriteHeader(401)
+		return "", false
+	}
+	if legacy && !d.consumeOTP(r, id, s.Code) {
+		w.WriteHeader(401)
+		return "", false
+	}
+	return id, true
+}
+
+func (d directory) consumeOTP(r *http.Request, id, code string) bool {
+	var encrypted []byte
+	err := d.db.QueryRowContext(r.Context(), "SELECT otp FROM admins WHERE id=$1 AND NOT disabled", id).Scan(&encrypted)
+	if err != nil || len(encrypted) < d.accounts.box.Overhead() {
+		return false
+	}
+	seed, err := d.accounts.box.Open(nil, nil, encrypted, []byte(id))
+	if err != nil {
+		return false
+	}
+	step := otpStep(string(seed), code, time.Now())
+	clear(seed)
+	if step < 0 {
+		return false
+	}
+	res, err := d.db.ExecContext(r.Context(), "UPDATE admins SET last_step=$2 WHERE id=$1 AND NOT disabled AND last_step<$2", id, step)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n == 1
 }
 
 func (d directory) login(w http.ResponseWriter, r *http.Request) {
@@ -382,43 +443,70 @@ func (d directory) login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !slugRE.MatchString(s.Tenant) || !loginRE.MatchString(s.Login) || len(s.Password) > 72 || !sixDigits.MatchString(s.Code) {
+	if !validEmail(s.Email) || s.Tenant != "" || s.Login != "" {
+		w.WriteHeader(400)
+		return
+	}
+	id, ok := d.verifyPassword(w, r, s, false)
+	if !ok {
+		return
+	}
+	if !s.Force && d.trusted(r, id) {
+		d.session(w, r, id, "trusted", false)
+		return
+	}
+	var byMail bool
+	if err := d.db.QueryRowContext(r.Context(), "SELECT otp IS NULL FROM admins WHERE id=$1 AND email=$2 AND NOT disabled", id, s.Email).Scan(&byMail); err != nil {
 		w.WriteHeader(401)
 		return
 	}
-	if !d.accounts.allow("login:"+s.Tenant+"/"+s.Login, 5) {
-		w.WriteHeader(429)
+	c := ceremony{kind: "factor", adminID: id, session: sessionHash(r), purpose: "totp"}
+	if byMail {
+		if d.accounts.mail == nil {
+			w.WriteHeader(503)
+			return
+		}
+		if !d.accounts.allow("mfa:"+id, 3) {
+			w.WriteHeader(429)
+			return
+		}
+		n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+		if internal(w, err) {
+			return
+		}
+		code := fmt.Sprintf("%06d", n)
+		c.purpose = "email"
+		c.codeHash = digest([]byte(code))
+		if d.accounts.mail.send(s.Email, "", "factor", code, s.Language == "en") != nil {
+			w.WriteHeader(503)
+			return
+		}
+	}
+	d.accounts.begin(w, c, map[string]string{"factor": c.purpose})
+}
+
+func (d directory) factor(w http.ResponseWriter, r *http.Request) {
+	s, ok := readSignIn(w, r)
+	if !ok {
 		return
 	}
-	var id string
-	var hash, encrypted []byte
-	err := d.db.QueryRowContext(r.Context(), "SELECT id,password,otp FROM admins WHERE tenant=$1 AND login=$2 AND NOT disabled", s.Tenant, s.Login).Scan(&id, &hash, &encrypted)
-	if errors.Is(err, sql.ErrNoRows) {
-		hash = d.accounts.dummy
-	} else if internal(w, err) {
-		return
-	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(s.Password)) != nil || id == "" || len(encrypted) < d.accounts.box.Overhead() {
+	c, ok := d.accounts.take(r, "factor")
+	if !ok || !sixDigits.MatchString(s.Code) {
 		w.WriteHeader(401)
 		return
 	}
-	seed, err := d.accounts.box.Open(nil, nil, encrypted, []byte(id))
-	if internal(w, err) {
-		return
+	switch c.purpose {
+	case "totp":
+		ok = d.consumeOTP(r, c.adminID, s.Code)
+	case "email":
+		ok = subtle.ConstantTimeCompare(c.codeHash, digest([]byte(s.Code))) == 1
+	default:
+		ok = false
 	}
-	step := otpStep(string(seed), s.Code, time.Now())
-	clear(seed)
-	if step < 0 {
+	if !ok {
+		log.Printf("security event=mfa_failed account=%s", c.adminID)
 		w.WriteHeader(401)
 		return
 	}
-	res, err := d.db.ExecContext(r.Context(), "UPDATE admins SET last_step=$2 WHERE id=$1 AND NOT disabled AND last_step<$2", id, step)
-	if internal(w, err) {
-		return
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		w.WriteHeader(401)
-		return
-	}
-	d.session(w, r, id, "totp")
+	d.session(w, r, c.adminID, c.purpose, s.Trust)
 }

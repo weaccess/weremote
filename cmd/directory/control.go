@@ -20,7 +20,7 @@ import (
 type controlSlot struct{ active atomic.Pointer[control] }
 type control struct {
 	tenant, device, id string
-	viewer             []byte
+	viewer, session    []byte
 	hub                *agent.Hub
 	ice                gateway.ICE
 	display            displaySize
@@ -32,7 +32,8 @@ type control struct {
 
 const permitted = ` request_id=$1 AND fingerprint=$2 AND viewer_hash IS NOT NULL
  AND EXISTS (SELECT 1 FROM console_sessions s JOIN admins a ON a.id=s.admin_id
- WHERE s.token_hash=devices.console_session AND NOT a.disabled AND a.tenant=devices.tenant AND s.expires>clock_timestamp())
+ WHERE s.token_hash=devices.console_session AND NOT a.disabled AND a.tenant=devices.tenant
+ AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))) AND s.expires>clock_timestamp())
  AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
  AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
 
@@ -62,7 +63,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	c := &control{id: id, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
 	err := d.db.QueryRowContext(ctx, `UPDATE devices SET control_used=true WHERE `+permitted+`
- AND NOT control_used RETURNING tenant,id,viewer_hash`, id, fp).Scan(&c.tenant, &c.device, &c.viewer)
+ AND NOT control_used RETURNING tenant,id,viewer_hash,console_session`, id, fp).Scan(&c.tenant, &c.device, &c.viewer, &c.session)
 	if err != nil {
 		w.WriteHeader(403)
 		return
@@ -86,7 +87,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	}
 	defer d.pilot.active.Store(nil)
 	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
- SELECT d.tenant,d.id,d.request_id,a.login FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
+ SELECT d.tenant,d.id,d.request_id,coalesce(a.email,a.login) FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
  JOIN admins a ON s.admin_id=a.id WHERE d.tenant=$1 AND d.id=$2 AND d.request_id=$3`, c.tenant, c.device, id); err != nil {
 		w.WriteHeader(500)
 		return
@@ -150,7 +151,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 
 func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
 	c := d.pilot.active.Load()
-	if c == nil || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
+	if c == nil || subtle.ConstantTimeCompare(c.session, sessionHash(r)) != 1 || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
 		subtle.ConstantTimeCompare(digest([]byte(r.Header.Get("X-WeRemote-Viewer"))), c.viewer) != 1 {
 		w.WriteHeader(404)
 		return

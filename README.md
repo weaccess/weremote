@@ -1,5 +1,9 @@
 # WeRemote
 
+## Console et comptes
+
+Avant la mise à jour, [configurer le SMTP et migrer les identifiants](docs/comptes.md). La connexion utilise l’adresse e-mail et un code (application ou e-mail), ou une clé d’accès. Le propriétaire invite les membres depuis **Utilisateurs**. [Revue de sécurité préalable à toute exposition publique](docs/securite-console.md).
+
 ## Prise en main depuis l’annuaire
 
 Dans l’annuaire, **Se connecter** envoie une demande au poste. Après un clic sur **Partager**, Windows affiche un code à usage unique que l’administrateur saisit dans le navigateur. Le [guide du POC Windows](docs/controle.md) détaille les deux redirections SSH, les profils vidéo, le choix du moniteur, le zoom et les autorisations de partage du son et du texte.
@@ -14,7 +18,7 @@ Le [guide du test de consentement](docs/consentement.md) décrit le panneau Wind
 
 ## Annuaire multi-tenant · Étape 4B
 
-Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Les [comptes individuels et les organisations](docs/comptes.md) se créent dans la console, avec une application d’authentification et des clés d’accès facultatives. La console reste privée pendant le pilote. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.
+Le [guide de déploiement de l’annuaire](docs/annuaire.md) décrit le contrôleur Docker Compose, PostgreSQL, la console d’administration et l’inscription depuis le [fork Windows](https://github.com/weaccess/tailremote/tree/weremote). Les [comptes individuels et les organisations](docs/comptes.md) se créent dans la console, avec vérification de l’adresse et double authentification. La console reste privée pendant le pilote. Les codes d’enrôlement sont à usage unique et les certificats de poste sont révocables. La commande de présence fonctionne au premier plan, sans accès au bureau.
 
 Pour le paquet complet avec lanceur en ligne de commande, choisir l’artefact **tailremote-weremote-windows-x64-unsigned** dans [GitHub Actions](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml). Le ZIP officiel de référence ne contient pas les commandes WeRemote.
 

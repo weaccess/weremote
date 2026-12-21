@@ -1,0 +1,247 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"time"
+)
+
+// A link has a single server-side purpose. The confirmation form cannot
+// choose the recipient, tenant or role.
+type emailLink struct {
+	Purpose           string
+	Tenant            string
+	Email             string
+	AdminID           string
+	Role, Site, Group string
+}
+
+func (d directory) requestLink(w http.ResponseWriter, r *http.Request) {
+	s, ok := readSignIn(w, r)
+	if !ok {
+		return
+	}
+	if !validEmail(s.Email) {
+		w.WriteHeader(400)
+		return
+	}
+	link := emailLink{Email: s.Email, Tenant: s.Tenant, Purpose: "create", Role: "admin"}
+	switch r.URL.Path {
+	case "/api/auth/migrate":
+		if !slugRE.MatchString(s.Tenant) || !loginRE.MatchString(s.Login) {
+			w.WriteHeader(400)
+			return
+		}
+		id, ok := d.verifyPassword(w, r, s, true)
+		if !ok {
+			return
+		}
+		link.Purpose, link.AdminID = "migrate", id
+	case "/api/auth/bootstrap":
+		// Only for the original private pilot, never the public HTTPS UI.
+		if d.accounts.origin.Scheme != "http" || !tokenRE.MatchString(s.Token) {
+			w.WriteHeader(403)
+			return
+		}
+		err := d.db.QueryRowContext(r.Context(), `SELECT slug FROM tenants WHERE admin_hash=$1
+      AND NOT EXISTS(SELECT 1 FROM admins WHERE tenant=slug)`, digest([]byte(s.Token))).Scan(&link.Tenant)
+		if err != nil {
+			w.WriteHeader(403)
+			return
+		}
+		link.Purpose = "bootstrap"
+	default:
+		if !d.accounts.acceptSignup(r.Context(), s.Captcha) {
+			w.WriteHeader(403)
+			return
+		}
+		if !slugRE.MatchString(s.Tenant) {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	d.issueLink(w, r, link, s.Language == "en")
+}
+
+func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink, english bool) {
+	a := d.accounts
+	if a.mail == nil {
+		w.WriteHeader(503)
+		return
+	}
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if !a.allow("mail:ip:"+ip, 20) || !a.allow("mail:total", 60) {
+		w.WriteHeader(429)
+		return
+	}
+	public := l.Purpose == "create"
+	if public {
+		select {
+		case a.deliveries <- struct{}{}:
+		default:
+			w.WriteHeader(429)
+			return
+		}
+		// Keep the response independent of account existence and SMTP latency.
+		go func() {
+			defer func() { <-a.deliveries }()
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			if status := d.deliver(ctx, nil, l, english); status >= 500 {
+				log.Print("Erreur de distribution du lien d’inscription")
+			}
+		}()
+		w.WriteHeader(204)
+		return
+	}
+	status := d.deliver(r.Context(), r, l, english)
+	if l.Purpose == "invite" {
+		log.Printf("security event=team_invite tenant=%s actor=%s status=%d", l.Tenant, current(r).ID, status)
+	}
+	w.WriteHeader(status)
+}
+
+func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, english bool) int {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 503
+	}
+	defer tx.Rollback()
+	if l.Purpose == "invite" {
+		if authorizeTx(tx, r, l.Tenant) != nil {
+			return 401
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM email_links WHERE expires<=now()"); err != nil {
+		return 503
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM mail_limits WHERE started<=now()-interval '1 hour'"); err != nil {
+		return 503
+	}
+	// Throttle across reboots. Public requests cannot exhaust the private
+	// invitation quota for a mailbox by requesting a new organization.
+	res, err := tx.ExecContext(ctx, `INSERT INTO mail_limits(address_hash) VALUES ($1)
+  ON CONFLICT(address_hash) DO UPDATE SET attempts=mail_limits.attempts+1,last_sent=now()
+  WHERE mail_limits.attempts<3 AND mail_limits.last_sent<=now()-interval '1 minute'`, digest([]byte(l.Purpose+":"+l.Email)))
+	if err != nil {
+		return 503
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 429
+	}
+	var unavailable bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM admins WHERE email=$1)
+    OR ($2='create' AND EXISTS(SELECT 1 FROM tenants WHERE slug=$3))`, l.Email, l.Purpose, l.Tenant).Scan(&unavailable)
+	if err != nil {
+		return 503
+	}
+	if unavailable {
+		if l.Purpose == "create" {
+			_ = tx.Commit()
+			return 204
+		}
+		return 409
+	}
+	if l.Purpose == "invite" {
+		if _, err = tx.ExecContext(ctx, "DELETE FROM email_links WHERE purpose='invite' AND tenant=$1 AND email=$2", l.Tenant, l.Email); err != nil {
+			return 503
+		}
+	}
+	token := randomHex(32)
+	hash := digest([]byte(token))
+	_, err = tx.ExecContext(ctx, `INSERT INTO email_links(token_hash,purpose,tenant,email,admin_id,role,scope_site,scope_team)
+ VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8)`, hash, l.Purpose, l.Tenant, l.Email, l.AdminID, l.Role, l.Site, l.Group)
+	if err != nil || tx.Commit() != nil {
+		return 503
+	}
+	if err = d.accounts.mail.send(l.Email, l.Tenant, l.Purpose, d.accounts.origin.String()+"/#activate="+token, english); err != nil {
+		clean, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_, _ = d.db.ExecContext(clean, "DELETE FROM email_links WHERE token_hash=$1", hash)
+		log.Print("Envoi SMTP impossible, vérifier la configuration et le certificat du relais")
+		return 503
+	}
+	return 204
+}
+
+func (d directory) confirmMigration(w http.ResponseWriter, r *http.Request) {
+	s, ok := readSignIn(w, r)
+	if !ok {
+		return
+	}
+	if !tokenRE.MatchString(s.Token) {
+		w.WriteHeader(400)
+		return
+	}
+	tx, err := d.db.BeginTx(r.Context(), nil)
+	if internal(w, err) {
+		return
+	}
+	defer tx.Rollback()
+	var id string
+	err = tx.QueryRow(`WITH link AS (DELETE FROM email_links WHERE token_hash=$1 AND purpose='migrate'
+   AND expires>clock_timestamp() RETURNING admin_id,email,tenant)
+ UPDATE admins a SET email=link.email FROM link WHERE a.id=link.admin_id AND a.tenant=link.tenant
+ AND a.email IS NULL AND NOT a.disabled RETURNING a.id`, digest([]byte(s.Token))).Scan(&id)
+	if err != nil {
+		w.WriteHeader(409)
+		return
+	}
+	if _, err = tx.Exec("DELETE FROM console_sessions WHERE admin_id=$1", id); internal(w, err) {
+		return
+	}
+	if !internal(w, tx.Commit()) {
+		w.WriteHeader(204)
+	}
+}
+
+func (d directory) getLink(ctx context.Context, hash []byte) (emailLink, error) {
+	var l emailLink
+	err := d.db.QueryRowContext(ctx, `SELECT purpose,tenant,email FROM email_links
+ WHERE token_hash=$1 AND expires>now()`, hash).Scan(&l.Purpose, &l.Tenant, &l.Email)
+	if (l.Purpose == "create" && !d.accounts.policy.Signup) || (l.Purpose == "bootstrap" && d.accounts.origin.Scheme != "http") {
+		return l, sql.ErrNoRows
+	}
+	return l, err
+}
+
+// All final checks and link consumption are in the same transaction. An
+// invitation can be withdrawn even after a recipient has scanned the QR.
+func consumeSignup(tx *sql.Tx, c *ceremony) (bool, error) {
+	if c.purpose != "create" {
+		var tenant string
+		if err := tx.QueryRow("SELECT slug FROM tenants WHERE slug=$1 FOR UPDATE", c.tenant).Scan(&tenant); err != nil {
+			return false, err
+		}
+	}
+	var purpose string
+	err := tx.QueryRow(`DELETE FROM email_links WHERE token_hash=$1 AND tenant=$2 AND email=$3
+ AND purpose=$4 AND expires>clock_timestamp() RETURNING purpose,role,scope_site,scope_team`, c.invitation, c.tenant, c.login, c.purpose).Scan(&purpose, &c.role, &c.site, &c.group)
+	if err != nil {
+		return false, err
+	}
+	switch purpose {
+	case "create":
+		_, err = tx.Exec("INSERT INTO tenants(slug) VALUES($1)", c.tenant)
+		return true, err
+	case "invite":
+		return false, nil
+	case "bootstrap":
+		var tenant string
+		err = tx.QueryRow(`UPDATE tenants SET admin_hash=NULL WHERE slug=$1 AND admin_hash IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM admins WHERE tenant=$1) RETURNING slug`, c.tenant).Scan(&tenant)
+		if err != nil {
+			return false, err
+		}
+		if _, err = tx.Exec("DELETE FROM invitations WHERE tenant=$1", c.tenant); err != nil {
+			return false, err
+		}
+		_, err = tx.Exec("UPDATE devices SET decision='cancelled',pin_hash=NULL WHERE tenant=$1 AND decision IN ('pending','confirming','approved')", c.tenant)
+		return true, err
+	}
+	return false, errors.New("invalid link purpose")
+}

@@ -241,8 +241,8 @@ async function refresh() {
   $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();
 }
-const account=authentication(async()=>{generation++;await refresh();},refresh);
-refresh();
+const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
+account.start();
 $('invite').onclick = async () => {
   $('invite').disabled = true;
   const data = await api('invitations','POST');

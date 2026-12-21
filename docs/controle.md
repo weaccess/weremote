@@ -4,7 +4,7 @@ Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le 
 
 ## Mettre à jour le contrôleur existant
 
-Sauvegarder la configuration et la base avant la mise à jour. Conserver les volumes et sauvegarder à nouveau `.env.directory` après le démarrage pour conserver la clé de chiffrement des secrets TOTP. Sur le VPS, lancer les commandes suivantes.
+Sauvegarder la configuration et la base avant la mise à jour. [Configurer le SMTP et préparer la migration des comptes](comptes.md) avant de relancer le service. Conserver les volumes et sauvegarder à nouveau `.env.directory` après le démarrage pour conserver la clé de chiffrement des secrets TOTP. Sur le VPS, lancer les commandes suivantes.
 
 ```bash
 cd /srv/weremote

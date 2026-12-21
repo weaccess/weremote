@@ -99,7 +99,7 @@ func (d directory) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 			return nil, errors.New("invalid handle")
 		}
 		var key wa.Credential
-		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.login,a.tenant,p.credential
+		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,coalesce(a.email,a.login),a.tenant,p.credential
     FROM admins a JOIN passkeys p ON p.admin_id=a.id WHERE a.id=$1 AND p.id=$2 AND NOT a.disabled`, string(handle), rawID).Scan(&u.ID, &u.Login, &u.Tenant, &stored)
 		if err != nil || json.Unmarshal(stored, &key) != nil || !bytes.Equal(rawID, key.ID) {
 			return nil, errors.New("unknown credential")
@@ -125,7 +125,7 @@ func (d directory) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
-	d.session(w, r, u.ID, "passkey")
+	d.session(w, r, u.ID, "passkey", false)
 }
 
 func (d directory) removePasskeys(w http.ResponseWriter, r *http.Request, _ string) {
@@ -139,6 +139,9 @@ func (d directory) removePasskeys(w http.ResponseWriter, r *http.Request, _ stri
 		return
 	}
 	defer tx.Rollback()
+	if _, err = tx.Exec("DELETE FROM trusted_browsers WHERE admin_id=$1", p.ID); internal(w, err) {
+		return
+	}
 	if _, err = tx.Exec("DELETE FROM passkeys WHERE admin_id=$1", p.ID); internal(w, err) {
 		return
 	}

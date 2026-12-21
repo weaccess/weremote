@@ -1,0 +1,18 @@
+services:
+  smtp:
+    image: postgres:17-alpine
+    entrypoint: ["/data/smtp-test"]
+    user: "${SMTP_TEST_UID}:${DIRECTORY_TLS_GID}"
+    volumes:
+      - ${DIRECTORY_TLS_DIR}:/data:ro
+      - ${DIRECTORY_TLS_DIR}/mail:/mail
+  weremote:
+    environment:
+      SSL_CERT_FILE: /data/server.crt
+      DIRECTORY_SMTP_ADDR: smtp:2525
+      DIRECTORY_SMTP_USER: test
+      DIRECTORY_SMTP_PASSWORD: test
+      DIRECTORY_SMTP_TLS: starttls
+      DIRECTORY_SMTP_FROM: weremote@weaccess.fr
+      DIRECTORY_SIGNUP: open
+      DIRECTORY_TRUST_BROWSER: "true"

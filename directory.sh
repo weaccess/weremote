@@ -14,6 +14,7 @@ if [ "${1:-}" = init ]; then
   app=$(openssl rand -hex 32)
   set -C
   printf '%s\n' "$tls" "DB_ROOT=$root" "DB_APP=$app" "DIRECTORY_AUTH_KEY=$(openssl rand -hex 32)" >.env.directory
+  cat infrastructure/directory.env.example >>.env.directory
   exit
 fi
 [ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }

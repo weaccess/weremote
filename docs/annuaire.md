@@ -18,7 +18,7 @@ docker ps --format '{{.Names}}  {{.Ports}}'
 ss -ltn | grep -E ':(443|8443|9443|28788) ' || true
 ```
 
-Choisir **une seule** des deux options ci-dessous. Le script `init` crée une fois le fichier privé `.env.directory` avec des mots de passe aléatoires. Le sauvegarder avec la base PostgreSQL et les certificats. Ne pas le publier ni le régénérer pour une mise à jour.
+Choisir **une seule** des deux options ci-dessous. Le script `init` crée une fois le fichier privé `.env.directory` avec des mots de passe aléatoires. Avant le premier démarrage, [configurer le relais SMTP](comptes.md#configuration-smtp). Sauvegarder le fichier avec la base PostgreSQL et les certificats. Ne pas le publier ni le régénérer pour une mise à jour.
 
 ### Option 1 · HTTPS automatique si TCP 443 est disponible
 
@@ -58,7 +58,7 @@ L'interface d'administration est publiée exclusivement sur `127.0.0.1:28788` du
 ssh -N -o ExitOnForwardFailure=yes -p 32133 -L 28788:127.0.0.1:28788 codex@adresse-du-vps
 ```
 
-Ouvrir [la console](http://localhost:28788/) et choisir **Créer un compte**. Pour une organisation déjà présente, utiliser **Invitation ou ancienne clé d’administration**. **Ne pas donner le compte SSH Docker aux clients.** Il permet d’administrer toutes les organisations. Pendant le pilote, réserver ce tunnel à l’exploitant de confiance. Pour la vidéo, ajouter [la redirection TURN](controle.md).
+Ouvrir [la console](http://localhost:28788/) et choisir **Créer un compte**. Pour une organisation déjà présente, suivre [la procédure de migration](comptes.md#migration-du-pilote). **Ne pas donner le compte SSH Docker aux clients.** Il permet d’administrer toutes les organisations. Pendant le pilote, réserver ce tunnel à l’exploitant de confiance. Pour la vidéo, ajouter [la redirection TURN](controle.md).
 
 ## Inscrire WIN10-TEST
 
@@ -109,4 +109,4 @@ Après « Poste enregistré », lancer uniquement `.\tailremote.com weremote onl
 
 ## Tests
 
-`make test` vérifie les protections des routes. `python3 tests/directory.py` lance un projet Compose temporaire isolé sur la boucle locale avec OpenSSL, PostgreSQL, Chromium et Playwright. Il teste la migration, l’isolation des organisations, les invitations, la connexion TOTP et WebAuthn, la concurrence sur un code, la révocation et le redémarrage. Les données de ce test sont supprimées à la fin. Le workflow Windows teste séparément le binaire du fork contre un serveur TLS local temporaire sur une machine GitHub éphémère.
+`make test` vérifie les protections des routes. `python3 tests/directory.py` lance un projet Compose temporaire isolé sur la boucle locale avec Go, OpenSSL, PostgreSQL, un serveur SMTP local de test, Chromium et Playwright. Il teste la migration, l’isolation des organisations, les invitations, la connexion TOTP et WebAuthn, la concurrence sur un code, la révocation et le redémarrage. Les données de ce test sont supprimées à la fin. Le workflow Windows teste séparément le binaire du fork contre un serveur TLS local temporaire sur une machine GitHub éphémère.

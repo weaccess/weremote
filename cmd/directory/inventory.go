@@ -67,7 +67,7 @@ func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string
         coalesce(ended IS NULL AND request_id=request AND decision='approved' AND ready_until>now()
         AND decision_until>now() AND revoked IS NULL AND expires>now(),false)
         FROM connections c JOIN devices d ON d.tenant=c.tenant AND d.id=c.device
-        WHERE c.tenant=$1 AND ($2='' OR c.device=$2) ORDER BY started DESC LIMIT 100`, tenant, r.URL.Query().Get("device"))
+        WHERE c.tenant=$1 AND ($3<>'technician' OR (d.site=$4 AND d.site<>'' AND ($5='' OR d.team=$5))) AND ($2='' OR c.device=$2) ORDER BY started DESC LIMIT 100`, tenant, r.URL.Query().Get("device"), current(r).Role, current(r).Site, current(r).Group)
 	if internal(w, err) {
 		return
 	}
