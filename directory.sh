@@ -20,6 +20,7 @@ fi
 [ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }
 compose(){
   # Apply overrides after the base file.
+  if grep -q '^DIRECTORY_DB_HOST=' .env.directory; then set -- -f compose.directory.external-db.yaml "$@"; fi
   if grep -q '^DIRECTORY_TLS_DIR=' .env.directory; then set -- -f compose.directory.pem.yaml "$@"; fi
   if [ -n "${WEREMOTE_BUILD_CA:-}" ]; then set -- -f compose.ca.yaml "$@"; fi
   docker compose --env-file .env.directory -f compose.directory.yaml "$@"

@@ -14,5 +14,5 @@ services:
       DIRECTORY_SMTP_PASSWORD: test
       DIRECTORY_SMTP_TLS: starttls
       DIRECTORY_SMTP_FROM: weremote@weaccess.fr
-      DIRECTORY_SIGNUP: open
+      DIRECTORY_SIGNUP: ${DIRECTORY_SIGNUP:-open}
       DIRECTORY_TRUST_BROWSER: "true"

@@ -47,6 +47,10 @@ Le pilote ne permet pas encore la récupération autonome d’un mot de passe ou
 
 Le propriétaire ouvre **Utilisateurs** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
 
+Dès qu’un membre invité termine son inscription, le propriétaire de son organisation reçoit un courriel avec l’adresse du membre, le rôle attribué et la date d’activation en UTC. Une invitation en attente ou annulée ne déclenche aucun avis. Le message suit la langue du propriétaire à la création de son compte (français par défaut pour les comptes existants).
+
+La base enregistre l’avis dans la même transaction que le compte. Si le relais SMTP échoue, l’activation reste valable et le contrôleur effectue jusqu’à six tentatives au total dans les 24 heures. Les échecs apparaissent sous `member_notice_failed` dans les journaux. Une réponse SMTP perdue peut entraîner un doublon.
+
 | Rôle | Parc et interventions | Administration |
 |---|---|---|
 | Propriétaire | Toute l’organisation | Comptes, droits et parc |

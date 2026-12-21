@@ -30,7 +30,7 @@ Lancer le fichier téléchargé avec le même compte Windows. La fenêtre affich
 ```
 
 - **Profil déjà inscrit** — Le serveur enregistré est affiché sous la carte WeRemote. Utiliser le même compte Windows qu’à l’inscription. Si la fenêtre affiche les champs d’inscription de façon inattendue, vérifier le profil Windows et la version du client avant toute autre action.
-- **Nouveau profil** — Dans la console d’administration de la bonne organisation, cliquer sur **Ajouter un poste**. Dans la fenêtre Windows, vérifier ou modifier le serveur HTTPS, par exemple `annuaire.weaccess.pro` ou `serveur.exemple.fr:9443`. Ne pas saisir le préfixe `https://`. Coller le code d’inscription de 64 caractères dans le champ masqué puis cliquer sur **Inscrire ce poste**. Le code est à usage unique et valable dix minutes.
+- **Nouveau profil** — Dans la console d’administration de la bonne organisation, cliquer sur **Ajouter un poste**. Dans la fenêtre Windows, vérifier ou modifier le serveur HTTPS, par exemple `directory.remote.weaccess.pro` ou `serveur.exemple.fr:9443`. Ne pas saisir le préfixe `https://`. Coller le code d’inscription de 64 caractères dans le champ masqué puis cliquer sur **Inscrire ce poste**. Le code est à usage unique et valable dix minutes.
 
 Activer l’interrupteur dans la carte **WeRemote** et attendre **Prêt**. L’organisation est renvoyée par le contrôleur après vérification du certificat. Vérifier son nom. La commande historique `weremote online` signale uniquement la présence. La confirmation locale nécessite la fenêtre graphique.
 

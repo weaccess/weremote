@@ -364,7 +364,10 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, err := consumeSignup(tx, &c)
 	if err == nil {
-		_, err = tx.Exec("INSERT INTO admins(id,tenant,login,password,otp,last_step,owner,email,full_name,role,scope_site,scope_team) VALUES($1,$2,$3,$4,$5,$6,$7,$3,$8,$9,$10,$11)", id, c.tenant, c.login, password, encrypted, step, owner, s.Name, c.role, c.site, c.group)
+		_, err = tx.Exec("INSERT INTO admins(id,tenant,login,password,otp,last_step,owner,email,full_name,role,scope_site,scope_team,locale) VALUES($1,$2,$3,$4,$5,$6,$7,$3,$8,$9,$10,$11,CASE WHEN $12='en' THEN 'en' ELSE 'fr' END)", id, c.tenant, c.login, password, encrypted, step, owner, s.Name, c.role, c.site, c.group, s.Language)
+	}
+	if err == nil && c.purpose == "invite" {
+		_, err = tx.Exec("INSERT INTO member_notices(member_id,role) VALUES($1,$2)", id, c.role)
 	}
 	if err != nil {
 		w.WriteHeader(409)

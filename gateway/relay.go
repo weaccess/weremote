@@ -41,12 +41,23 @@ func Start(publishedPort uint16) (*Relay, ICE, error) {
 	if err != nil {
 		return nil, ICE{}, err
 	}
-	r := &Relay{}
 	advertised := ln.Addr().String()
 	if publishedPort != 0 {
 		advertised = net.JoinHostPort(loopback, strconv.Itoa(int(publishedPort)))
 	}
-	ice := ICE{"turn:" + advertised + "?transport=tcp", rand.Text(), rand.Text()}
+	return start(ln, "turn:"+advertised+"?transport=tcp")
+}
+
+// StartTLS receives already authenticated TLS transports from the shared
+// listener. TURN credentials and local UDP restrictions remain per session.
+func StartTLS(ln net.Listener, publicAddress string) (*Relay, ICE, error) {
+	return start(ln, "turns:"+publicAddress+"?transport=tcp")
+}
+
+func start(ln net.Listener, uri string) (*Relay, ICE, error) {
+	r := &Relay{}
+	ice := ICE{uri, rand.Text(), rand.Text()}
+	var err error
 	r.server, err = turn.NewServer(turn.ServerConfig{
 		Realm: realm,
 		AuthHandler: func(user, domain string, _ net.Addr) ([]byte, bool) {

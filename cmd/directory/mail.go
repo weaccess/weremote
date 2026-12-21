@@ -97,6 +97,13 @@ func (m *mailer) send(to, tenant, purpose, link string, english bool) error {
 			body = "Your WeRemote sign-in code is " + link + ". It expires in 5 minutes and can be used once. Never share this code."
 		}
 	}
+	return m.deliver(to, subject, body)
+}
+
+func (m *mailer) deliver(to, subject, body string) error {
+	if !validEmail(to) {
+		return errors.New("invalid recipient")
+	}
 	var msg strings.Builder
 	fmt.Fprintf(&msg, "From: WeRemote <%s>\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", m.from, to, time.Now().Format(time.RFC1123Z), mime.QEncoding.Encode("UTF-8", subject))
 	enc := quotedprintable.NewWriter(&msg)

@@ -152,3 +152,15 @@ CREATE TABLE IF NOT EXISTS trusted_browsers(
  expires timestamptz NOT NULL DEFAULT (now()+interval '7 days')
 );
 CREATE INDEX IF NOT EXISTS trusted_admin ON trusted_browsers(admin_id);
+
+-- A notification exists only if the invited account was committed. There is
+-- one event per member, independent of SMTP availability or browser retries.
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS locale text NOT NULL DEFAULT 'fr';
+CREATE TABLE IF NOT EXISTS member_notices (
+ member_id text PRIMARY KEY REFERENCES admins(id),
+ role text NOT NULL,
+ activated timestamptz NOT NULL DEFAULT now(),
+ due timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS member_notices_due ON member_notices(due);

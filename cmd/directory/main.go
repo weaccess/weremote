@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"database/sql"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -70,17 +71,52 @@ func main() {
 	}
 	var crt, key string
 	config := &tls.Config{}
-	if host := os.Getenv("DIRECTORY_HOST"); host != "" {
-		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(host), Cache: autocert.DirCache("/data/acme")}
+	host := os.Getenv("DIRECTORY_HOST")
+	names := []string{host}
+	if relay := os.Getenv("DIRECTORY_RELAY_HOST"); relay != "" {
+		d.shared, err = sharedConfig(d.accounts.origin, host, relay, os.Getenv("DIRECTORY_LEGACY_HOST"), os.Getenv("DIRECTORY_ALLOWED_CIDRS"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		names = d.shared.names()
+	}
+	if host != "" && os.Getenv("DIRECTORY_USE_PEM") != "true" {
+		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(names...), Cache: autocert.DirCache("/data/acme")}
 		config = m.TLSConfig()
 	} else {
 		crt, key = "/data/server.crt", "/data/server.key"
+		if d.shared != nil {
+			cert, err := tls.LoadX509KeyPair(crt, key)
+			if err != nil {
+				log.Fatal(err)
+			}
+			for _, name := range names {
+				if cert.Leaf == nil || cert.Leaf.VerifyHostname(name) != nil {
+					log.Fatalf("PEM certificate does not cover %s", name)
+				}
+			}
+			config.Certificates = []tls.Certificate{cert}
+		}
+	}
+	if d.accounts.mail != nil {
+		go d.sendNotices()
 	}
 	// The ACME TLS-ALPN challenge has no client certificate. Device endpoints
 	// require one in middleware, including on resumed connections.
 	config.MinVersion = tls.VersionTLS12
 	config.ClientAuth = tls.RequestClientCert
 	config.SessionTicketsDisabled = true
+	if d.shared != nil {
+		health := http.NewServeMux()
+		admin := d.admin()
+		health.Handle("GET /health", admin)
+		go func() { log.Fatal(server("127.0.0.1:8080", health).ListenAndServe()) }()
+		ln, err := net.Listen("tcp", ":8443")
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Fatal(d.shared.serve(ln, config, d.pilot, admin, d.public()))
+	}
 	go func() { log.Fatal(server(":8080", d.admin()).ListenAndServe()) }()
 	public := server(":8443", d.public())
 	public.TLSConfig = config

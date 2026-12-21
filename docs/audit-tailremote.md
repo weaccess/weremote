@@ -45,7 +45,7 @@ Le [paquet pour Windows x64](wan.md) utilise le même adaptateur et le moteur of
 
 Le dépôt WeRemote contient l’adaptateur dans `integrations/tailremote/`. La compilation de la mire extrait uniquement `tailrtc/`, `web/codec.js` et `LICENSE` à la révision de `integrations/tailremote/revision`. Les changements propres aux applications natives de TailRemote ne sont pas intégrés automatiquement.
 
-Avec les [prérequis du laboratoire natif](../README.md#démarrer-sans-docker), installer aussi les dépendances Python de test et lancer les commandes suivantes.
+Avec les [prérequis du laboratoire natif](laboratoires.md#démarrer-sans-docker), installer aussi les dépendances Python de test et lancer les commandes suivantes.
 
 ```sh
 make upstream-status

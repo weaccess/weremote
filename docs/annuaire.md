@@ -8,7 +8,7 @@ Le [fork de TailRemote](https://github.com/weaccess/tailremote/tree/weremote) la
 
 ## Déployer sur le VPS
 
-Avec Docker Compose v2, Git et OpenSSL, créer un **nouveau** nom DNS dédié, par exemple `annuaire.weaccess.pro`. Faire pointer son A et, si IPv6 fonctionne, son AAAA vers le VPS. Les exemples utilisent ce nom fictif. Vérifier les ports occupés avant toute action. Le script SQL public d’initialisation doit être lisible dans le conteneur PostgreSQL, y compris si le compte de déploiement utilise un umask restrictif.
+Avec Docker Compose v2, Git et OpenSSL, créer un **nouveau** nom DNS dédié, par exemple `directory.remote.weaccess.pro`. Faire pointer son A et, si IPv6 fonctionne, son AAAA vers le VPS. Vérifier les ports occupés avant toute action. Le script SQL public d’initialisation doit être lisible dans le conteneur PostgreSQL, y compris si le compte de déploiement utilise un umask restrictif.
 
 ```bash
 cd /srv/weremote
@@ -25,9 +25,9 @@ Choisir **une seule** des deux options ci-dessous. Le script `init` crée une fo
 Le client ACME du contrôleur accepte les conditions de Let's Encrypt et demande le certificat à la première connexion par nom DNS. Le défi TLS-ALPN-01 exige que le port public 443 aboutisse directement au contrôleur. Vérifier le DNS et les pare-feu. Laisser le 443 accessible au renouvellement. Ne pas interrompre un autre service pour le test.
 
 ```bash
-./directory.sh init annuaire.weaccess.pro
+./directory.sh init directory.remote.weaccess.pro
 ./directory.sh start
-curl -sS -o /dev/null -w '%{http_code}\n' https://annuaire.weaccess.pro/v1/presence
+curl -sS -o /dev/null -w '%{http_code}\n' https://directory.remote.weaccess.pro/v1/presence
 ```
 
 Le code HTTP attendu est `401`, car curl ne présente pas de certificat de poste. La validation TLS doit réussir. Si la première émission prend du temps, réessayer après quelques secondes.
@@ -43,10 +43,10 @@ sudo install -d -m 0750 -g 10001 .secrets/directory
 sudo install -m 0640 -g 10001 /chemin/fullchain.pem .secrets/directory/server.crt
 sudo install -m 0640 -g 10001 /chemin/privkey.pem .secrets/directory/server.key
 ./directory.sh start
-curl -sS -o /dev/null -w '%{http_code}\n' https://annuaire.weaccess.pro:9443/v1/presence
+curl -sS -o /dev/null -w '%{http_code}\n' https://directory.remote.weaccess.pro:9443/v1/presence
 ```
 
-Vérifier que TCP 9443 est libre et autorisé. Le résultat attendu est également `401`. Utiliser `annuaire.weaccess.pro:9443` pour l'enrôlement. Après chaque renouvellement PEM, remplacer les fichiers puis exécuter `./directory.sh stop` et `./directory.sh start`. Sur un réseau qui ne laisse sortir que le 443, prévoir une IP dédiée ou un routage TCP par SNI qui conserve le TLS jusqu'au contrôleur. Un reverse proxy HTTP qui termine le TLS empêcherait l'authentification mutuelle.
+Vérifier que TCP 9443 est libre et autorisé. Le résultat attendu est également `401`. Utiliser `directory.remote.weaccess.pro:9443` pour l'enrôlement. Après chaque renouvellement PEM, remplacer les fichiers puis exécuter `./directory.sh stop` et `./directory.sh start`. Sur un réseau qui ne laisse sortir que le 443, prévoir une IP dédiée ou un routage TCP par SNI qui conserve le TLS jusqu'au contrôleur. Un reverse proxy HTTP qui termine le TLS empêcherait l'authentification mutuelle.
 
 ## Ouvrir la console et créer son compte
 
@@ -80,7 +80,7 @@ Pour saisir le code dans l’interface de TailRemote, suivre [la procédure grap
 3. Depuis le profil Windows à inscrire, exécuter les commandes ci-dessous une par une. Remplacer le nom du serveur et ajouter le port si nécessaire. Coller le code à l'invite. La saisie dans la console Windows est masquée.
 
 ```powershell
-.\tailremote.com weremote enroll annuaire.weaccess.pro
+.\tailremote.com weremote enroll directory.remote.weaccess.pro
 .\tailremote.com weremote online
 ```
 
@@ -94,7 +94,7 @@ L’ancienne compilation Windows `dcdfb7a` peut afficher « Code incorrect » d�
 Pour faire lire le code à PowerShell 5.1 ou plus récent, lancer cette ligne **avant** de copier le code dans la console Web. La commande attend à l’invite PowerShell. Coller le code d’inscription à usage unique, puis valider. Si les dix minutes sont écoulées, en générer un nouveau. Ne jamais coller la clé administrateur dans cette invite.
 
 ```powershell
-([System.Net.NetworkCredential]::new('', (Read-Host 'Code WeRemote' -AsSecureString))).Password.Trim() | .\tailremote.com weremote enroll annuaire.weaccess.pro
+([System.Net.NetworkCredential]::new('', (Read-Host 'Code WeRemote' -AsSecureString))).Password.Trim() | .\tailremote.com weremote enroll directory.remote.weaccess.pro
 ```
 
 Après « Poste enregistré », lancer uniquement `.\tailremote.com weremote online`. En cas de retour HTTP 403, vérifier la validité du code d’inscription et du certificat client.

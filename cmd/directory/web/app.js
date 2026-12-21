@@ -189,7 +189,7 @@ async function api(path, method='GET', extra={}, body=undefined) {
     const data = path==='windows' ? await res.blob() : res.status === 204 ? true : await res.json();
     if (generation === request) return data;
   } catch {
-    if (generation === request) error(t('Mise à jour impossible. Vérifiez le tunnel SSH et le contrôleur.'));
+    if (generation === request) error(t('Mise à jour impossible. Vérifiez la connexion au contrôleur.'));
   }
 }
 function format(time) {

@@ -36,7 +36,7 @@ def certificate(folder, label):
     key, cert = folder / (label + '.key'), folder / (label + '.crt')
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                     '-days', '1', '-subj', '/CN=localhost', '-addext',
-                    'subjectAltName=IP:127.0.0.1,DNS:smtp', '-keyout', key, '-out', cert],
+                    'subjectAltName=IP:127.0.0.1,DNS:smtp,DNS:remote.test,DNS:directory.remote.test,DNS:relay.remote.test,DNS:legacy.test', '-keyout', key, '-out', cert],
                    stderr=subprocess.DEVNULL, check=True)
     for path in (cert, key):
         path.chmod(0o640)
@@ -120,6 +120,8 @@ def accounts_ui(browser,origin,mail):
     guest.wait_for_selector('#directory:visible')
     assert guest.inner_text('#org')=='example'
     assert guest.is_hidden('#users')
+    notice=mail('alex@example.org',notice=True)
+    assert 'sophie@example.org' in notice and 'Administrator' in notice
     def start_login():
         guest.click('#logout')
         guest.wait_for_selector('#login:visible')
@@ -146,7 +148,8 @@ def accounts_ui(browser,origin,mail):
     print('PASS: signup, TOTP sign-in, verified WebAuthn enrollment, sign-in and removal')
 
 
-def check(folder, compose):
+def check(folder, compose, env):
+    import socket
     server, _ = certificate(folder, 'server')
     clients = []
     for i in range(5):
@@ -161,18 +164,24 @@ def check(folder, compose):
                        for port in ('8443', '8080'))
 
     origin = f'http://localhost:{private}'
+    shared=False
 
     def sql(statement):
         compose('exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U',
                 'postgres', '-d', 'weremote', '-c', statement)
 
     def call(method, path, token='', client=None, body=b'', extra=None):
-        conn = (HTTPConnection('127.0.0.1', private, timeout=5) if client is None else
-                HTTPSConnection('127.0.0.1', public, context=clients[client], timeout=5))
+        if shared:
+            host='remote.test' if client is None else 'directory.remote.test'
+            conn=HTTPSConnection(host, public, context=clients[client or 0], timeout=5)
+            conn._create_connection=lambda addr,*args:socket.create_connection(('127.0.0.1',public),5)
+        else:
+            conn = (HTTPConnection('127.0.0.1', private, timeout=5) if client is None else
+                    HTTPSConnection('127.0.0.1', public, context=clients[client], timeout=5))
         try:
             headers = {'Authorization': 'Bearer ' + token} if token else {}
             if client is None:
-                headers = {'Host': f'localhost:{private}', 'Origin': origin, 'X-WeRemote': '1'}
+                headers = {'Host': origin.split('://')[1], 'Origin': origin, 'X-WeRemote': '1'}
                 if token:
                     headers['Cookie'] = '__Host-weremote=' + token
             headers.update(extra or {})
@@ -215,7 +224,7 @@ def check(folder, compose):
         return value.split(';')[0].split('=',1)[1]
 
     seen=set()
-    def mail(address,code=False):
+    def mail(address,code=False,notice=False):
         for _ in range(90):
             for file in (folder/'mail').iterdir():
                 if file in seen:continue
@@ -223,6 +232,11 @@ def check(folder, compose):
                 if msg['To']!=address:continue
                 content=msg.get_content()
                 if not content:continue
+                if notice:
+                    if not ('compte activé' in msg['Subject'] or 'account activated' in msg['Subject']):continue
+                    assert '#activate=' not in content and secret_login not in content
+                    seen.add(file)
+                    return content
                 seen.add(file)
                 if code:return re.search(r'\b[0-9]{6}\b',content).group()
                 assert origin+'/#activate=' in content
@@ -283,7 +297,22 @@ def check(folder, compose):
     assert call('POST','/api/invitations',a,extra={'Origin':'https://example.net'})[0]==403
     assert call('POST','/api/invitations',a,extra={'X-WeRemote':''})[0]==403
     join=join_token(a,'alpha','support')
+    # Simulate a transient SMTP outage after invitation delivery. The member
+    # can still sign in, and the same notice is retried once SMTP recovers.
+    reject = folder / 'reject-mail'
+    reject.touch()
     teammate=signup('alpha','support',join)
+    for _ in range(20):
+        if 'member_notice_failed attempt=1' in compose('logs','weremote'):
+            break
+        time.sleep(.25)
+    else:
+        raise AssertionError('No pending notification retry')
+    reject.unlink()
+    sql("UPDATE member_notices SET due=now() WHERE attempts=1 AND due>now()")
+    notice=mail(address('alpha'),notice=True)
+    assert 'support@alpha.example' in notice and 'Administrateur' in notice and 'UTC' in notice
+    print('PASS: verified owner receives a creation notice after signup despite a transient SMTP failure')
     assert auth('setup',token_value=join)[0]==403
     assert auth('team/invite',teammate)[0]==403
     member=call('GET','/api/team',a)[1][0]
@@ -466,13 +495,38 @@ def check(folder, compose):
     sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
     print('PASS: password opt-in, tenant checks, wrong password and rate limiting')
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
         other_admin=signup('alpha','backup',join_token(a,'alpha','backup'))
         if os.getenv('WEREMOTE_CONTROL_TEST')=='password':
             standby=signup('alpha','second',join_token(a,'alpha','second'))
+        launch={}
+        if os.getenv('WEREMOTE_SHARED_TEST'):
+            shared=True
+            if os.getenv('WEREMOTE_SHARED_TEST') == '443':
+                public = 443
+            origin = 'https://remote.test' if public == 443 else f'https://remote.test:{public}'
+            env.update(DIRECTORY_ORIGIN=origin,DIRECTORY_HOST='directory.remote.test',DIRECTORY_LEGACY_HOST='legacy.test',
+                       DIRECTORY_RELAY_HOST='relay.remote.test',DIRECTORY_ALLOWED_CIDRS='172.16.0.0/12,127.0.0.0/8,192.168.0.0/16,10.0.0.0/8',
+                       DIRECTORY_PORT=str(public),DIRECTORY_SIGNUP='invite')
+            compose('up','--no-build','--wait','-d','weremote')
+            assert call('GET','/api/options')[1]['signup'] is False
+            assert call('GET','/api/devices',a,extra={'Host':'directory.remote.test'})[0]==421
+            assert presence(0)==401 and presence(winner)==204
+            assert call('GET','/api/devices',client=winner)[0]==404
+            with clients[winner].wrap_socket(socket.create_connection(('127.0.0.1',public),5),server_hostname='legacy.test') as legacy:
+                legacy.sendall(b'POST /v1/presence HTTP/1.1\r\nHost: legacy.test\r\nContent-Length: 0\r\n\r\n')
+                assert b'204' in legacy.recv(100)
+            print(f'PASS: shared TLS port {public}, HTTPS host isolation, agent certificate and legacy hostname')
+            # Only the temporary Chromium profile trusts the test certificate.
+            home=folder/'home'
+            db=home/'.pki/nssdb'
+            db.mkdir(parents=True)
+            subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
+            subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
+            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP remote.test 127.0.0.1, MAP relay.remote.test 127.0.0.1'])
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
         page = browser.new_page(locale='fr-FR')
         page.on('pageerror',lambda err: print('browser error:',str(err)[:160]))
-        page.context.add_cookies([dict(name='__Host-weremote',value=a,url='https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
+        page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
         page.clock.install()
         page.set_default_timeout(5000)
         page.goto(origin)
@@ -532,7 +586,6 @@ def check(folder, compose):
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect
             from websockets.exceptions import ConnectionClosed, InvalidStatus
-            import socket
             import threading
 
             fixed = os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
@@ -574,11 +627,12 @@ def check(folder, compose):
             assert headers['X-WeRemote-Mode'] == 'control'
             rid = headers['X-WeRemote-Request']
             path = '/api/devices/' + alpha[0]['id'] + '/control/' + rid
-            url = f'wss://127.0.0.1:{public}/v1/control/{rid}'
+            ws_name='directory.remote.test' if shared else '127.0.0.1'
+            url = f'wss://{ws_name}:{public}/v1/control/{rid}'
 
             def forbidden(client):
                 try:
-                    with connect(url, ssl=clients[client], proxy=None):
+                    with connect(url, sock=socket.create_connection(("127.0.0.1",public)), ssl=clients[client], proxy=None):
                         raise AssertionError('unexpected upgrade')
                 except InvalidStatus as e:
                     assert e.response.status_code == 403
@@ -597,7 +651,7 @@ def check(folder, compose):
             page.wait_for_selector('#viewer:visible')
             assert devices(a)[0]['decision']=='approved'
             forbidden(other)
-            with connect(url, ssl=clients[winner], proxy=None, compression=None, close_timeout=1,
+            with connect(url, sock=socket.create_connection(("127.0.0.1",public)), ssl=clients[winner], proxy=None, compression=None, close_timeout=1,
                          additional_headers={'X-WeRemote-Display':'3840x2160'}) as ws:
                 forbidden(winner)
                 assert call('GET', path, new_b)[0] == 404
@@ -745,7 +799,7 @@ def check(folder, compose):
                         probe.terminate()
             if fixed:
                 a=standby
-                page.context.add_cookies([dict(name='__Host-weremote',value=a,url='https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
+                page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
             ready()
             page.reload()
             page.wait_for_selector('#directory:visible')
@@ -777,7 +831,7 @@ def check(folder, compose):
         assert call('GET','/api/devices',a)[0]==401
         a=other_admin
         assert page.is_visible('#login') and not page.locator('tbody tr').count()
-        accounts_ui(browser,origin,mail)
+        if not shared:accounts_ui(browser,origin,mail)
         browser.close()
     assert presence(winner) == 403 and presence(other) == 204
     compose('restart', 'weremote')
@@ -791,6 +845,16 @@ def check(folder, compose):
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204
+    notices=[]
+    for file in (folder/'mail').iterdir():
+        msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
+        if 'compte activé' in msg['Subject'] or 'account activated' in msg['Subject']:
+            body=msg.get_content()
+            assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org']
+            notices.append(body)
+    assert sum('support@alpha.example' in body for body in notices)==1
+    assert sum('tech@alpha.example' in body and 'Technicien' in body for body in notices)==1
+    print('PASS: notification language, tenant isolation, no notice on cancellation or duplicate after restart')
     print('PASS: browser, persistent revocation, unaffected second tenant')
 
 
@@ -816,6 +880,6 @@ if __name__ == '__main__':
             return subprocess.check_output([*base, *args], env=env, text=True).strip()
 
         try:
-            check(folder, docker)
+            check(folder, docker, env)
         finally:
             docker('down', '--volumes')

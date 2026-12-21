@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,10 +16,11 @@ import (
 	"github.com/weaccess/weremote/integrations/tailremote"
 )
 
-// The pilot has one loopback-only TURN listener forwarded by SSH.
+// The pilot has a single active TURN allocation service.
 // The slot is shared across organizations, never its credentials.
 type controlSlot struct{ active atomic.Pointer[control] }
 type control struct {
+	turn               *handoff
 	tenant, device, id string
 	viewer, session    []byte
 	hub                *agent.Hub
@@ -73,7 +75,15 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND fingerprint=$2 AND decision='approved'`, id, fp)
 	}()
-	relay, ice, err := gateway.Start(28789)
+	var relay *gateway.Relay
+	var ice gateway.ICE
+	if d.shared != nil {
+		c.turn = newHandoff(r.Context().Value(http.LocalAddrContextKey).(net.Addr))
+		defer c.turn.Close()
+		relay, ice, err = gateway.StartTLS(c.turn, net.JoinHostPort(d.shared.relay, d.shared.port))
+	} else {
+		relay, ice, err = gateway.Start(28789)
+	}
 	if err != nil {
 		w.WriteHeader(409)
 		return

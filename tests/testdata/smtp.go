@@ -61,6 +61,10 @@ func handle(c net.Conn, cert tls.Certificate) {
 			if err != nil {
 				return
 			}
+			if _, err := os.Stat("/data/reject-mail"); err == nil {
+				p.PrintfLine("451 Temporary delivery failure")
+				return
+			}
 			f, err := os.CreateTemp("/mail", "msg-")
 			if err != nil {
 				panic(err)

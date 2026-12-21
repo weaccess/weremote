@@ -1,5 +1,7 @@
 # Console WeRemote
 
+Le [pilote HTTPS sur une IP](port-partage.md) remplace l’adresse locale et les tunnels SSH par `https://remote.weaccess.pro`.
+
 Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la console locale sur http://localhost:28788/ et [créer son compte ou se connecter](comptes.md). Chaque adresse e-mail vérifiée appartient à une seule organisation. Le propriétaire gère les accès depuis **Utilisateurs**. Le navigateur conserve le thème et un cookie de session valable quatre heures. Les fiches et les favoris sont partagés entre les administrateurs de la même organisation.
 
 ## Parc

@@ -159,7 +159,7 @@ export function openViewer(request, stop) {
       if(!signal.aborted) (e.track.kind==='audio'?$('audio'):video).srcObject=new MediaStream([e.track]);
     };
     pc.onconnectionstatechange=()=>{
-      if(pc.connectionState==='failed') status(t('Connexion interrompue. Vérifiez le tunnel SSH sur 28789.'));
+      if(pc.connectionState==='failed') status(t('Connexion interrompue. Vérifiez la connexion au relais.'));
     };
     video.addEventListener('playing',()=>{
       clearTimeout(timer);
@@ -187,12 +187,12 @@ export function openViewer(request, stop) {
     if(!res.ok) throw Error();
     const {sdp}=await res.json();
     status(t('Ouverture du flux vidéo…'));
-    timer=setTimeout(()=>status(t('Aucune image. Vérifiez le tunnel SSH sur 28789 et le poste Windows.')),9000);
+    timer=setTimeout(()=>status(t('Aucune image. Vérifiez le relais et le poste Windows.')),9000);
     await pc.setRemoteDescription({type:'answer',sdp});
   }
   connect().catch(()=>{
     pc?.close();
-    status(t('Connexion impossible. Arrêtez la session et vérifiez le poste et le tunnel SSH.'));
+    status(t('Connexion impossible. Arrêtez la session et vérifiez le poste et le relais.'));
   });
   return {close,get active(){return !signal.aborted;}};
 }

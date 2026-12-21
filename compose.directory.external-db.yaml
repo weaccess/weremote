@@ -1,0 +1,15 @@
+# Optional override for a provisioned PostgreSQL host. Never expose the local db.
+services:
+  db:
+    profiles: [local-db]
+  weremote:
+    depends_on: !reset {}
+    environment:
+      DIRECTORY_DATABASE: postgres://directory:${DB_APP:?Missing DB_APP}@${DIRECTORY_DB_HOST:?Missing DIRECTORY_DB_HOST}:${DIRECTORY_DB_PORT:-5432}/weremote?sslmode=verify-full&sslrootcert=/etc/weremote/db-ca.pem&connect_timeout=5
+    volumes:
+      - type: bind
+        source: ${DIRECTORY_DB_CA:?Missing DATABASE CA certificate}
+        target: /etc/weremote/db-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

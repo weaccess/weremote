@@ -1,5 +1,5 @@
 // The public listener only serves authenticated device operations. The separate admin
-// listener is published on loopback and accessed through an SSH tunnel.
+// listener is private unless the restricted shared TLS mode is enabled.
 package main
 
 import (
@@ -30,6 +30,7 @@ var windowsBuild json.RawMessage
 var assets embed.FS
 
 type directory struct {
+	shared   *sharedPort
 	db       *sql.DB
 	pilot    *controlSlot
 	accounts *authService
