@@ -49,16 +49,4 @@ Deux points sont à vérifier au raccordement. D’une part, `web/session.js` d�
 
 Pour chaque mise à jour, comparer la branche officielle avec `make upstream-status`, examiner le changement de révision, puis rejouer cette compilation et les [tests du transport](audit-tailremote.md#suivre-la-branche-officielle).
 
-## Étape 4C.2 · Diagnostic vidéo sur le poste pilote
-
-Dans la fenêtre WeRemote, cliquer sur **Test vidéo local**. Il est aussi possible de lancer uniquement ce test depuis le dossier du binaire.
-
-```powershell
-.\TailRemote.exe --weremote-video-test
-```
-
-La boîte de confirmation propose **Non** par défaut. Vérifier ce refus avant de relancer le test sur un écran sans données sensibles. Après confirmation, le processus de diagnostic utilise le moteur natif de TailRemote pour acquérir une image de l’écran principal. Il tente de produire une image clé H.265, puis essaie le H.264 en cas d’échec. Le moteur peut soumettre plusieurs fois la même image pour amorcer l’encodeur. Les paquets vidéo restent en mémoire, sans sauvegarde ni transmission.
-
-Relever le codec, la résolution et le nom de l’encodeur affichés. Si le test échoue, relever le message exact pour distinguer l’absence de moniteur, l’échec de capture et celui de l’encodage. La sortie H.264 est un repli valide. Ce diagnostic ne mesure pas la fluidité d’un flux continu ni le décodage dans le navigateur.
-
-Ce test local est indépendant de l’[accord temporaire](consentement.md). Aucune requête de l’annuaire ne peut le déclencher. Les tests Windows automatisés vérifient le refus. La validation de la capture et de l’encodage nécessite une session interactive sur le PC cible.
+Voir le [guide de prise en main](controle.md) pour le test du flux réel depuis l’annuaire.

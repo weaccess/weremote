@@ -2,6 +2,7 @@
 #include "tailrtc.h"
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -74,7 +75,8 @@ int main(void) {
     printf("%zu\n%s", strlen(answer), answer);
     fflush(stdout);
     // Independent safety limit if the parent exits unexpectedly.
-    for (unsigned i = 1; i <= 650; i++) {
+    const unsigned frame_limit = getenv("WEREMOTE_LONG_TEST") ? 900 : 650;
+    for (unsigned i = 1; i <= frame_limit; i++) {
         if (atomic_exchange(&ping, 0)) tailrtc_send_datachannel(rtc, "pong", 4);
         unsigned index = (i - 1) % COUNT;
         tailrtc_video_frame_t frame = {

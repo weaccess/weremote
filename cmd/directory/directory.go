@@ -99,6 +99,7 @@ func (d directory) adminKey(tenant string, rotate bool) (string, error) {
 }
 
 type device struct {
+	Password  bool       `json:"password,omitempty"`
 	Control   bool       `json:"control"`
 	Available bool       `json:"available"`
 	Request   string     `json:"request,omitempty"`
@@ -121,7 +122,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  coalesce(request_id,''),
  CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
- decision_until,control_capable
+ decision_until,control_capable,coalesce(password_ready AND ready_until>now() AND revoked IS NULL AND expires>now(),false)
  FROM devices WHERE tenant=$1 ORDER BY hostname,id`, tenant)
 	if internal(w, err) {
 		return
@@ -130,7 +131,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control)) {
+		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
 		}
 		devices = append(devices, dev)
@@ -174,6 +175,10 @@ func (d directory) admin() http.Handler {
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("POST /api/devices/{id}/requests", auth(d.request))
+	mux.HandleFunc("POST /api/devices/{id}/password", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
+		r.SetPathValue("kind", "password")
+		d.request(w, r, tenant)
+	}))
 	mux.HandleFunc("POST /api/devices/{id}/control", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		r.SetPathValue("kind", "control")
 		d.request(w, r, tenant)
@@ -211,7 +216,7 @@ func (d directory) admin() http.Handler {
 		reply(w, map[string]any{"code": code, "expires": until})
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
-		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), ready_until=NULL, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL", tenant, r.PathValue("id"))
+		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL", tenant, r.PathValue("id"))
 		if internal(w, err) {
 			return
 		}
@@ -234,6 +239,7 @@ func (d directory) public() http.Handler {
 	mux.HandleFunc("POST /v1/enroll", d.enroll)
 	mux.HandleFunc("POST /v1/presence", d.presence)
 	mux.HandleFunc("GET /v1/control/{request}", d.attach)
+	mux.HandleFunc("POST /v1/password", d.configurePassword)
 	mux.HandleFunc("POST /v1/availability", d.availability)
 	mux.HandleFunc("POST /v1/unavailable", d.unavailable)
 	mux.HandleFunc("POST /v1/approve", d.decide)

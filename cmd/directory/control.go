@@ -56,7 +56,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fp := digest(r.TLS.PeerCertificates[0].Raw)
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	c := &control{id: id, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
 	err := d.db.QueryRowContext(ctx, `UPDATE devices SET control_used=true WHERE `+permitted+`

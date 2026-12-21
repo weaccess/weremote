@@ -18,6 +18,13 @@ var requestID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var confirmation = regexp.MustCompile(`^[0-9]{6}$`)
 
 func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string) {
+	var grant string
+	if r.PathValue("kind") == "password" {
+		grant = d.checkPassword(w, r, tenant)
+		if grant == "" {
+			return
+		}
+	}
 	ctx := r.Context()
 	tx, err := d.db.BeginTx(ctx, nil)
 	if internal(w, err) {
@@ -38,7 +45,7 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 	id := randomHex(16)
 	var pin, ticket string
 	var hash, pinHash []byte
-	if r.PathValue("kind") == "control" {
+	if r.PathValue("kind") == "control" || grant != "" {
 		ticket = randomHex(32)
 		hash = digest([]byte(ticket))
 	} else {
@@ -51,12 +58,13 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 	}
 	var until time.Time
 	err = tx.QueryRowContext(ctx, `
- UPDATE devices SET request_id=$3,decision='pending',pin_hash=$4,viewer_hash=$5,control_used=false,
+ UPDATE devices SET request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
+ AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash).Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -86,19 +94,33 @@ func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string)
 func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	var org, id, state string
 	var control bool
+	var authorized string
+	grant := r.Header.Get("X-WeRemote-Grant")
+	if !requestID.MatchString(grant) {
+		grant = ""
+	}
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
+ password_ready=coalesce($2 AND password_grant=$3 AND password_hash IS NOT NULL,false),
  last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
  decision=CASE WHEN decision IN ('pending','confirming','approved') AND
- (ready_until<=now() OR decision_until<=now()) THEN 'expired' ELSE decision END,
+ (ready_until<=now() OR decision_until<=now() OR
+    (password_session AND (NOT $2 OR password_grant IS DISTINCT FROM $3))) THEN 'expired' ELSE decision END,
+ decision_until=CASE WHEN decision='approved' AND control_used AND ready_until>now()
+    AND decision_until>now() THEN now()+interval '30 seconds' ELSE decision_until END,
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()
- RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL`, digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2").Scan(&org, &id, &state, &control)
+ RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,
+ CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END`,
+		digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2", grant).Scan(&org, &id, &state, &control, &authorized)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
 	}
 	if internal(w, err) {
 		return
+	}
+	if authorized != "" {
+		w.Header().Set("X-WeRemote-Grant", authorized)
 	}
 	deviceReply(w, org, id, state, control)
 }
@@ -117,7 +139,7 @@ func deviceReply(w http.ResponseWriter, org, id, state string, control bool) {
 }
 
 func (d directory) unavailable(w http.ResponseWriter, r *http.Request) {
-	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,last_seen=NULL,pin_hash=NULL,
+	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,password_ready=false,last_seen=NULL,pin_hash=NULL,
  decision=CASE WHEN decision IN ('pending','confirming','approved') THEN 'cancelled' ELSE decision END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw))
 	if internal(w, err) {

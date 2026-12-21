@@ -192,6 +192,28 @@ def check(folder, compose):
         assert call('POST', unlock, a, extra=creds)[0] == 409
     ready()
     print('PASS: request-bound device codes, tenant isolation, single use and expiry')
+    password_path = '/api/devices/' + alpha[0]['id'] + '/password'
+    secret = b'Disposable-719!browser'
+    def password_config(value):
+        return call('POST','/v1/password',client=winner,body=value)
+    assert password_config(secret)[0] == 409  # cannot opt in while available
+    assert call('POST','/v1/unavailable',client=winner)[0] == 204
+    assert password_config(b'short')[0] == 400
+    assert call('POST','/v1/password',client=3,body=secret)[0] == 409
+    status,headers=password_config(secret)
+    assert status==204
+    grant=headers['X-WeRemote-Grant']
+    opted={**cap,'X-WeRemote-Grant':grant}
+    assert call('POST','/v1/availability',client=winner,extra=cap)[0]==204
+    assert call('POST',password_path,a,body=secret)[0]==409
+    assert call('POST','/v1/availability',client=winner,extra=opted)[0]==204
+    assert devices(a)[0]['password'] and not devices(new_b)[0].get('password')
+    assert call('POST',password_path,new_b,body=secret)[0]==409
+    assert call('POST',password_path,body=secret)[0]==401
+    assert call('POST',password_path,a,body=secret+b'wrong')[0]==403
+    assert call('POST',password_path,a,body=secret)[0]==409
+    sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
+    print('PASS: password opt-in, tenant checks, wrong password and rate limiting')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
         page = browser.new_page()
@@ -207,12 +229,39 @@ def check(folder, compose):
         page.wait_for_selector('#invitation[open]')
         assert len(page.inner_text('#code')) == 64
         page.click('#close')
+        page.click('.password')
+        page.fill('#password',secret.decode())
+        page.click('#passwordForm button:last-child')
+        page.wait_for_selector('#viewer:visible')
+        assert page.is_hidden('#unlock') and not page.input_value('#password')
+        status,headers=call('POST','/v1/availability',client=winner,extra=opted)
+        assert headers['X-WeRemote-State']=='approved' and headers['X-WeRemote-Grant']==grant
+        assert headers['X-WeRemote-Mode']=='control'
+        assert password_config(b'')[0]==409
+        page.click('#cancelRequest')
+        page.wait_for_selector('#viewer',state='hidden')
+        assert call('POST','/v1/unavailable',client=winner)[0]==204
+        assert password_config(b'')[0]==204
+        assert call('POST','/v1/availability',client=winner,extra=opted)[0]==204
+        assert not devices(a)[0].get('password')
+        assert call('POST',password_path,a,body=secret)[0]==409
+        print('PASS: browser password grant, cancellation, removal and stale grant rejection')
+        ready()
+        page.reload()
+        page.fill('#key',a)
+        page.click('#login button')
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect
             from websockets.exceptions import ConnectionClosed, InvalidStatus
             import socket
             import threading
 
+            fixed = os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
+            if fixed:
+                assert call('POST', '/v1/unavailable', client=winner)[0] == 204
+                new_grant = password_config(secret)[1]['X-WeRemote-Grant']
+                assert new_grant != grant
+                cap = {**cap, 'X-WeRemote-Grant': new_grant}
             assert call('POST', '/v1/availability', client=winner, extra=cap)[0] == 204
             page.reload()
             page.fill('#key', a)
@@ -234,7 +283,12 @@ def check(folder, compose):
                 }
             }""")
             page.select_option('#quality', 'native')
-            page.click('.connect')
+            if fixed:
+                page.click('.password')
+                page.fill('#password', secret.decode())
+                page.click('#passwordForm button:last-child')
+            else:
+                page.click('.connect')
             page.wait_for_selector('#consent:visible')
             assert page.is_hidden('#pin')
             _, headers = call('POST', '/v1/availability', client=winner, extra=cap)
@@ -250,12 +304,17 @@ def check(folder, compose):
                 except InvalidStatus as e:
                     assert e.response.status_code == 403
 
-            forbidden(winner)
-            assert share(rid) == 204
-            forbidden(winner)
-            page.wait_for_selector('#passcode:visible')
-            page.fill('#passcode','g7s-zol')
-            page.click('#unlock button')
+            if fixed:
+                assert headers['X-WeRemote-Grant'] == new_grant
+                assert headers['X-WeRemote-State'] == 'approved'
+                assert page.is_hidden('#unlock')
+            else:
+                forbidden(winner)
+                assert share(rid) == 204
+                forbidden(winner)
+                page.wait_for_selector('#passcode:visible')
+                page.fill('#passcode','g7s-zol')
+                page.click('#unlock button')
             page.wait_for_selector('#viewer:visible')
             assert devices(a)[0]['decision']=='approved'
             forbidden(other)
@@ -322,12 +381,12 @@ def check(folder, compose):
                             assert page.evaluate('clipText') == 'Depuis Chromium'
                             page.click('#clipboardButton')
                             page.click('#toHost')
-                            page.wait_for_function('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
                             page.evaluate("receiveTool('wr:written')")
                             page.click('#fromHost')
                             assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
                             page.evaluate("receiveTool('wr:text:Texte reçu')")
-                            page.wait_for_function("clipText === 'Texte reçu'")
+                            assert page.evaluate("clipText === 'Texte reçu'")
                             page.evaluate("clipText='é'.repeat(8193)")
                             page.click('#toHost')
                             page.wait_for_selector('#clipResult:has-text("trop long")')
@@ -347,13 +406,28 @@ def check(folder, compose):
                             page.wait_for_selector('#viewer:fullscreen')
                             page.wait_for_timeout(200)
                             assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
-                            page.click('#leave')
+                            if os.getenv('WEREMOTE_LONG_TEST'):
+                                page.click('#pinBarButton')
+                                for seconds in [5]*13:
+                                    assert not ended.wait(seconds)
+                                    state = call('POST','/v1/availability',client=winner,extra=cap)[1]
+                                    assert state['X-WeRemote-State']=='approved'
+                                frames = page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames")
+                                page.wait_for_timeout(500)
+                                assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
+                                assert page.inner_text('#requestTime')==''
+                                print('PASS: live video frames and renewed lease beyond 60 seconds')
+                            if fixed:
+                                assert decision({'id': rid, 'pin': ''}, approve=False) == 204
+                            else:
+                                page.click('#leave')
                             assert ended.wait(3)
                             page.wait_for_selector('#viewer',state='hidden')
                             assert page.evaluate("document.getElementById('audio').srcObject === null")
                             assert not page.locator('[data-display-id]').count()
                             print('PASS: monitor controls, scale, fullscreen and cleanup')
-                            print('PASS: authenticated control, native TailRTC video, pointer and key events, viewer stop')
+                            print('PASS: native TailRTC video, pointer and key events,',
+                                  'password session stopped on device' if fixed else 'code session stopped in viewer')
                     finally:
                         probe.terminate()
             ready()

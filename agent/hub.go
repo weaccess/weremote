@@ -162,6 +162,11 @@ type bridge struct {
 }
 
 func (b *bridge) Read(p []byte) (int, error) {
+	// ICE consent checks continue even on a static desktop. Release the
+	// session if the browser or its tunnel vanishes without a close event.
+	if err := b.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		return 0, err
+	}
 	for {
 		n, from, err := b.ReadFromUDP(p)
 		if err != nil {

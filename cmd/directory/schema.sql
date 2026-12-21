@@ -34,3 +34,11 @@ ALTER TABLE devices
   ADD COLUMN IF NOT EXISTS control_capable boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS viewer_hash bytea,
   ADD COLUMN IF NOT EXISTS control_used boolean NOT NULL DEFAULT false;
+
+-- Only the enrolled client can opt in. Each replacement gets a fresh grant.
+ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS password_hash bytea,
+  ADD COLUMN IF NOT EXISTS password_grant text,
+  ADD COLUMN IF NOT EXISTS password_ready boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS password_next timestamptz,
+  ADD COLUMN IF NOT EXISTS password_session boolean NOT NULL DEFAULT false;

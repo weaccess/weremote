@@ -53,21 +53,40 @@ function displayRequest() {
     $('requestNote').textContent = device.decision==='pending'
       ? 'Demandez à la personne devant le poste de choisir ses options, de cliquer sur Partager puis de vous dicter le code.'
       : unlock ? 'Saisissez les six caractères communiqués par la personne devant le poste. Une seule tentative.'
-      : active ? 'Prise en main limitée à 60 secondes.' : 'Pour vous reconnecter, lancez une nouvelle demande.';
+      : active ? 'Session active · Arrêt possible des deux côtés.' : 'Pour vous reconnecter, lancez une nouvelle demande.';
     if (!active) tracked.viewer?.close();
     if (device.decision === 'approved' && !tracked.viewer) {
       tracked.viewer = openViewer(tracked, key, () => cancelRequest(device));
     }
   }
   $('cancelRequest').textContent = active ? 'Annuler' : 'Fermer';
-  $('requestTime').textContent = active ? 'Échéance à ' + new Date(device.until).toLocaleTimeString('fr-FR') : '';
+  $('requestTime').textContent = active && !(tracked.ticket && device.decision==='approved') ? 'Échéance à ' + new Date(device.until).toLocaleTimeString('fr-FR') : '';
 }
-async function requestConsent(d, button, control=false) {
+let passwordTarget;
+function passwordPrompt(d) {
+  passwordTarget=d;
+  $('accessName').textContent=d.name+' · '+$('org').textContent;
+  $('password').value='';
+  $('access').showModal();
+}
+$('cancelAccess').onclick=()=>$('access').close();
+$('access').onclose=()=>{ $('password').value=''; passwordTarget=null; };
+$('passwordForm').onsubmit=e=>{
+  e.preventDefault();
+  const target=passwordTarget;
+  const secret=$('password').value;
+  $('password').value='';
+  $('access').close();
+  if (target && secret) requestConsent(target, e.submitter, true, secret);
+};
+async function requestConsent(d, button, control=false, secret=undefined) {
   if (requesting || tracked?.active) return;
   requesting = true;
   button.disabled = true;
   const started = performance.now();
-  const result = await api('devices/' + d.id + (control ? '/control' : '/requests'),'POST');
+  const path = secret!==undefined ? '/password' : control ? '/control' : '/requests';
+  const result = await api('devices/' + d.id + path,'POST',{},secret);
+  secret=undefined;
   button.disabled = false;
   requesting = false;
   if (!result) return;
@@ -129,6 +148,7 @@ function logout() {
   key = '';
   devices = [];
   filter = 'all';
+  $('access').close();
   $('invitation').close();
   $('code').textContent = $('org').textContent = $('target').textContent = $('tenant').textContent = '';
   $('key').value = $('search').value = '';
@@ -138,14 +158,18 @@ function logout() {
   error();
 }
 $('logout').onclick = logout;
-async function api(path, method='GET', extra={}) {
+async function api(path, method='GET', extra={}, body=undefined) {
   const request = generation;
   try {
-    const res = await fetch('/api/' + path, {method, headers:{Authorization:'Bearer ' + key,...extra}, redirect:'error', signal:AbortSignal.timeout(8000)});
+    const res = await fetch('/api/' + path, {method, body, headers:{Authorization:'Bearer ' + key,...extra}, redirect:'error', signal:AbortSignal.timeout(8000)});
     if (generation !== request) return;
     if (res.status === 401) {
       logout();
       error('Clé inconnue ou remplacée.');
+      return;
+    }
+    if (path.endsWith('/password') && [400,403,409].includes(res.status)) {
+      error('Connexion refusée. Vérifiez le mot de passe et la disponibilité du poste puis attendez cinq secondes.');
       return;
     }
     if (res.status === 409) {
@@ -200,6 +224,15 @@ function render() {
         connect.disabled = button.disabled;
         connect.onclick = () => requestConsent(d, connect, true);
         action.append(connect);
+        if (d.password) {
+          const fixed=document.createElement('button');
+          fixed.className='request password';
+          fixed.textContent='Mot de passe';
+          fixed.disabled=button.disabled;
+          fixed.onclick=()=>passwordPrompt(d);
+          action.append(fixed);
+          connect.textContent='Code unique';
+        }
         button.classList.add('plain');
         button.textContent = 'Test d’accord';
       }
@@ -212,7 +245,7 @@ function render() {
       state.textContent = decisions[d.decision];
       badge.after(state);
     } else if (d.state === 'online' && !d.available) {
-      badge.title = 'Ouvrez WeRemote dans TailRemote et cliquez sur Me rendre disponible.';
+      badge.title = 'Ouvrez WeRemote dans TailRemote et activez l’interrupteur de disponibilité.';
     }
     if (!inactive) {
       const button = document.createElement('button');
@@ -274,7 +307,7 @@ $('invitation').onclose = () => { clearTimeout(timer); $('code').textContent = '
 let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;
-  if (!key || $('directory').hidden || polling || requesting) return;
+  if (!key || $('directory').hidden || polling || requesting || $('access').open) return;
   if (tracked || ticks % 5 === 0) {
     polling = true;
     try { await refresh(); } finally { polling = false; }

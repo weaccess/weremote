@@ -140,11 +140,21 @@
   <footer class="bar"><span id="summary"></span><span id="updated"></span></footer>
  </section>
 </main>
+<dialog id="access">
+ <form id="passwordForm">
+  <small>ACCÈS PAR MOT DE PASSE</small>
+  <h2 id="accessName"></h2>
+  <p>Le poste a autorisé l’accès à l’écran, au clavier et à la souris sans nouvelle confirmation locale. Le partage restera visible sur le poste.</p>
+  <label for="password">Mot de passe du poste</label>
+  <input id="password" type="password" required autocomplete="off" maxlength="64" minlength="14" autofocus>
+  <div class="bar"><button type="button" class="plain" id="cancelAccess">Annuler</button><button>Se connecter</button></div>
+ </form>
+</dialog>
 <dialog id="invitation">
  <small>TAILREMOTE · WINDOWS X64</small><h2>Enregistrer un poste</h2>
- <p>Sur le poste à rattacher à <b id="target"></b>, ouvrez <b>WeRemote</b> dans le panneau Windows de TailRemote. Vérifiez le serveur HTTPS et collez ce code dans le champ « Code à usage unique ».</p>
+ <p>Sur le poste à rattacher à <b id="target"></b>, ouvrez <b>WeRemote</b> dans le panneau Windows de TailRemote. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
  <output id="code"></output><p id="expiry"></p>
- <p>Cliquez sur <b>Inscrire ce poste</b> puis <b>Me rendre disponible</b>.</p>
+ <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
  <div class="bar"><button class="plain" id="close">Fermer</button><button id="copy">Copier le code</button></div>
 </dialog>
 </html>
