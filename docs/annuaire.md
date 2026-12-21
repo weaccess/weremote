@@ -87,6 +87,18 @@ Set-Location .\pilote\TailRemote
 4. Vérifier le passage de **Hors ligne** à **En ligne** dans la console, actualisée toutes les dix secondes. Arrêter avec Ctrl+C. Le poste passe hors ligne 45 secondes après son dernier signal, avec jusqu'à dix secondes supplémentaires avant l'actualisation. Pour repartir, relancer uniquement `online` sous le même profil.
 5. Se reconnecter avec la clé de `client-test`. Le poste doit être absent. Revenir dans `weaccess` et choisir **Révoquer** pour terminer le test. Le prochain signal est refusé. Pour changer d'organisation ou réinscrire un poste, révoquer d'abord l'ancienne identité, arrêter la commande locale puis exécuter `.\tailremote.com weremote forget` et recommencer avec un nouveau code.
 
+### L’invite disparaît avant la saisie
+
+L’ancienne compilation Windows `dcdfb7a` peut afficher « Code incorrect » dès le lancement. Cette erreur locale précède l’envoi au serveur. Inutile de réinitialiser le contrôleur ou de supprimer une identité. Utiliser le paquet WeRemote corrigé dans un dossier distinct. À l’invite « saisie masquée », coller le code puis valider avec Entrée, même si les caractères restent invisibles.
+
+Pour faire lire le code à PowerShell 5.1 ou plus récent, lancer cette ligne **avant** de copier le code dans la console Web. La commande attend à l’invite PowerShell. Coller le code d’inscription à usage unique, puis valider. Si les dix minutes sont écoulées, en générer un nouveau. Ne jamais coller la clé administrateur dans cette invite.
+
+```powershell
+([System.Net.NetworkCredential]::new('', (Read-Host 'Code WeRemote' -AsSecureString))).Password.Trim() | .\tailremote.com weremote enroll annuaire.weaccess.pro
+```
+
+Après « Poste enregistré », lancer uniquement `.\tailremote.com weremote online`. En cas de retour HTTP 403, vérifier la validité du code d’inscription et du certificat client.
+
 ## Isolation et limites du pilote
 
 - La clé d'administration détermine l'organisation. Le navigateur la garde en mémoire. Seules les empreintes des clés et des codes sont stockées dans PostgreSQL. La création du poste consomme le code dans la même opération SQL. Le client ne fournit aucun identifiant d'organisation.
