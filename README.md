@@ -1,6 +1,10 @@
 # WeRemote
 
-WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Ce premier jalon teste la liaison avec **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
+WeRemote prépare un annuaire centralisé de postes pour une console web, en cloud multi-tenant ou sur site. Le transport autonome utilise **TailRTC**, le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote).
+
+## Hôte Windows natif
+
+L’[étape 4A](docs/windows-natif.md) compile l’application Windows x64 officielle, exécute ses tests et vérifie le paquet portable. L’enregistrement auprès du contrôleur WeRemote viendra à l’étape 4B. Le pilote de mire reste disponible séparément.
 
 ## Tester un poste Windows 10 x64 distant sans Tailscale
 

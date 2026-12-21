@@ -28,7 +28,10 @@ def checkout(src):
     if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src).decode().strip() != sha:
         raise ValueError("Unexpected TailRemote checkout")
     changelog = (src / "CHANGELOG.md").read_text(encoding="utf-8")
-    version = re.search(r"^## v(\d+\.\d+\.\d+)\b", changelog, re.M)[1]
+    release = re.search(r"^## v(\d+\.\d+\.\d+)\b", changelog, re.M)
+    if release is None:
+        raise ValueError("Missing TailRemote version in CHANGELOG.md")
+    version = release[1]
     print(f"TailRemote {version} ({sha})", flush=True)
     return sha, version
 
@@ -40,6 +43,9 @@ def build(root, src, version):
     args = ["-Architecture", "x64", "-Version", version, "-Cache", cache]
     shell = ["pwsh", "-NoProfile", "-NonInteractive", "-File"]
     run(*shell, "windows/build.ps1", *args, "-UnitTests", "-HttpTests", cwd=src)
+    # Exercise both native entry points without starting a desktop session.
+    for name in ("TailRemote.exe", "tailremote.com"):
+        subprocess.run([binaries / name, "--help"], cwd=binaries, check=True, timeout=15)
     run("ctest", "--test-dir", build_dir, "-C", "Release", "--no-tests=error",
         "--output-on-failure", "--output-junit", root / "ctest.xml", cwd=src)
     run(sys.executable, "tests/windows/test_http_contract.py", "--host",

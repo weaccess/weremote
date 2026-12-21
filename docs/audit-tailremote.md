@@ -1,6 +1,6 @@
 # Audit d’intégration de TailRemote
 
-**Décision** — Conserver TailRTC et le module de négociation des codecs dans leur version officielle. Développer dans WeRemote l’identité des postes, les autorisations et le transport sortant. Garder l’ancien pilote Headscale uniquement comme référence pendant les essais.
+**Décision** — Conserver l’hôte natif de TailRemote, son lecteur et TailRTC. La [compilation Windows de référence](windows-natif.md) teste les sources officielles avant adaptation. Développer dans WeRemote l’identité des postes, les autorisations et le transport sortant. Garder l’ancien pilote Headscale uniquement comme référence pendant les essais.
 
 Référence auditée [LewisOrton/tailremote, v2.3.2](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f), commit `38c2dde9fd7676e7f7ddf83206569d984089899f`. La branche officielle `main` et la révision épinglée dans WeRemote coïncidaient lors du contrôle. L’examen couvre le code des transports et les points d’intégration, avec essais du moteur sous Linux. Il ne couvre ni l’exécution des hôtes natifs ni un audit de sécurité exhaustif.
 
@@ -43,7 +43,7 @@ Le [paquet pour Windows x64](wan.md) utilise le même adaptateur et le moteur of
 
 ## Suivre la branche officielle
 
-Le dépôt WeRemote contient l’adaptateur dans `integrations/tailremote/`. La compilation extrait uniquement `tailrtc/`, `web/codec.js` et `LICENSE` à la révision de `integrations/tailremote/revision`. Les changements propres aux applications natives de TailRemote ne sont pas intégrés automatiquement.
+Le dépôt WeRemote contient l’adaptateur dans `integrations/tailremote/`. La compilation de la mire extrait uniquement `tailrtc/`, `web/codec.js` et `LICENSE` à la révision de `integrations/tailremote/revision`. Les changements propres aux applications natives de TailRemote ne sont pas intégrés automatiquement.
 
 Avec les [prérequis du laboratoire natif](../README.md#démarrer-sans-docker), installer aussi les dépendances Python de test et lancer les commandes suivantes.
 
