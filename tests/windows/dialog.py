@@ -1,6 +1,9 @@
 """Drive only the native WeRemote dialog spawned on the disposable CI runner."""
 import ctypes as c
 from ctypes import wintypes as w
+import hashlib
+from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -74,11 +77,16 @@ def dialog(register, video=False):
             wait(lambda: visible(6113), 'available')
             user.SendMessageW(hwnd, 0x10, 0, 0)  # close to tray
             wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd), 'background')
-            wait(lambda: visible(6106) and not user.IsIconic(hwnd), 'incoming request')
-            assert not user.IsWindowEnabled(item(6107))
-            fill(6106, '123456')
+            wait(lambda: visible(6107) and not user.IsIconic(hwnd), 'incoming request')
+            assert not visible(6106) and not visible(6118)
             click(6107)
-            wait(lambda: visible(6108) and not visible(6106), 'approval')
+            wait(lambda: visible(6118), 'device code')
+            token = c.create_unicode_buffer(16)
+            user.SendMessageW(item(6118), 0x0D, len(token), c.addressof(token))
+            assert re.fullmatch(r'[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}', token.value)
+            proof = hashlib.sha256((sys.argv[4] + token.value.replace('-', '')).encode()).hexdigest()
+            Path(sys.argv[3]).write_text(proof, encoding='ascii')
+            wait(lambda: visible(6108) and not visible(6118), 'approval')
             time.sleep(2)  # let the TLS test server observe the authenticated upgrade
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')

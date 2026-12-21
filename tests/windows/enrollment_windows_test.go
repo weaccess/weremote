@@ -61,6 +61,8 @@ func TestNativeEnrollment(t *testing.T) {
 	var device *x509.Certificate
 	seen := 0
 	upgraded := false
+	proofFile := filepath.Join(t.TempDir(), "proof")
+	var proof string
 	gui := ""
 	requestID := strings.Repeat("b", 32)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +84,9 @@ func TestNativeEnrollment(t *testing.T) {
 			}
 		}
 		if r.Method == "GET" && r.URL.Path == "/v1/control/"+requestID && gui == "approved" && device.Equal(cert) {
+			if !strings.Contains(r.Header.Get("X-WeRemote-Display"), "x") {
+				t.Error("missing display dimensions")
+			}
 			conn, e := websocket.Accept(w, r, nil)
 			if e == nil {
 				upgraded = true
@@ -98,9 +103,18 @@ func TestNativeEnrollment(t *testing.T) {
 					gui = "ready"
 				} else if gui == "ready" {
 					gui = "pending"
+				} else if gui == "confirming" {
+					observed, e := os.ReadFile(proofFile)
+					if e == nil && string(observed) == proof {
+						gui = "approved"
+					}
 				}
-			case r.URL.Path == "/v1/approve" && gui == "pending" && idOK && r.Header.Get("X-WeRemote-Code") == "123456":
-				gui = "approved"
+			case r.URL.Path == "/v1/share" && gui == "pending" && idOK && r.Header.Get("X-WeRemote-Capability") == "control-v2":
+				proof = r.Header.Get("X-WeRemote-Code-Hash")
+				if len(proof) != 64 || r.Header.Get("X-WeRemote-Code") != "" {
+					t.Error("invalid code proof")
+				}
+				gui = "confirming"
 			case r.URL.Path == "/v1/decline" && gui == "approved" && idOK:
 				gui = "withdrawn"
 			case r.URL.Path == "/v1/unavailable" && gui == "withdrawn":
@@ -110,7 +124,7 @@ func TestNativeEnrollment(t *testing.T) {
 				return
 			}
 			w.Header().Set("X-WeRemote-Organization", "test")
-			if gui == "pending" || gui == "approved" {
+			if gui == "pending" || gui == "confirming" || gui == "approved" {
 				w.Header().Set("X-WeRemote-Mode", "control")
 				w.Header().Set("X-WeRemote-Request", requestID)
 				w.Header().Set("X-WeRemote-State", gui)
@@ -145,7 +159,7 @@ func TestNativeEnrollment(t *testing.T) {
 	mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "python", "dialog.py", exe, server.Listener.Addr().String()).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "python", "dialog.py", exe, server.Listener.Addr().String(), proofFile, requestID).CombinedOutput(); err != nil {
 		t.Fatalf("Windows dialog: %v %s", err, out)
 	}
 	run(true, "forget")
