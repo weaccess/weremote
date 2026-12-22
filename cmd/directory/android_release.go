@@ -67,6 +67,13 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 	return nil
 }
 
+func (d directory) androidMetadata() json.RawMessage {
+	if d.androidManifest != nil {
+		return d.androidManifest
+	}
+	return androidBuild
+}
+
 func (d directory) androidPackage(w http.ResponseWriter, r *http.Request, _ string) {
 	if d.shared == nil {
 		w.WriteHeader(404)

@@ -25,7 +25,7 @@ Les techniciens voient uniquement les postes de leur site et, le cas échéant, 
 Ouvrir **Administration → Déploiement** avec un compte propriétaire ou administrateur.
 
 - **Windows** s’ouvre par défaut. Choisir le MSI avec service ou l’EXE portable. Déplier **Empreintes et mise à jour** pour vérifier les fichiers. Cliquer sur **Inscrire un poste** pour ouvrir le formulaire avec Windows présélectionné.
-- **Android** apparaît si le [port HTTPS partagé](port-partage.md) est configuré. Télécharger l’APK, puis choisir **Inscrire un téléphone** pour ajouter une fiche par QR code ou code d’inscription, ou **Assistance ponctuelle** pour [dépanner sans inscription](android.md#assistance-ponctuelle-sans-inscription) avec un code à neuf chiffres.
+- **Android** apparaît si le [port HTTPS partagé](port-partage.md) est configuré. [Scanner le QR code de téléchargement](android.md#installer-lapplication-par-qr-code) avec l’appareil photo du téléphone. Après installation, choisir **Inscrire un téléphone** pour ajouter une fiche par QR code ou code d’inscription, ou **Assistance ponctuelle** pour [dépanner sans inscription](android.md#assistance-ponctuelle-sans-inscription) avec un code à neuf chiffres.
 
 Les deux boutons d’inscription ouvrent le formulaire **Ajouter un poste** avec les mêmes champs facultatifs. Les appareils déjà inscrits restent accessibles depuis le parc.
 

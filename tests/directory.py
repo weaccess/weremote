@@ -18,6 +18,8 @@ import ssl
 import subprocess
 import tempfile
 
+from urllib.parse import urlsplit
+
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -363,7 +365,62 @@ def check_android(page, public, tls, call, a):
     print('PASS: Android APK, short code, ECDH, HEVC fallback, AVC IDR and delta, feedback, app-specific gestures, view-only mode, replay and disconnect')
 
 
-def check_registered_phone(browser,origin,public,clients,call,admin,other):
+def check_apk_qr(page,browser,public,call,admin,sql):
+    import io
+    import zxingcpp
+    from PIL import Image
+
+    def scan():
+        page.wait_for_selector('#apkQR:visible')
+        qr=zxingcpp.read_barcode(Image.open(io.BytesIO(page.locator('#apkQR').screenshot())))
+        assert qr
+        url=urlsplit(qr.text)
+        host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
+        assert url.scheme=='https' and url.netloc==host and not url.fragment
+        assert url.path=='/v1/android/WeRemote-Assistance.apk' and re.fullmatch('t=[0-9a-f]{64}',url.query)
+        return url
+
+    url=scan()
+    path=url.path+'?'+url.query
+    assert call('GET',url.path,client=0)[0]==404
+    assert call('GET',path,admin)[0]==404
+    assert call('GET',path+'0',client=0)[0]==404
+    assert call('GET','/api/devices',url.query[2:])[0]==401
+    assert call('POST','/v1/android/preview',url.query[2:],5)[0]==403
+    status,headers=call('HEAD',path,client=0)
+    assert status==200 and headers['Content-Type']=='application/vnd.android.package-archive'
+    assert headers['Cache-Control']=='no-store' and headers['X-Content-Type-Options']=='nosniff'
+    assert headers['Referrer-Policy']=='no-referrer' and not headers.get('Set-Cookie')
+
+    # A separate browser context has neither a console cookie nor a device certificate.
+    phone=browser.new_page(is_mobile=True,has_touch=True,viewport={'width':390,'height':844})
+    phone.set_content(f'<a href="{url.geturl()}">APK</a>')
+    with phone.expect_download(timeout=8000) as downloaded:
+        phone.click('a')
+    assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
+    assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
+    assert not phone.context.cookies()
+    phone.close()
+    assert not call('GET','/api/devices',admin)[1]['devices']
+    # HEAD does not exhaust the link. Concurrent range requests share the same budget.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        results=list(pool.map(lambda _:call('GET',path,client=0,extra={'Range':'bytes=0-31'})[0],range(5)))
+    assert sorted(results)==[206,206,206,404,404],results
+    assert [ev['event'] for ev in call('GET','/api/security',admin)[1]].count('apk_download')==1
+    page.clock.fast_forward(301000)
+    assert page.get_attribute('#apkQR','src') is None and 'expiré' in page.inner_text('#apkQRStatus')
+    page.click('#renewApkQR')
+    renewed=scan()
+    assert renewed.query!=url.query
+    path=renewed.path+'?'+renewed.query
+    assert call('HEAD',path,client=0)[0]==200
+    sql("UPDATE android_downloads SET expires=now()-interval '1 second' WHERE session_hash=decode('"+
+        hashlib.sha256(admin.encode()).hexdigest()+"','hex')")
+    assert call('GET',path,client=0)[0]==404
+    print('PASS: scanned APK QR, anonymous mobile download, checksum, scoped permissions, resume limit and expiry')
+
+
+def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     import io
     import socket
     import zxingcpp
@@ -377,10 +434,13 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other):
     page=browser.new_page(locale='fr-FR')
     page.set_default_timeout(6000)
     page.context.add_cookies([dict(name='__Host-weremote',value=admin,url=origin+'/',secure=True,httpOnly=True,sameSite='Strict')])
+    page.clock.install()
     page.goto(origin)
     page.click('#deploy')
     page.click('#deployAndroid')
+    check_apk_qr(page,browser,public,call,admin,sql)
     page.click('#registerPhone')
+    page.wait_for_selector('#apkQR[src]',state='detached')
     assert page.is_hidden('#deployment') and page.is_visible('#invitation')
     assert page.input_value('#platform')=='android'
     page.fill('#newAlias','Téléphone test')
@@ -473,7 +533,16 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other):
 
     token=invitation_proof()
     assert call('POST','/v1/android/preview',token,6)[0]==200
+    def apk_link():
+        status,body=call('POST','/api/android-package/qr',admin)
+        assert status==200 and 0<body['validFor']<=300
+        qr=zxingcpp.read_barcode(Image.open(io.BytesIO(base64.b64decode(body['qr']))))
+        url=urlsplit(qr.text)
+        return url.path+'?'+url.query
+    old,active=apk_link(),apk_link()
+    assert call('GET',old,client=0)[0]==404 and call('HEAD',active,client=0)[0]==200
     assert call('POST','/api/auth/logout',admin,body=b'{}',extra={'Content-Type':'application/json'})[0]==204
+    assert call('GET',active,client=0)[0]==404
     assert call('POST','/v1/android/preview',token,6)[0]==403
     assert call('POST','/v1/android/enroll',token,6,b'No-session')[0]==403
     print('PASS: Android local unlink, revoked certificate, pending invitation invalidated on logout')
@@ -520,7 +589,7 @@ def check(folder, compose, env):
             conn.request(method, path, body, headers)
             res = conn.getresponse()
             data = res.read()
-            return res.status, json.loads(data) if res.status == 200 else res.headers
+            return res.status, json.loads(data) if res.status == 200 and method!='HEAD' else res.headers
         finally:
             conn.close()
 
@@ -826,6 +895,9 @@ def check(folder, compose, env):
     assert call('POST',path+'/revoke',tech)[0]==403
     assert call('GET','/api/team',tech)[0]==403
     assert call('GET','/api/android-package',tech)[0]==403
+    assert call('POST','/api/android-package/qr',tech)[0]==403
+    assert call('POST','/api/android-package/qr')[0]==401
+    assert call('POST','/api/android-package/qr',a)[0]==404
     assert call('GET','/android/assist',tech)[0]==403
     sql("UPDATE devices SET team='Other' WHERE tenant='alpha'")
     assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
@@ -994,7 +1066,7 @@ def check(folder, compose, env):
             db.mkdir(parents=True)
             subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
             subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
-            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1'])
+            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
         assert call('POST','/v1/availability',client=winner,extra=opted)[0]==204
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
         page = browser.new_page(locale='fr-FR')
@@ -1103,7 +1175,7 @@ def check(folder, compose, env):
         page.wait_for_selector('#directory:visible')
         if shared:
             check_android(page,public,clients[0],call,a)
-            check_registered_phone(browser,origin,public,clients,call,phones,a)
+            check_registered_phone(browser,origin,public,clients,call,phones,a,sql)
             ready()
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect

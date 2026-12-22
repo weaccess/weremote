@@ -160,6 +160,50 @@ $('cancelRequest').onclick = () => {
 };
 const android=androidAssistance();
 const deployment=$('deployment');
+function removeQR(image) {
+  if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
+  image.removeAttribute('src');
+}
+function setQR(image,encoded) {
+  removeQR(image);
+  const png=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+  image.src=URL.createObjectURL(new Blob([png],{type:'image/png'}));
+}
+
+// Generate the APK link only when its tile is visible. Opening a registered
+// phone directly in the viewer must not issue a download link.
+let apkRequest;
+function clearApkQR(message='') {
+  clearInterval(apkRequest?.timer);
+  removeQR($('apkQR'));
+  $('apkQR').hidden=$('apkCountdown').hidden=true;
+  $('apkQRStatus').textContent=t(message);
+}
+async function loadApkQR() {
+  clearApkQR('Création du QR code…');
+  $('renewApkQR').disabled=true;
+  const request=apkRequest={};
+  const start=Date.now();
+  const data=await api('android-package/qr','POST');
+  if (request!==apkRequest || !deployment.open) return;
+  $('renewApkQR').disabled=false;
+  if (!data) return clearApkQR('QR code indisponible. Réessayez.');
+  setQR($('apkQR'),data.qr);
+  $('apkQRStatus').textContent='';
+  $('apkQR').hidden=$('apkCountdown').hidden=false;
+  const expires=start+data.validFor*1000;
+  function tick() {
+    const seconds=Math.ceil((expires-Date.now())/1000);
+    if (seconds<=0) return clearApkQR('QR code expiré');
+    $('apkCountdown').textContent=t('Expire dans ')+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  }
+  request.timer=setInterval(tick,1000);
+  tick();
+}
+$('renewApkQR').onclick=loadApkQR;
+new IntersectionObserver(entries=>{
+  if (entries.at(-1).isIntersecting && deployment.open && !apkRequest) loadApkQR();
+}).observe($('apkTile'));
 const deployTabs=[...$('deployTabs').querySelectorAll('[role=tab]')];
 function selectDeployTab(selected) {
   for (const tab of deployTabs) {
@@ -181,6 +225,8 @@ $('deployTabs').onkeydown=e=>{
 };
 deployment.addEventListener('close',()=>{
   if (deployment.open) return;
+  clearApkQR();
+  apkRequest=null;
   selectDeployTab($('deployWindows'));
   for (const section of deployment.querySelectorAll('details')) section.open=false;
   for (const message of deployment.querySelectorAll('.downloadError')) message.textContent='';
@@ -328,7 +374,7 @@ async function refresh() {
 }
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
 account.start();
-let invitationNumber=0,qrURL,pendingPhone;
+let invitationNumber=0,pendingPhone;
 $('platform').onchange=()=>{
   $('invitePlatform').textContent=$('platform').value==='android'?'ANDROID':'WINDOWS X64';
 };
@@ -365,9 +411,7 @@ $('deviceForm').onsubmit = async e => {
   $('phoneInstructions').hidden=!phone;
   if(phone) {
     pendingPhone=data.device;
-    const png=Uint8Array.from(atob(data.qr),c=>c.charCodeAt(0));
-    qrURL=URL.createObjectURL(new Blob([png],{type:'image/png'}));
-    $('phoneQR').src=qrURL;
+    setQR($('phoneQR'),data.qr);
     $('phoneTenant').textContent=$('org').textContent;
   }
   $('target').textContent = $('org').textContent;
@@ -388,9 +432,7 @@ $('copy').onclick = async () => {
 $('close').onclick = () => $('invitation').close();
 function clearInvitation() {
   clearTimeout(timer);
-  $('phoneQR').removeAttribute('src');
-  if(qrURL) URL.revokeObjectURL(qrURL);
-  qrURL=null;
+  removeQR($('phoneQR'));
   $('phoneTenant').textContent='';
   $('code').textContent = $('assigned').textContent = '';
 }

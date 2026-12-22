@@ -412,12 +412,23 @@
    </div>
   </section>
   <section id="androidPanel" role="tabpanel" aria-labelledby="deployAndroid" class="stack" hidden>
-   <div class="spread packageHeader">
+   <div class="apkSetup packageHeader">
     <div><h3>WeRemote Assistance <span id="apkVersion"></span></h3><small>Android 8.0 ou ultérieur</small></div>
+    <div class="apkInstructions">
+     <p>Scannez ce QR code avec l’appareil photo du téléphone pour télécharger l’APK.</p>
+     <div class="apkValidity">
+      <small id="apkCountdown" role="timer" hidden></small>
+      <button id="renewApkQR" aria-controls="apkTile" disabled>Nouveau QR code</button>
+     </div>
+    </div>
     <button class="btn" id="apk"><span data-i="download"></span>Télécharger l’APK</button>
+    <div id="apkTile">
+     <img id="apkQR" alt="QR code de téléchargement de l’APK" width="171" height="171" hidden>
+     <span id="apkQRStatus" role="status"></span>
+    </div>
    </div>
    <p class="downloadError" role="alert"></p>
-   <p id="pilotWarning">Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.</p>
+   <p id="pilotWarning">Version pilote réservée aux tests internes.</p>
    <details>
     <summary>Serveur et empreinte</summary>
     <small>Serveur</small><code id="apkHost"></code>

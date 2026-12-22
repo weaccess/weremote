@@ -243,6 +243,7 @@ export function authentication(signedIn,refresh,devices){
     }));
   }
   const eventLabels={
+    apk_download:'Téléchargement de l’APK par QR code',
     phone_invite:'Invitation Android à l’inscription',phone_registered:'Téléphone Android inscrit',
     android_invite:'Invitation Android créée',android_view:'Partage Android en lecture seule',
     android_touch:'Assistance Android avec gestes',android_end:'Assistance Android terminée',

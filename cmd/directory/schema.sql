@@ -229,3 +229,11 @@ CREATE TABLE IF NOT EXISTS android_invitations (
  expires timestamptz NOT NULL DEFAULT (now()+interval '10 minutes')
 );
 CREATE INDEX IF NOT EXISTS android_invitation_expiry ON android_invitations (expires);
+
+-- Only one APK link per console session. It does not enroll a phone or grant access.
+CREATE TABLE IF NOT EXISTS android_downloads (
+ session_hash bytea PRIMARY KEY REFERENCES console_sessions(token_hash) ON DELETE CASCADE,
+ token_hash bytea UNIQUE NOT NULL,
+ expires timestamptz NOT NULL,
+ remaining smallint NOT NULL DEFAULT 4 CHECK (remaining BETWEEN 0 AND 4)
+);

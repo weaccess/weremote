@@ -15,9 +15,16 @@ git pull --ff-only
 
 Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port supplémentaire à ouvrir. Le téléphone rejoint `directory.remote.weaccess.pro` en HTTPS et WSS sur TCP 443. La liste des IP autorisées de la console reste réservée aux opérateurs. L’application ne requiert aucun compte utilisateur WeRemote sur le téléphone.
 
-1. Recharger [remote.weaccess.pro](https://remote.weaccess.pro) dans Chrome ou Edge. Utiliser un compte propriétaire ou administrateur. Les techniciens limités à un site ne peuvent pas lancer d’assistance Android.
-2. Choisir **Administration → Déploiement → Android → Télécharger l’APK**. La console vérifie le SHA-256 du paquet. Déplier **Serveur et empreinte** pour consulter le serveur cible et le SHA-256. Transmettre le fichier au téléphone par un canal de confiance et vérifier son empreinte sur l’appareil de destination.
-3. **Pour les tests internes**, si le pilote 0.3.0 était inscrit, retirer sa fiche avant de le désinstaller et d’installer le pilote 0.3.1. La désinstallation efface la clé de l’appareil. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
+## Installer l’application par QR code
+
+1. Dans [la console](https://remote.weaccess.pro), ouvrir **Administration → Déploiement → Android** avec un compte propriétaire ou administrateur.
+2. Avec **l’appareil photo du téléphone**, scanner le QR code à côté de la version de WeRemote Assistance. Vérifier le domaine HTTPS de l’annuaire (`directory.remote.weaccess.pro` chez WeAccess) et ouvrir le lien. Le navigateur télécharge `WeRemote-Assistance.apk` sans ADB ni connexion à la console. **Nouveau QR code** remplace immédiatement le lien précédent de cette session.
+3. Ouvrir le fichier depuis **Téléchargements** et confirmer l’installation. Si Android demande l’autorisation d’installer des applications inconnues, vérifier la provenance et les règles du parc. Accorder cette permission uniquement au navigateur utilisé le temps de l’installation, puis la retirer.
+4. Pour [inscrire le téléphone](#inscrire-un-téléphone), sélectionner **Inscrire un téléphone** et scanner ce deuxième QR code depuis **WeRemote Assistance**. Pour une [assistance ponctuelle](#assistance-ponctuelle-sans-inscription), saisir directement les neuf chiffres dans l’application.
+
+Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinateur avec vérification SHA-256. Déplier **Serveur et empreinte** pour comparer l’empreinte au fichier reçu sur le téléphone. Si l’appareil photo ne lit pas les QR codes, transférer le fichier par un canal de confiance.
+
+**Pour les tests internes**, si le pilote 0.3.0 était inscrit, retirer sa fiche avant de le désinstaller et d’installer le pilote 0.3.1. La désinstallation efface la clé de l’appareil. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
 
 ## Inscrire un téléphone
 
@@ -119,6 +126,10 @@ Avec cette variable, Compose monte le répertoire en lecture seule. Le contrôle
 
 ## Fonctionnement et vérifications
 
+Le [QR de téléchargement](../cmd/directory/android_download.go) contient un lien HTTPS généré localement, valable cinq minutes au maximum. Toute personne disposant du lien peut télécharger cet APK. Ne pas publier de capture. Le lien accepte quatre requêtes GET au total pour permettre les aperçus et les reprises de téléchargement. Les requêtes HEAD ne consomment pas ce quota. Fermer la fenêtre masque le code. Le renouveler, se déconnecter ou changer de version l’invalide.
+
+La base conserve uniquement l’empreinte du jeton liée au manifeste de l’APK et à la session de la console. Le contrôleur vérifie les droits du compte à chaque téléchargement et journalise la première demande GET autorisée sans le lien. Ce QR code ne crée aucune fiche et ne donne aucun droit de prise en main.
+
 **Inscription.** Le [contrôleur](../cmd/directory/phones.go) génère 80 bits aléatoires et produit le QR localement. Seule une empreinte de l’invitation est conservée en base, avec l’organisation, la session de l’administrateur et les champs de la fiche. Une transaction inscrit le téléphone et consomme l’invitation. L’APK crée une clé P-256 dans Android Keystore. L’empreinte du certificat est liée à l’organisation, dans un espace distinct des agents Windows. Le code ou QR ne peut pas changer le serveur de destination.
 
 **Session.** Pour les deux modes, le navigateur et le téléphone échangent des clés publiques éphémères P-256 via l’annuaire et dérivent le secret de session par ECDH. Un téléphone inscrit présente également son certificat. La confiance dans l’annuaire pour l’association des clés est nécessaire. En assistance ponctuelle, le navigateur crée un code aléatoire à neuf chiffres et transmet son empreinte au contrôleur. Ce code permet de retrouver une invitation en mémoire. La clé de chiffrement est indépendante de ce code. Le contrôleur limite les tentatives de connexion Android à 20 par IP et par minute, avec un plafond global de 120 tentatives par minute pour les codes courts. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Seule la route `GET /v1/android/assist` du nom principal des agents accepte le code temporaire sans certificat client.
@@ -129,7 +140,7 @@ Le [workflow Android](../.github/workflows/android.yml) compile avec Java 17, Gr
 
 L’application s’appuie sur [AndroidX](https://developer.android.com/jetpack/androidx), [ZXing](https://github.com/zxing/zxing), [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded), [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio) et la bibliothèque standard [Kotlin](https://github.com/JetBrains/kotlin), sous licence Apache 2.0. Prévoir les licences et mentions de ces dépendances avec toute distribution.
 
-Le test suivant utilise PostgreSQL, Chromium, des certificats de laboratoire et un téléphone **simulé**. Il utilise FFmpeg avec libx264 pour tester la première image H.264 et une image prédite. Il lit le QR affiché, contrôle l’inscription par certificat, l’isolation des organisations, la révocation en direct, le téléchargement, les deux modes, les retours du décodeur, les gestes, le rejet d’un rejeu et la fermeture. Un échec du décodeur H.265 est simulé pour vérifier la reprise en H.264. Il ne valide pas les gestes sur un appareil physique. Voir les [prérequis du test Compose](securite-console.md).
+Le test suivant utilise PostgreSQL, Chromium, des certificats de laboratoire et un téléphone **simulé**. Il utilise FFmpeg avec libx264 pour tester la première image H.264 et une image prédite. Il lit les deux QR codes à l’écran, vérifie le téléchargement sans compte dans un navigateur mobile simulé, compare le SHA-256 et teste l’expiration du lien. Il contrôle l’inscription par certificat, l’isolation des organisations, la révocation en direct, le téléchargement, les deux modes, les retours du décodeur, les gestes, le rejet d’un rejeu et la fermeture. Un échec du décodeur H.265 est simulé pour vérifier la reprise en H.264. Il ne valide pas les gestes sur un appareil physique. Voir les [prérequis du test Compose](securite-console.md).
 
 ```sh
 python3 -m pip install -r tests/requirements.txt

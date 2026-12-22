@@ -1,4 +1,4 @@
-// The public listener serves authenticated devices and temporary Android invitations. The separate admin
+// The public listener serves authenticated devices and temporary Android invitations and downloads. The separate admin
 // listener is private unless the restricted shared TLS mode is enabled.
 package main
 
@@ -143,10 +143,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	if !internal(w, rows.Err()) {
 		var android json.RawMessage
 		if d.shared != nil && current(r).Role != "technician" {
-			android = androidBuild
-			if d.androidManifest != nil {
-				android = d.androidManifest
-			}
+			android = d.androidMetadata()
 		}
 		reply(w, map[string]any{"tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
@@ -176,6 +173,7 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("POST /api/android-invitations", auth(d.phoneInvitation))
 	mux.HandleFunc("GET /android/assist", auth(d.androidOperator))
 	mux.HandleFunc("GET /api/android-package", auth(d.androidPackage))
+	mux.HandleFunc("POST /api/android-package/qr", auth(d.androidDownloadQR))
 	mux.HandleFunc("GET /api/installer", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-x64.msi"`)
@@ -279,10 +277,17 @@ func (d directory) public() http.Handler {
 	mux.HandleFunc("POST /v1/share", d.share)
 	mux.HandleFunc("POST /v1/decline", d.decide)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A temporary Android invitation is never a credential for a Windows route.
-		if d.shared != nil && r.TLS != nil && r.TLS.ServerName == d.shared.agent && r.Method == "GET" && r.URL.Path == "/v1/android/assist" && r.URL.RawPath == "" {
-			d.androidJoin(w, r)
-			return
+		// No client certificate yet. Only these exact routes on the primary
+		// agent host accept their own short-lived Android credentials.
+		if d.shared != nil && r.TLS != nil && r.TLS.ServerName == d.shared.agent && r.URL.RawPath == "" {
+			switch {
+			case r.URL.Path == androidDownloadPath && (r.Method == "GET" || r.Method == "HEAD"):
+				d.androidDownload(w, r)
+				return
+			case r.URL.Path == "/v1/android/assist" && r.Method == "GET":
+				d.androidJoin(w, r)
+				return
+			}
 		}
 		// TLS proves possession. Trust is established only by enrollment or the
 		// exact previously enrolled DER fingerprint, never by a subject or issuer.

@@ -448,6 +448,16 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 .packageHeader h3{font-size:16px}
 .packageHeader small{margin-top:3px}
 .packageHeader .tag{background:var(--busy-bg);color:var(--busy);padding:4px 9px;height:auto}
+.apkSetup{display:grid;grid-template-columns:1fr 173px;align-items:center;gap:12px 20px}
+.apkSetup #apk{justify-self:start}
+#apkTile{grid-column:2;grid-row:1/4;display:grid;place-items:center;aspect-ratio:1;border:1px solid var(--outline);border-radius:12px;background:var(--soft);overflow:hidden}
+#apkQR{display:block;width:100%;height:auto;image-rendering:pixelated}
+#apkQRStatus{font-size:13px;color:var(--sub);padding:10px;text-align:center}
+#apkQRStatus:empty{display:none}
+.apkValidity{display:flex;align-items:baseline;gap:2px 12px;flex-wrap:wrap;margin-top:5px}
+#apkCountdown{font-variant-numeric:tabular-nums}
+#renewApkQR{font-size:12.5px;font-weight:650;color:var(--link)}
+#renewApkQR:hover{text-decoration:underline}
 .deployChoices{border:1px solid var(--outline);border-radius:12px;box-shadow:var(--shadow)}
 .deployChoices button{width:100%;text-align:left;justify-content:flex-start;gap:13px;padding:15px}
 .deployChoices button:first-child{border-radius:11px 11px 0 0}
@@ -474,11 +484,19 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #androidEnd{color:var(--link)}
 @media(max-width:540px){
  #deploymentHome .stack{gap:13px}
+ .apkSetup{grid-template-columns:1fr min(40vw,161px);gap:12px}
+ .apkSetup>div:first-child,.apkSetup #apk{grid-column:1/-1}
+ #apkTile{grid-row:2}
  .deployChoices button{padding:12px 10px;gap:10px}
  .deployChoices [data-i]:first-child{width:31px;height:31px}
  #deploymentHome .btn,#androidCodec{width:100%}
  .packageFooter,.packageFooter .flex{justify-content:center}
  .packageFooter .flex{gap:9px}
+}
+@media(max-width:360px){
+ .apkSetup{grid-template-columns:1fr;text-align:center}
+ #apkTile{grid-column:1;width:173px;justify-self:center}
+ .apkValidity{justify-content:center}
 }
 #phoneQR{display:block;max-width:100%;height:auto;margin:8px auto;border-radius:10px;image-rendering:pixelated}
 #phoneTenant{display:block;text-align:center;color:var(--link)}

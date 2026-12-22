@@ -7,6 +7,7 @@ Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) 
 | `remote.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
 | `relay.remote.weaccess.pro` | Navigateur, TURN sur TLS | Mêmes réseaux, identifiants éphémères pendant une intervention |
 | `directory.remote.weaccess.pro` | Agent Windows, HTTPS et WebSocket sécurisé | Certificat du poste et code unique à l’inscription, puis certificat enregistré |
+| `directory.remote.weaccess.pro` | [Téléchargement de l’APK](android.md#installer-lapplication-par-qr-code) par HTTPS | Lien temporaire réservé au fichier, accessible au téléphone sans certificat client pendant cinq minutes au maximum |
 | `directory.remote.weaccess.pro` | [Assistance Android](android.md), HTTPS et WSS sur `/v1/android/*` | Certificat du téléphone inscrit ou code unique pour une assistance ponctuelle. Accord local avant toute image |
 | `annuaire.weaccess.pro` (facultatif) | Agents déjà inscrits | Même traitement que l’entrée des agents |
 
