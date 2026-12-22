@@ -1,6 +1,5 @@
-"""Sign the reviewed release offline. No signing material is needed on the controller."""
+"""Sign a release on a trusted workstation. Only the signed APK and public data can be sent."""
 import argparse
-import hashlib
 import io
 import json
 import os
@@ -10,44 +9,104 @@ import subprocess
 import tempfile
 import zipfile
 
-parser = argparse.ArgumentParser()
-parser.add_argument("keystore", type=Path)
-parser.add_argument("--alias", default="weremote")
-parser.add_argument("--output", type=Path)
-parser.add_argument("--apksigner", default="apksigner")
-args = parser.parse_args()
-root = Path(__file__).resolve().parents[2]
-src = root / "android/distribution"
-manifest = json.loads((root / "cmd/directory/web/android.json").read_text())
-build = json.loads((src / "unsigned.json").read_text())
-archive = (src / "release.zip").read_bytes()
-if (build["run"] != manifest["run"] or build["revision"] != manifest["revision"]
-        or build["artifact"] != "sha256:" + hashlib.sha256(archive).hexdigest()):
-    parser.error("release archive does not match the reviewed workflow")
-version = manifest["version"]
-if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-    parser.error("unexpected version")
-out = args.output or root / ".android-release"
-if root in args.keystore.resolve().parents:
-    parser.error("keep the signing keystore outside the repository")
-out.mkdir(exist_ok=True)
-target = out / f"WeRemote-Assistance-{version}.apk"
-with tempfile.TemporaryDirectory(dir=out) as folder:
-    raw = Path(folder) / "unsigned.apk"
-    signed = Path(folder) / "signed.apk"
+from release import ROOT, check_update, manifest, replace_file, sha256
+
+
+def unsigned_apk(build):
+    src = ROOT / "android/distribution"
+    meta = json.loads((src / "unsigned.json").read_text())
+    archive = (src / "release.zip").read_bytes()
+    if (meta["run"] != build["run"] or meta["revision"] != build["revision"]
+            or meta["artifact"] != "sha256:" + sha256(archive)):
+        raise ValueError("archive différente de la compilation validée")
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
-        raw.write_bytes(files.read("app-release-unsigned.apk"))
-    with zipfile.ZipFile(raw) as apk:
-        dex = apk.read("classes.dex")
-        if hashlib.sha256(dex).hexdigest() != manifest["releaseDex"] or not all(value.encode("ascii") + bytes(1) in dex for value in (
-                "pro.weaccess.assist", version, f'wss://{manifest["host"]}/v1/android/assist')):
-            parser.error("release identifier, version or destination mismatch")
-    subprocess.run([args.apksigner, "sign", "--ks", str(args.keystore), "--ks-key-alias", args.alias,
-                    "--v4-signing-enabled", "false", "--out", str(signed), str(raw)], check=True)
-    subprocess.run([args.apksigner, "verify", "--verbose", "--print-certs", "--min-sdk-version", "26",
-                    str(signed)], check=True)
-    digest = hashlib.sha256(signed.read_bytes()).hexdigest()
-    signed.chmod(0o644)
-    os.replace(signed, target)
-print(target)
-print("DIRECTORY_ANDROID_SHA256=" + digest)
+        apk = files.read("app-release-unsigned.apk")
+    with zipfile.ZipFile(io.BytesIO(apk)) as files:
+        dex = files.read("classes.dex")
+        url = f'wss://{build["host"]}/v1/android/assist'
+        if sha256(dex) != build["releaseDex"] or url.encode("ascii") + bytes(1) not in dex:
+            raise ValueError("code ou serveur Android incorrect")
+    return apk
+
+
+def check_package(apk, build):
+    badging = subprocess.check_output(["aapt", "dump", "badging", str(apk)], text=True)
+    package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
+    if not package or package.groups() != ("pro.weaccess.assist", str(build["versionCode"]), build["version"]):
+        raise ValueError("identifiant ou version Android incorrect")
+
+
+def certificate(apksigner, apk):
+    output = subprocess.check_output([apksigner, "verify", "--verbose", "--print-certs",
+                                      "--min-sdk-version", "26", str(apk)], text=True)
+    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", output, re.M)
+    if len(digests) != 1 or "Verified using v2 scheme (APK Signature Scheme v2): true" not in output:
+        raise ValueError("un seul certificat de signature compatible avec Android 8 est requis")
+    return digests[0].lower()
+
+
+def sign(args):
+    build = manifest()
+    version = build["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("version Android invalide")
+    key = args.keystore.expanduser().resolve()
+    if ROOT in key.parents or args.output.resolve() in key.parents:
+        raise ValueError("conserver la clé hors du dépôt et du dossier de diffusion")
+    history = key.parent / "weremote-android.json"
+    if key == history:
+        raise ValueError("nom de fichier réservé au suivi de la signature")
+    if args.init and (key.exists() or history.exists()):
+        raise ValueError("signature déjà initialisée, relancer sans --init")
+    if not args.init and not key.is_file():
+        raise ValueError("clé absente, restaurer la sauvegarde. --init est réservé à la première signature")
+    out = args.output
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / f"WeRemote-Assistance-{version}.apk"
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        raw = Path(folder) / "unsigned.apk"
+        signed = Path(folder) / "signed.apk"
+        raw.write_bytes(unsigned_apk(build))
+        check_package(raw, build)
+        if args.init:
+            key.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            subprocess.run(["keytool", "-genkeypair", "-storetype", "PKCS12", "-keyalg", "RSA",
+                            "-keysize", "3072", "-validity", "10000", "-alias", args.alias,
+                            "-dname", "CN=WeAccess", "-keystore", str(key)], check=True)
+            print(f"Sauvegarder {key} et son mot de passe séparément.", flush=True)
+        subprocess.run([args.apksigner, "sign", "--ks", str(key), "--ks-key-alias", args.alias,
+                        "--v4-signing-enabled", "false", "--out", str(signed), str(raw)], check=True)
+        cert = certificate(args.apksigner, signed)
+        apk = signed.read_bytes()
+        current = dict(certificate=cert, versionCode=build["versionCode"], host=build["host"], sha256=sha256(apk))
+        if history.exists():
+            check_update(json.loads(history.read_text()), current)
+        if target.exists() and target.read_bytes() != apk:
+            raise ValueError("un autre APK existe déjà pour cette version")
+        replace_file(history, (json.dumps(current, indent=2) + "\n").encode())
+        signed.chmod(0o644)
+        os.replace(signed, target)
+    print(target)
+    print("Certificat SHA-256", cert)
+    print("DIRECTORY_ANDROID_SHA256=" + current["sha256"], flush=True)
+    if args.deploy:
+        # Only public values are passed to SSH. Do not forward the agent or signing credentials.
+        command = "cd /srv/weremote && python3 integrations/android/receive_release.py"
+        subprocess.run(["ssh", "-T", "-a", "-p", str(args.port), "--", args.deploy, command],
+                       input=json.dumps(current).encode() + b"\n" + apk, check=True)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("keystore", type=Path, nargs="?", default=Path.home() / ".weremote-signing/android.p12")
+    parser.add_argument("--init", action="store_true", help="créer la clé la première fois uniquement")
+    parser.add_argument("--alias", default="weremote")
+    parser.add_argument("--output", type=Path, default=ROOT / ".android-release")
+    parser.add_argument("--apksigner", default="apksigner")
+    parser.add_argument("--deploy", metavar="USER@HOST", help="transférer par SSH dans /srv/weremote")
+    parser.add_argument("--port", type=int, default=22, help="port SSH")
+    try:
+        sign(parser.parse_args())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        parser.error(str(error))

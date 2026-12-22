@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, ci/android]
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'integrations/android/**', 'tests/android_release.py', '.github/workflows/android.yml']
 permissions:
   contents: read
 
@@ -30,6 +30,7 @@ jobs:
           version_code=$(awk '/^ *versionCode / {print $2}' app/build.gradle)
           "$tools/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | grep -F "package: name='pro.weaccess.assist' versionCode='$version_code'"
           sha256sum WeRemote-Assistance.apk
+          PATH="$tools:$PATH" python3 ../tests/android_release.py
           # Create an older test-only APK with the same ephemeral signer.
           previous="$RUNNER_TEMP/previous"
           mkdir -p "$previous/app"

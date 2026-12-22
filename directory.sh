@@ -28,6 +28,13 @@ compose(){
 }
 case "${1:-}" in
   start)
+    # Stop before Compose replaces the running controller if a new APK is missing.
+    if grep -q '^DIRECTORY_ANDROID_CERT_SHA256=.' .env.directory; then
+      python3 integrations/android/receive_release.py --check || {
+        echo "Vérifier l’APK signé avant de redémarrer. Voir docs/android.md." >&2
+        exit 1
+      }
+    fi
     # Migrate existing pilots once. Never regenerate a configured key.
     if ! grep -q '^DIRECTORY_AUTH_KEY=' .env.directory; then
       key=$(openssl rand -hex 32)

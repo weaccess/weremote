@@ -44,7 +44,10 @@ func TestOfflineSignedRelease(t *testing.T) {
 	if dir == "" {
 		t.Skip("requires a locally signed release")
 	}
-	var build struct{ Version, Host string }
+	var build struct {
+		Version, Host string
+		VersionCode   int
+	}
 	if err := json.Unmarshal(androidBuild, &build); err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +66,11 @@ func TestOfflineSignedRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	var result struct {
-		Release bool
-		SHA256  string
+		Release     bool
+		VersionCode int
+		SHA256      string
 	}
-	if json.Unmarshal(d.androidManifest, &result) != nil || !result.Release || result.SHA256 != pin {
+	if json.Unmarshal(d.androidManifest, &result) != nil || !result.Release || result.SHA256 != pin || result.VersionCode <= 0 || result.VersionCode != build.VersionCode {
 		t.Fatal("wrong published manifest")
 	}
 	rec := httptest.NewRecorder()

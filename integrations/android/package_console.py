@@ -19,6 +19,7 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 gradle = (root / "android/app/build.gradle").read_text()
 version = re.search(r"versionName '([0-9.]+)'", gradle).group(1)
+version_code = int(re.search(r"versionCode ([0-9]+)", gradle).group(1))
 min_sdk = int(re.search(r"minSdk ([0-9]+)", gradle).group(1))
 archive = args.archive.read_bytes()
 if args.digest != "sha256:" + hashlib.sha256(archive).hexdigest() or not re.fullmatch("[0-9a-f]{40}", args.revision):
@@ -48,13 +49,21 @@ with zipfile.ZipFile(io.BytesIO(unsigned)) as app:
     expected = (version.encode("ascii"), b"pro.weaccess.assist", url)
     if not all(value + bytes(1) in dex for value in expected):
         parser.error("unexpected release version, package or host")
+web = root / "cmd/directory/web"
+previous = json.loads((web / "android.json").read_text())
 src = root / "android/distribution"
+if version_code == previous["versionCode"]:
+    with zipfile.ZipFile(src / "release.zip") as old:
+        if version != previous["version"] or unsigned != old.read("app-release-unsigned.apk"):
+            parser.error("increase versionCode for a new Android release")
+elif version_code < previous["versionCode"] or version == previous["version"]:
+    parser.error("use a higher versionCode and a new versionName")
 src.mkdir(exist_ok=True)
 (src / "release.zip").write_bytes(release)
 (src / "unsigned.json").write_text(json.dumps(dict(run=args.run, revision=args.revision,
         artifact=args.unsigned_digest), indent=2) + "\n")
-web = root / "cmd/directory/web"
-manifest = dict(revision=args.revision, run=args.run, host=args.host, version=version, minSdk=min_sdk,
+manifest = dict(revision=args.revision, run=args.run, host=args.host, version=version,
+                versionCode=version_code, minSdk=min_sdk,
                 sha256=hashlib.sha256(apk).hexdigest(), artifact=args.digest, releaseDex=hashlib.sha256(dex).hexdigest())
 (web / name).write_bytes(apk)
 (web / "android.json").write_text(json.dumps(manifest, indent=2) + "\n")

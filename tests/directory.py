@@ -220,6 +220,7 @@ def check_android(page, public, tls, call, a):
     page.keyboard.press('ArrowRight')
     assert page.get_attribute('#deployAndroid','aria-selected')=='true'
     assert page.is_visible('#androidPanel') and page.is_hidden('#windowsPanel')
+    assert page.is_visible('#pilotWarning') and page.is_hidden('#apkUpdate')
     page.keyboard.press('ArrowLeft')
     assert page.is_visible('#windowsPanel') and page.is_hidden('#androidPanel')
     page.click('#deployAndroid')
@@ -1120,6 +1121,7 @@ def check(folder, compose, env):
         assert 'Assistance Android' not in page.inner_text('#navigation')
         page.click('#deploy')
         assert page.is_visible('#windowsPanel') and page.is_hidden('#androidPanel')
+        assert 'menu Démarrer' in page.inner_text('#windowsPanel')
         assert page.is_visible('#deployTabs')==shared
         page.click('#windowsPanel summary')
         assert page.is_visible('#installerDigest') and page.is_visible('#digest')

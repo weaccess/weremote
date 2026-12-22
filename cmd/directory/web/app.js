@@ -362,6 +362,7 @@ async function refresh() {
   $('deployTabs').hidden=!data.android;
   $('platformField').hidden=!data.android;
   $('pilotWarning').hidden=!!data.android?.release;
+  $('apkUpdate').hidden=!data.android?.release;
   $('apkVersion').textContent=data.android?.version || '';
   $('apkHost').textContent=data.android?.host || '';
   $('apkDigest').textContent=data.android?.sha256 || '';

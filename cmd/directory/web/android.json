@@ -3,6 +3,7 @@
   "run": 51099392894,
   "host": "directory.remote.weaccess.pro",
   "version": "0.4.0",
+  "versionCode": 5,
   "minSdk": 26,
   "sha256": "80519e57ee4cd50274c654467e1fd11c4290c46bc79cfabb07007815e0bdbf9e",
   "artifact": "sha256:d32dd2575ece131fec33aeddb228a189df317124f9ac3d5613bf9ef35d7a6900",

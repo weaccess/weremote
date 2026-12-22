@@ -22,7 +22,7 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 	}
 	var build struct {
 		Version, Host, SHA256, ReleaseDex, Revision string
-		MinSDK                                      int
+		MinSDK, VersionCode                         int
 		Run                                         int64
 	}
 	if err := json.Unmarshal(androidBuild, &build); err != nil {
@@ -57,7 +57,7 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 		return errors.New("APK does not match the Android release for this controller")
 	}
 	d.androidManifest, err = json.Marshal(map[string]any{
-		"version": build.Version, "minSdk": build.MinSDK, "revision": build.Revision,
+		"version": build.Version, "versionCode": build.VersionCode, "minSdk": build.MinSDK, "revision": build.Revision,
 		"run": build.Run, "host": build.Host, "sha256": pin, "release": true,
 	})
 	if err != nil {
