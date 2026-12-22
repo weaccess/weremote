@@ -84,6 +84,8 @@ func main() {
 			log.Fatal(err)
 		}
 		names = d.shared.names()
+	} else {
+		d.privateAgent = privateAgentAuthority(host, os.Getenv("DIRECTORY_PORT"))
 	}
 	if pin := os.Getenv("DIRECTORY_ANDROID_AUTO_CERT"); pin != "" {
 		err = d.configureAndroidFeed("/published", pin)

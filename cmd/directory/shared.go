@@ -58,6 +58,38 @@ func sharedConfig(origin *url.URL, agent, relay, alias, allow string) (*sharedPo
 	return s, nil
 }
 
+func (s *sharedPort) agentAuthority() string {
+	if s.port == "443" {
+		return s.agent
+	}
+	return net.JoinHostPort(s.agent, s.port)
+}
+
+// A private web console can still have a public agent listener. Without an
+// explicit agent DNS name, leave the original manual enrollment available.
+func privateAgentAuthority(host, port string) string {
+	labels := strings.Split(host, ".")
+	if len(host) > 253 || len(labels) < 2 || net.ParseIP(host) != nil {
+		return ""
+	}
+	for _, label := range labels {
+		if !dnsLabel.MatchString(label) {
+			return ""
+		}
+	}
+	if labels[len(labels)-1][0] < 'a' {
+		return ""
+	}
+	if port == "" || port == "443" {
+		return host
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 || strconv.FormatUint(n, 10) != port {
+		return ""
+	}
+	return net.JoinHostPort(host, port)
+}
+
 func (s *sharedPort) names() []string {
 	names := []string{s.web, s.relay, s.agent}
 	if s.alias != "" {

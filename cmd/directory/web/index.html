@@ -365,18 +365,27 @@
  <div id="deviceCode" hidden>
  <h2>Enregistrer un poste</h2>
  <div class="slot" id="assigned" hidden></div>
+ <div id="invitationServer" hidden><small>Serveur HTTPS</small><code id="invitationHost"></code></div>
  <div id="phoneInstructions" hidden>
-  <p>Dans WeRemote Assistance, scannez ce QR code ou entrez le code ci-dessous. Vérifiez l’organisation sur le téléphone avant de confirmer.</p>
+  <p>Scannez ce QR code dans WeRemote Assistance. Vérifiez le serveur, puis l’organisation sur le téléphone. Pour une saisie manuelle, entrez le serveur et le code.</p>
   <img id="phoneQR" alt="QR code d’inscription Android" width="216" height="216">
   <strong id="phoneTenant"></strong>
  </div>
  <div id="windowsInstructions">
- <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
+ <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Collez le code dans le champ « Invitation ». Vérifiez le serveur détecté avant de confirmer.</p>
  <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
  <p class="downloadError" role="alert"></p>
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
  </div>
- <output id="code"></output><p id="expiry"></p>
+ <output id="code"></output>
+ <details id="legacyInvitation" hidden>
+  <summary>Ancien client Windows · saisie manuelle</summary>
+  <small>Renseignez le serveur ci-dessus et utilisez ce code seul.</small>
+  <output id="legacyToken"></output>
+  <button class="btn" id="copyLegacy">Copier le code seul</button>
+ </details>
+ <p id="expiry"></p>
+ <button class="btn primary wide" id="copyInvitation" hidden>Copier l’invitation complète</button>
  <div class="bar"><button class="btn" id="close">Fermer</button><button class="btn primary" id="copy">Copier le code</button></div>
  </div>
 </dialog>
@@ -496,6 +505,7 @@
  <div id="androidSession" class="stack" hidden>
   <p id="androidStatus" role="status"></p>
   <div id="androidInvite" class="stack" hidden>
+   <small>Serveur HTTPS</small><code id="supportHost"></code>
    <code id="androidCode"></code>
    <button class="btn" id="androidCopy">Copier le code</button>
   </div>

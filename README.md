@@ -25,6 +25,8 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 | `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat par appareil ou invitation Android ponctuelle |
 | `relay.remote.weaccess.pro` | Relais WebRTC du navigateur | TURN sur TLS, identifiants par session |
 
+**[Clients communs au cloud et aux installations sur site](docs/port-partage.md#clients-communs-au-cloud-et-aux-installations-sur-site)** — Le QR Android ou le code Windows configure l’annuaire du client. Le même APK et le même MSI fonctionnent sur chaque domaine.
+
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).
 2. [Activer le port partagé](docs/port-partage.md) ou conserver le tunnel SSH.
 3. Dans [**Administration → Déploiement**](docs/console.md#déploiement), choisir **Windows** pour [inscrire un poste](docs/consentement.md) et [ouvrir une session](docs/controle.md#poste-windows), ou **Android** pour [inscrire ou dépanner un téléphone](docs/android.md).

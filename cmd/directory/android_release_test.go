@@ -62,8 +62,12 @@ func TestOfflineSignedRelease(t *testing.T) {
 	}
 	pin := hex.EncodeToString(digest(apk))
 	d := directory{shared: &sharedPort{agent: "other.example", port: "443"}}
-	if d.configureAndroidRelease(dir, pin) == nil {
-		t.Fatal("wrong host")
+	if err := d.configureAndroidRelease(dir, pin); err != nil {
+		t.Fatal(err)
+	}
+	var selected struct{ Host string }
+	if json.Unmarshal(d.androidMetadata(), &selected) != nil || selected.Host != "other.example" {
+		t.Fatal("incorrect target directory")
 	}
 	d.shared.agent = build.Host
 	if err := d.configureAndroidRelease(dir, pin); err != nil {

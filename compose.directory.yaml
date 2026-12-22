@@ -53,6 +53,7 @@ services:
       DIRECTORY_LICENSE_REQUIRED: ${DIRECTORY_LICENSE_REQUIRED:-false}
       DIRECTORY_ALLOWED_CIDRS: ${DIRECTORY_ALLOWED_CIDRS:-}
       DIRECTORY_HOST: ${DIRECTORY_HOST:-}
+      DIRECTORY_PORT: ${DIRECTORY_PORT:-443}
       DIRECTORY_DATABASE: postgres://directory:${DB_APP:?Missing DB_APP}@db:5432/weremote?sslmode=disable&connect_timeout=5
     volumes:
       - tls:/data

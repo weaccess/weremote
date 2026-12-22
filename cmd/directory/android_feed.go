@@ -19,6 +19,7 @@ import (
 // The directory has read-only access. Each request uses one immutable snapshot.
 type androidFeed struct {
 	folder, certificate string
+	target              *sharedPort
 	current             atomic.Pointer[androidPublication]
 }
 
@@ -51,7 +52,7 @@ func (f *androidFeed) reload() error {
 		ReleaseDex                         map[string]string
 	}
 	if json.Unmarshal(raw, &info) != nil || !info.Release || info.MinSdk != 26 ||
-		info.Host != "directory.remote.weaccess.pro" || info.Certificate != f.certificate ||
+		info.Host != "directory.remote.weaccess.pro" || !f.target.acceptsAndroid(info.Host, info.VersionCode) || info.Certificate != f.certificate ||
 		!androidVersion.MatchString(info.Version) || !tokenRE.MatchString(info.SHA256) ||
 		info.VersionCode <= 0 || (old != nil && info.VersionCode <= old.code) {
 		return errors.New("invalid Android publication or rollback")
@@ -80,10 +81,10 @@ func (f *androidFeed) reload() error {
 }
 
 func (d *directory) configureAndroidFeed(folder, pin string) error {
-	if !tokenRE.MatchString(pin) || d.shared == nil || d.shared.agent != "directory.remote.weaccess.pro" || d.shared.port != "443" {
+	if !tokenRE.MatchString(pin) || d.shared == nil {
 		return errors.New("invalid Android certificate or incompatible agent host")
 	}
-	feed := &androidFeed{folder: folder, certificate: pin}
+	feed := &androidFeed{folder: folder, certificate: pin, target: d.shared}
 	if err := feed.reload(); err != nil {
 		return err
 	}

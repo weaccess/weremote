@@ -322,7 +322,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.7.0'
+    assert page.text_content('#apkVersion')=='0.8.0'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -555,7 +555,10 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     raw=page.text_content('#code')
     assert re.fullmatch('WR(-[A-HJ-NP-Z2-9]{4}){4}',raw)
     qr=zxingcpp.read_barcode(Image.open(io.BytesIO(page.locator('#phoneQR').screenshot())))
-    assert qr and qr.text==raw
+    host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
+    assert page.text_content('#invitationHost')==host==page.text_content('#apkHost')
+    assert qr and qr.text==f'WR1|android|{host}|{raw}'
+    assert page.is_visible('#copyInvitation')
     key=hashlib.sha256(('WeRemote Android enroll v1 '+raw.replace('-','')).encode()).hexdigest()
     assert call('POST','/v1/android/preview',key,0)[0]==401
     assert call('POST','/v1/enroll',key,5,b'windows')[0]==403
@@ -1351,7 +1354,27 @@ def check(folder, compose, env, offline):
         page.click('#generateCode')
         page.wait_for_selector('#code:visible')
         web_code=page.inner_text('#code')
-        assert len(web_code)==64 and page.inner_text('#assigned')=='<Bureau> · Nantes · Ventes'
+        assert page.inner_text('#assigned')=='<Bureau> · Nantes · Ventes'
+        assert page.is_hidden('#phoneQR') and not page.locator('#windowsQR').count()
+        if shared:
+            host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
+            assert page.inner_text('#invitationHost')==host
+            page.context.grant_permissions(['clipboard-read','clipboard-write'])
+            page.click('#copy')
+            assert page.evaluate('navigator.clipboard.readText()')==web_code
+            assert page.is_hidden('#legacyToken')
+            page.click('#legacyInvitation summary')
+            raw=page.inner_text('#legacyToken')
+            assert re.fullmatch('[a-f0-9]{64}',raw)
+            assert web_code==f'WR1|windows|{raw}|https://{host}'
+            # The Windows client extracts the token before calling /v1/enroll.
+            web_code=web_code.split('|')[2]
+            page.click('#copyLegacy')
+            assert page.evaluate('navigator.clipboard.readText()')==raw
+            page.evaluate("navigator.clipboard.writeText('')")
+            print('PASS: Windows enrollment code with HTTPS server, no QR, manual fallback')
+        else:
+            assert len(web_code)==64 and page.is_hidden('#legacyInvitation')
         page.click('#close')
         page.click('#invite')
         assert not page.input_value('#newAlias') and not page.text_content('#code')

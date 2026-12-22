@@ -19,7 +19,7 @@ def check_candidate(path, digest):
         raise ValueError("APK différent du résultat de la compilation")
     code, version = package_version(path)
     with zipfile.ZipFile(path) as apk:
-        if not has_endpoints(apk.read("classes.dex"), HOST):
+        if not has_endpoints(apk.read("classes.dex"), HOST, code):
             raise ValueError("serveur Android incorrect")
     previous = manifest()
     if code == previous["versionCode"]:

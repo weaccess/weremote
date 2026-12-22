@@ -67,7 +67,7 @@ gh run download "$RUN_ID" --repo weaccess/weremote \
 
 ### Activer une seule fois
 
-1. Vérifier la sauvegarde du serveur, de `.env.directory` et du volume PostgreSQL. Cette diffusion cible le [port HTTPS partagé](port-partage.md) avec `directory.remote.weaccess.pro` sur TCP 443. Elle nécessite Docker Compose et un accès HTTPS sortant vers GitHub. Aucun jeton GitHub, mot de passe de signature ou accès SSH entrant depuis GitHub n’est requis.
+1. Vérifier la sauvegarde du serveur, de `.env.directory` et du volume PostgreSQL. La diffusion nécessite le [port HTTPS partagé](port-partage.md). À partir de la version 0.8.0, le même APK signé accepte le serveur de chaque installation. Le serveur par défaut reste celui de WeAccess pour les profils existants. Elle nécessite Docker Compose et un accès HTTPS sortant vers GitHub. Aucun jeton GitHub, mot de passe de signature ou accès SSH entrant depuis GitHub n’est requis.
 2. Sur le poste de signature, retrouver l’empreinte publique du certificat avec la commande ci-dessous. La comparer à celle de la compilation validée. Utiliser les 64 caractères hexadécimaux en minuscules. Ne pas utiliser l’empreinte de l’APK, qui change à chaque version.
 
 ```sh

@@ -23,7 +23,7 @@ def unsigned_apk(build):
         apk = files.read("app-release-unsigned.apk")
     with zipfile.ZipFile(io.BytesIO(apk)) as files:
         dex = files.read("classes.dex")
-        if dex_hashes(files) != build["releaseDex"] or not has_endpoints(dex, build["host"]):
+        if dex_hashes(files) != build["releaseDex"] or not has_endpoints(dex, build["host"], build["versionCode"]):
             raise ValueError("code ou serveur Android incorrect")
     return apk
 

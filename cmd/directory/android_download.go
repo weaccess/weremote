@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 )
@@ -13,11 +12,7 @@ const androidDownloadPath = "/v1/android/WeRemote-Assistance.apk"
 // Build the link from the configured public endpoint, never a request header.
 // Unlike the console, the agent host is reachable from a mobile network.
 func (s *sharedPort) androidDownloadURL(token string) string {
-	host := s.agent
-	if s.port != "443" {
-		host = net.JoinHostPort(host, s.port)
-	}
-	return "https://" + host + androidDownloadPath + "?t=" + token
+	return "https://" + s.agentAuthority() + androidDownloadPath + "?t=" + token
 }
 
 // Replacing the pilot or the signed release invalidates outstanding links.

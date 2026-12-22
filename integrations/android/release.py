@@ -37,10 +37,11 @@ def replace_file(path, data, mode=0o600):
         os.replace(tmp, path)
 
 
-def has_endpoints(dex, host):
+def has_endpoints(dex, host, code):
     """Only the authenticated console can initiate an Android session."""
     endpoint = f"wss://{host}/v1/android/assist".encode("ascii") + bytes(1)
-    return endpoint in dex and b"/v1/guest/" not in dex
+    return (endpoint in dex and b"/v1/guest/" not in dex
+            and (code < 9 or b"WR1|android|" in dex))
 
 
 def dex_hashes(archive, prefix=""):
