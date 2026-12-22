@@ -270,10 +270,20 @@ def synthetic_desktop(page,ws,offer):
             probe.terminate()
 
 
+def expect_forbidden_upgrade(call, path, client, token='', headers=None):
+    # A refused upgrade is an ordinary HTTP response. Reading it as such
+    # avoids a race in the Python WebSocket reader when the peer closes.
+    upgrade = {'Connection':'Upgrade', 'Upgrade':'websocket', 'Sec-WebSocket-Version':'13',
+               'Sec-WebSocket-Key':base64.b64encode(secrets.token_bytes(16)).decode()}
+    upgrade.update(headers or {})
+    status, _ = call('GET', path, token=token, client=client, extra=upgrade)
+    assert status == 403, (path, status)
+
+
 def check_android(page, public, tls, call, a):
     import socket
     from websockets.sync.client import connect
-    from websockets.exceptions import ConnectionClosed, InvalidStatus
+    from websockets.exceptions import ConnectionClosed
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     from cryptography.hazmat.primitives import serialization
@@ -290,11 +300,8 @@ def check_android(page, public, tls, call, a):
                        additional_headers=headers)
 
     def rejected(proof,key):
-        try:
-            with phone(proof,key):
-                raise AssertionError('An invalid phone invitation was accepted')
-        except InvalidStatus as e:
-            assert e.response.status_code == 403
+        headers={'X-WeRemote-Key':key} if key is not None else {}
+        expect_forbidden_upgrade(call, '/v1/android/assist', 0, proof, headers)
 
     assert call('GET','/android/assist',a,extra={'Origin':'https://other.test'})[0]==403
     assert call('GET','/api/android-package')[0]==401
@@ -523,7 +530,7 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     import zxingcpp
     from PIL import Image
     from websockets.sync.client import connect
-    from websockets.exceptions import ConnectionClosed, InvalidStatus
+    from websockets.exceptions import ConnectionClosed
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -587,11 +594,7 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
                        sock=socket.create_connection(('127.0.0.1',public)),ssl=clients[index],
                        proxy=None,compression=None,close_timeout=1,additional_headers={'Authorization':'Bearer '+proof})
     for index in (0,6):
-        try:
-            with phone(index):
-                raise AssertionError('missing or wrong certificate accepted')
-        except InvalidStatus as e:
-            assert e.response.status_code==403
+        expect_forbidden_upgrade(call, '/v1/android/assist', index, proof)
     with phone(5) as ws:
         invitation=json.loads(ws.recv(timeout=4))
         assert invitation['organization']=='phones' and invitation['operator']=='admin@phones.example'
@@ -1391,7 +1394,6 @@ def check(folder, compose, env, offline):
             ready()
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect
-            from websockets.exceptions import InvalidStatus
 
             switching=os.getenv('WEREMOTE_CONTROL_TEST')=='lock'
             fixed = switching or os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
@@ -1445,11 +1447,7 @@ def check(folder, compose, env, offline):
             url = f'wss://{ws_name}:{public}/v1/control/{rid}'
 
             def forbidden(client):
-                try:
-                    with connect(url, sock=socket.create_connection(("127.0.0.1",public)), ssl=clients[client], proxy=None):
-                        raise AssertionError('unexpected upgrade')
-                except InvalidStatus as e:
-                    assert e.response.status_code == 403
+                expect_forbidden_upgrade(call, '/v1/control/'+rid, client)
 
             if fixed:
                 assert headers['X-WeRemote-Grant'] == (fingerprint(3) if switching else new_grant)
