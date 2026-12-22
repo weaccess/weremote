@@ -27,7 +27,7 @@ final class Session extends WebSocketListener {
     volatile long latest;
     volatile boolean sharing, touch;
     String identity;
-    private final Runnable timeout=()->end("Invitation expirée. Demandez un nouveau code.");
+    private final Runnable timeout=()->end("Délai expiré. Demandez un nouveau code.");
     private static final OkHttpClient client=new OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).pingInterval(5,TimeUnit.SECONDS).build();
@@ -80,6 +80,7 @@ final class Session extends WebSocketListener {
     }
     void start() {
         ui.removeCallbacks(timeout);
+        ui.postDelayed(timeout,20*60*1000);
         sharing=true;
         if (!ws.send(touch?"touch":"view")) { end("Connexion indisponible."); return; }
         SupportActivity owner=screen.get();

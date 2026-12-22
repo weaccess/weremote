@@ -52,13 +52,29 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sdkmanager 'system-images;android-26;default;x86' 'emulator' > /tmp/sdk.log
-          echo no | avdmanager create avd -n oreo -k 'system-images;android-26;default;x86'
-          emulator -avd oreo -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect >/tmp/emulator.log 2>&1 &
-          trap 'tail -20 /tmp/emulator.log; adb emu kill || true' EXIT
-          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n oreo -d pixel -p "$ANDROID_AVD_HOME/oreo.avd" -k 'system-images;android-26;default;x86'
+          avdmanager list avd
+          emulator -list-avds | grep -w oreo
+          adb start-server
+          emulator -avd oreo -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader >/tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -40 /tmp/emulator.log; adb emu kill || true' EXIT
+          for i in {1..70}; do
+            kill -0 "$pid"
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
           adb install WeRemote-Assistance.apk
           adb shell am start -W -n pro.weaccess.assist.pilot/pro.weaccess.assist.SupportActivity
           sleep 3
           adb shell pidof pro.weaccess.assist.pilot || (adb logcat -d -b crash; exit 1)
           adb shell uiautomator dump /sdcard/screen.xml
-          adb shell cat /sdcard/screen.xml | grep -q 'Assistance ponctuelle'
+          adb shell cat /sdcard/screen.xml > /tmp/screen.xml
+          grep -q 'Assistance ponctuelle' /tmp/screen.xml || (head -c 1000 /tmp/screen.xml; exit 1)
+          grep -q 'Vérifier le code' /tmp/screen.xml

@@ -17,9 +17,13 @@ public final class TouchService extends AccessibilityService {
     private View proposal;
     private String foreground="";
     private final Runnable clear=this::dismiss;
-    @Override public void onServiceConnected() { current=this; }
+    @Override public void onServiceConnected() {
+        Session s=Session.active;
+        if (s==null || s.identity==null || s.sharing) { disableSelf(); return; }
+        current=this;
+    }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        if (current!=this || event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         String name=event.getPackageName()==null?"":event.getPackageName().toString();
         if (proposal!=null && name.equals(getPackageName())) return;
         foreground=name;

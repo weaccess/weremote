@@ -21,6 +21,9 @@ public final class ShareService extends Service {
     private Display screen;
     private int rotation;
     private long nextFrame;
+    private Handler images;
+    private boolean scheduled;
+    private final Runnable flush=()->{ scheduled=false; captureFrame(reader); };
     private final BroadcastReceiver off=new BroadcastReceiver() {
         public void onReceive(Context c,Intent intent) { finish(); }
     };
@@ -72,7 +75,15 @@ public final class ShareService extends Service {
             capture=new HandlerThread("WeRemote frames");
             capture.start();
             reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,3);
-            reader.setOnImageAvailableListener(this::captureFrame,new Handler(capture.getLooper()));
+            images=new Handler(capture.getLooper());
+            reader.setOnImageAvailableListener(source->{
+                // Read the latest available buffer at the next allowed time.
+                // Otherwise a final change on a static screen could be lost.
+                if (!scheduled) {
+                    scheduled=true;
+                    images.postAtTime(flush,nextFrame);
+                }
+            },images);
             display=projection.createVirtualDisplay("WeRemote",w,h,getResources().getDisplayMetrics().densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,null);
             if (display==null || (session.touch && TouchService.current==null)) throw new IllegalStateException();
@@ -85,7 +96,7 @@ public final class ShareService extends Service {
     }
     private void captureFrame(ImageReader source) {
         try (Image image=source.acquireLatestImage()) {
-            long now=SystemClock.elapsedRealtime();
+            long now=SystemClock.uptimeMillis();
             if (image==null || now<nextFrame || !session.writable()) return;
             if (getSystemService(KeyguardManager.class).isKeyguardLocked() || screen.getRotation()!=rotation) {
                 Session.ui.post(this::finish);return;
@@ -123,6 +134,7 @@ public final class ShareService extends Service {
         Session.ui.removeCallbacks(watchdog);
         try { unregisterReceiver(off); } catch(IllegalArgumentException ignored) {}
         if (display!=null) display.release();
+        if (images!=null) images.removeCallbacksAndMessages(null);
         if (reader!=null) reader.close();
         if (capture!=null) capture.quitSafely();
         if (projection!=null) {
