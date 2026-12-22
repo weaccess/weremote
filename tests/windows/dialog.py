@@ -124,15 +124,15 @@ def dialog(register):
                 activate(13)
                 assert startup() is None
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
-            assert visible(6130)
+            assert not item(6130)
             def server():
                 value = c.create_unicode_buffer(272)
                 user.SendMessageW(item(6101), 0x0D, len(value), c.addressof(value))
                 return value.value
-            fill(6102, 'WR1|windows|bad.test@evil.test|' + 'a'*64)
+            fill(6102, 'WR1|windows|'+'a'*64+'|https://bad.test@evil.test')
             assert server() == 'directory.remote.weaccess.pro'
-            fill(6102, 'WR1|windows|directory.customer.test:8443|' + 'a'*64)
-            assert server() == 'directory.customer.test:8443'
+            fill(6102, 'WR1|windows|'+'a'*64+'|https://directory.customer.test:8443')
+            assert server() == 'directory.customer.test:8443' and not user.IsWindowEnabled(item(6101))
             def confirm_server():
                 popup = user.FindWindowExW(None, None, '#32770', 'WeRemote · Vérifier le serveur')
                 pid = w.DWORD()
@@ -141,6 +141,8 @@ def dialog(register):
                 return popup if pid.value == proc.pid else None
             for answer in (7, 6):
                 if answer == 6:
+                    fill(6102, "")
+                    assert user.IsWindowEnabled(item(6101))
                     fill(6101, sys.argv[2])
                     fill(6102, 'a' * 64)
                 assert user.PostMessageW(item(6103), 0xF5, 0, 0)
