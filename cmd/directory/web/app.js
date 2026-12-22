@@ -287,6 +287,7 @@ async function api(path, method='GET', extra={}, body=undefined) {
       error(t('Connexion refusée. Vérifiez le mot de passe et la disponibilité du poste puis attendez cinq secondes.'));
       return;
     }
+    if (path==='invitations' && res.status===422) return {missingServer:true};
     if (res.status === 409) {
       error(t('Demande indisponible. Vérifiez que la disponibilité est activée dans WeRemote sur le poste.'));
       return;
@@ -425,14 +426,16 @@ $('deviceForm').onsubmit = async e => {
   const data = await api(phone?'android-invitations':'invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
   if (n!==invitationNumber || !$('invitation').open) return;
   $('generateCode').disabled = false;
-  if (!data) { $('inviteError').hidden=false; return; }
+  if (!data || (!phone && (!data.code?.startsWith('WR2-') || !data.server))) {
+    $('inviteError').textContent=t(data?.missingServer?
+      'Configurez le nom DNS de l’annuaire (DIRECTORY_HOST) et son port HTTPS avant de créer une invitation.':
+      'Impossible de créer le code. Vérifiez les champs et réessayez.');
+    $('inviteError').hidden=false;
+    return;
+  }
   fullInvitation=data.invitation || '';
   $('invitationServer').hidden=!data.server;
   $('invitationHost').textContent=data.server || '';
-  const singleWindowsCode=!phone && !!fullInvitation;
-  $('legacyInvitation').hidden=!singleWindowsCode;
-  $('legacyToken').textContent=singleWindowsCode?data.code:'';
-  $('copyLegacy').textContent=t('Copier le code seul');
   $('copyInvitation').hidden=!phone || !fullInvitation;
   $('copyInvitation').textContent=t('Copier l’invitation complète');
   $('windowsInstructions').hidden=phone;
@@ -445,9 +448,9 @@ $('deviceForm').onsubmit = async e => {
   $('target').textContent = $('org').textContent;
   $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
   $('assigned').hidden = !$('assigned').textContent;
-  $('code').textContent = singleWindowsCode?fullInvitation:data.code;
+  $('code').textContent = data.code;
   $('expiry').textContent = t('Usage unique · valable jusqu’au ') + format(data.expires);
-  $('copy').textContent = t(singleWindowsCode?'Copier le code d’enrôlement':'Copier le code');
+  $('copy').textContent = t(phone?'Copier le code':'Copier le code d’enrôlement');
   $('copy').classList.toggle('primary',!phone);
   $('deviceForm').hidden = true;
   $('deviceCode').hidden = false;
@@ -459,10 +462,6 @@ $('copyInvitation').onclick = async () => {
   try { await navigator.clipboard.writeText(fullInvitation); $('copyInvitation').textContent=t('Copié'); }
   catch { $('copyInvitation').textContent=t('Saisissez le serveur et le code'); }
 };
-$('copyLegacy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('legacyToken').textContent); $('copyLegacy').textContent=t('Copié'); }
-  catch { $('copyLegacy').textContent=t('Sélectionnez le code'); }
-};
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('code').textContent); $('copy').textContent = t('Copié'); }
   catch { $('copy').textContent = t('Sélectionnez le code'); }
@@ -471,8 +470,7 @@ $('close').onclick = () => $('invitation').close();
 function clearInvitation() {
   clearTimeout(timer);
   removeQR($('phoneQR'));
-  $('legacyInvitation').open=false;
-  fullInvitation=$('invitationHost').textContent=$('legacyToken').textContent='';
+  fullInvitation=$('invitationHost').textContent='';
   $('phoneTenant').textContent='';
   $('code').textContent = $('assigned').textContent = '';
 }

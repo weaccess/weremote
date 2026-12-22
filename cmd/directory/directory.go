@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -152,19 +153,18 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	}
 }
 
-// Keep the one-time Windows code outside the URL. If a chat client creates
-// a link preview it can only send a request to the server root.
-func (d directory) windowsInvitation(code string) map[string]any {
-	result := map[string]any{"code": code}
-	server := d.privateAgent
+func (d directory) windowsServer() string {
 	if d.shared != nil {
-		server = d.shared.agentAuthority()
+		return privateAgentAuthority(d.shared.agent, d.shared.port)
 	}
-	if server != "" {
-		result["server"] = server
-		result["invitation"] = "WR1|windows|" + code + "|https://" + server
-	}
-	return result
+	return d.privateAgent
+}
+
+// The Windows client displays the decoded HTTPS origin before contacting it.
+// Base64url is reversible. The entire invitation is a one-time secret.
+func windowsInvitation(server string, token [32]byte) string {
+	payload := append([]byte("https://"+server+"\x00"), token[:]...)
+	return "WR2-" + base64.RawURLEncoding.EncodeToString(payload)
 }
 
 func (d directory) admin() http.Handler {
@@ -227,7 +227,14 @@ func (d directory) admin() http.Handler {
 			w.WriteHeader(400)
 			return
 		}
-		code := randomHex(32)
+		server := d.windowsServer()
+		if server == "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		var token [32]byte
+		rand.Read(token[:])
+		code := hex.EncodeToString(token[:])
 		var until time.Time
 		ctx := r.Context()
 		tx, err := d.db.BeginTx(ctx, nil)
@@ -253,9 +260,7 @@ func (d directory) admin() http.Handler {
 		if internal(w, err) || internal(w, tx.Commit()) {
 			return
 		}
-		result := d.windowsInvitation(code)
-		result["expires"] = until
-		reply(w, result)
+		reply(w, map[string]any{"code": windowsInvitation(server, token), "server": server, "expires": until})
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), android_key=NULL,android_peer=NULL,service_fp=NULL,lock_until=NULL,ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)

@@ -16,9 +16,8 @@ func TestEnrollmentTarget(t *testing.T) {
 		if s.agentAuthority() != test.authority {
 			t.Fatal("agent authority")
 		}
-		token := randomHex(32)
 		d := directory{shared: s}
-		if d.windowsInvitation(token)["invitation"] != "WR1|windows|"+token+"|https://"+test.authority {
+		if d.windowsServer() != test.authority {
 			t.Fatal("wrong HTTPS URL in Windows invitation")
 		}
 		code := "WR-ABCD-EFGH-JKLM-NPQR"
@@ -48,16 +47,24 @@ func TestWindowsPrivateAgent(t *testing.T) {
 		{"directory.client.test", "0", ""}, {"directory.client.test", "65536", ""},
 	} {
 		d := directory{privateAgent: privateAgentAuthority(item.host, item.port)}
-		result := d.windowsInvitation("secret")
-		if result["code"] != "secret" || d.privateAgent != item.want {
+		if d.windowsServer() != item.want {
 			t.Fatal("incorrect private agent")
 		}
-		if item.want == "" {
-			if len(result) != 1 {
-				t.Fatal("derived a server without a configured DNS name")
-			}
-		} else if result["invitation"] != "WR1|windows|secret|https://"+item.want {
-			t.Fatal("wrong private invitation")
-		}
+	}
+}
+
+func TestWindowsInvitationEncoding(t *testing.T) {
+	var token [32]byte
+	for i := range token {
+		token[i] = byte(i)
+	}
+	// Shared vector with the native Windows test. No visible URL or raw token.
+	const expected = "WR2-aHR0cHM6Ly9kaXJlY3RvcnkuY2xpZW50LnRlc3Q6ODQ0MwAAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHw"
+	if windowsInvitation("directory.client.test:8443", token) != expected {
+		t.Fatal("Windows invitation format changed")
+	}
+	d := directory{shared: &sharedPort{agent: "invalid@host.test", port: "443"}}
+	if d.windowsServer() != "" {
+		t.Fatal("invalid agent")
 	}
 }
