@@ -108,7 +108,6 @@ final class VideoStream extends MediaCodec.Callback {
         codec.start();
     }
     static MediaFormat format(String mime,MediaCodecInfo.CodecCapabilities caps,int width,int height,int applied) {
-        boolean hevc=MediaFormat.MIMETYPE_VIDEO_HEVC.equals(mime);
         MediaFormat f=MediaFormat.createVideoFormat(mime,width,height);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         f.setInteger(MediaFormat.KEY_BIT_RATE,applied);
@@ -119,12 +118,11 @@ final class VideoStream extends MediaCodec.Callback {
             f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER,30f);
             f.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
         }
-        if (caps.getEncoderCapabilities().isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR))
+        // Some Oreo encoders reject an explicit profile without its level.
+        // Leave the pair to the encoder. Surface input is ordinary 8-bit SDR.
+        if (Build.VERSION.SDK_INT>=29 &&
+            caps.getEncoderCapabilities().isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR))
             f.setInteger(MediaFormat.KEY_BITRATE_MODE,MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
-        int profile=hevc?MediaCodecInfo.CodecProfileLevel.HEVCProfileMain:MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline;
-        for (MediaCodecInfo.CodecProfileLevel level:caps.profileLevels) {
-            if (level.profile==profile) {f.setInteger(MediaFormat.KEY_PROFILE,profile);break;}
-        }
         return f;
     }
     private void recover() {

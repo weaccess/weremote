@@ -24,7 +24,7 @@ public final class ShareService extends Service {
             if (getSystemService(KeyguardManager.class).isKeyguardLocked() ||
                 !getSystemService(PowerManager.class).isInteractive() || screen.getRotation()!=rotation ||
                 (session.touch && TouchService.current==null) ||
-                session.delay(SystemClock.elapsedRealtime())>12_000 ||
+                session.feedbackLost(SystemClock.elapsedRealtime()) ||
                 getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE ||
                 !getSystemService(NotificationManager.class).areNotificationsEnabled()) {finish();return;}
             Session.ui.postDelayed(this,300);

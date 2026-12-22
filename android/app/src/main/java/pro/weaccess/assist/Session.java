@@ -118,6 +118,12 @@ final class Session extends WebSocketListener {
         if (owner!=null) owner.running();
     }
     long queued() {return ws.queueSize();}
+    boolean feedbackLost(long now) {
+        // A static screen may stop producing buffers. Only treat missing
+        // decoder feedback as a fault when there is video in flight.
+        long n=latest;
+        return now-ackAt>12_000 && (n==0 || sent[(int)n&255]-ackAt>12_000);
+    }
     long delay(long now) {
         long since=now-ackAt;
         return since>600?since:roundTrip;

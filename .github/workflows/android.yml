@@ -89,4 +89,4 @@ jobs:
           grep -q 'Vérifier le code' /tmp/screen.xml
           adb install app-pilot-androidTest.apk
           adb shell am instrument -w pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/probe.log
-          grep -q 'OK (1 test)' /tmp/probe.log
+          grep -q 'OK (1 test)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
