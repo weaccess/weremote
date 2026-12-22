@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/assistance/guest.css">
 <body>
 <header><a href="/assistance"><svg viewBox="0 0 35 34" aria-hidden="true"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</a>
-<span>{{if .EN}}Guest access{{else}}Accès invité{{end}}</span></header>
+{{if .Visitors}}<a class="support" href="/assistance/technicien">{{if .EN}}Help without an account{{else}}Aider sans compte{{end}} →</a>{{else}}<span>{{if .EN}}Guest access{{else}}Accès invité{{end}}</span>{{end}}</header>
 <main>
 {{if .Privacy}}
 <article>
@@ -14,19 +14,19 @@
 <h1>WeRemote privacy policy</h1>
 <p>WeAccess provides remote support through WeRemote Assistance. Contact <a href="mailto:weremote@weaccess.fr">weremote@weaccess.fr</a> for privacy questions, access, correction or deletion requests.</p>
 <h2>What happens during a session</h2>
-<p>A guest code does not create an account or register the device. Share it only with a technician you contacted. Check their identity before accepting. Your technician can see your shared screen, including notifications and personal data. Close sensitive apps first. Stop sharing at any time using the Android notification or the Windows support window.</p>
+<p>A guest code does not create an account or register the device. Only enter or share codes when you have contacted support yourself. An operator joining without an account has no verified identity. Only accept help you requested. Your technician can see your shared screen, including notifications and personal data. Close sensitive apps first. Stop sharing at any time using the Android notification or the Windows support window.</p>
 <p>Screen sharing requires your approval. On Android the optional accessibility service relays the technician’s taps and swipes only in an app you authorize for this session. It checks the active app locally. Visual guidance does not perform gestures. The optional camera reads QR codes locally. No camera feed is sent.</p>
 <h2>Processing and retention</h2>
-<p>Connections use encrypted transport. Our servers relay session data and do not record the screen or gestures. We cannot prevent someone viewing the screen from recording it separately. The service processes IP addresses, temporary keys, codes and session identifiers to connect peers and prevent abuse. Guest credentials are held in memory, expire automatically and are removed after the session. The application keeps its security events, time, technician account and possibly IP address in its database for 30 days. Hosting logs may have a separate retention period.</p>
+<p>Connections use encrypted transport. Our servers relay session data and do not record the screen or gestures. We cannot prevent someone viewing the screen from recording it separately. For account-free support, a temporary cookie and the technician’s IP address bind this connection to the browser. The service processes IP addresses, temporary keys, codes and session identifiers to connect peers and prevent abuse. Guest credentials are held in memory, expire automatically and are removed after the session. Events for signed-in accounts are kept for 30 days in the security database and can include IP addresses. Account-free support events and IP addresses may appear in server logs with a separate retention period. When enabled, Cloudflare Turnstile checks the technician’s browser before a code is issued.</p>
 <p>If you separately enroll a device, its name, identifier, public key or certificate, connection status and history are available to authorized administrators. Contact your administrator to revoke and remove it or request deletion. Console account details are used for identification, security and email notifications. We do not sell your data or use it for advertising.</p>
 {{else}}
 <h1>Confidentialité de WeRemote</h1>
 <p>WeAccess fournit le service de dépannage WeRemote Assistance. Pour toute question ou demande d’accès, de rectification ou de suppression, écrivez à <a href="mailto:weremote@weaccess.fr">weremote@weaccess.fr</a>.</p>
 <h2>Pendant une assistance</h2>
-<p>Un code invité ne crée aucun compte et n’inscrit pas votre appareil. Communiquez-le seulement au technicien que vous avez contacté. Vérifiez son identité avant d’accepter. Il peut voir ce que vous partagez, y compris les notifications et les données personnelles. Fermez les applications sensibles. Arrêtez à tout moment depuis la notification Android ou la fenêtre d’assistance Windows.</p>
+<p>Un code invité ne crée aucun compte et n’inscrit pas votre appareil. Saisissez ou communiquez un code uniquement si vous avez vous-même contacté le support. L’identité des techniciens invités sans compte n’est pas vérifiée. Acceptez uniquement l’aide que vous avez demandée. Le technicien peut voir ce que vous partagez, y compris les notifications et les données personnelles. Fermez les applications sensibles. Arrêtez à tout moment depuis la notification Android ou la fenêtre d’assistance Windows.</p>
 <p>Le partage d’écran exige votre accord. Sur Android, le service d’accessibilité facultatif reproduit les appuis et les glissements du technicien dans l’application que vous autorisez pour cette session. Il vérifie localement l’application active. En guidage visuel, vous effectuez vous-même les gestes. La caméra facultative lit les QR codes sur l’appareil. Aucune image de la caméra n’est transmise.</p>
 <h2>Traitement et conservation</h2>
-<p>Les connexions sont chiffrées. Nos serveurs relaient les échanges sans enregistrer l’écran ni les gestes. Une personne qui voit l’écran pourrait en faire une copie de son côté. Le service traite les adresses IP, les clés temporaires, les codes et les identifiants de session pour établir la connexion et prévenir les abus. Les autorisations invité restent en mémoire, expirent automatiquement et sont supprimées après la session. La base conserve 30 jours les événements de sécurité, leur date, le compte du technicien et, selon l’événement, son adresse IP. Les journaux d’hébergement peuvent avoir une durée de conservation distincte.</p>
+<p>Les connexions sont chiffrées. Nos serveurs relaient les échanges sans enregistrer l’écran ni les gestes. Une personne qui voit l’écran pourrait en faire une copie de son côté. Pour l’assistance sans compte, un cookie de session et l’adresse IP du technicien lient la connexion à son navigateur. Le service traite les adresses IP, les clés temporaires, les codes et les identifiants de session pour établir la connexion et prévenir les abus. Les autorisations temporaires restent en mémoire, expirent automatiquement et sont supprimées après la session. La base conserve 30 jours les événements de sécurité liés à un compte et, selon l’événement, son adresse IP. Les événements sans compte et les adresses IP peuvent figurer dans les journaux techniques dont la durée de conservation peut différer. Si le service Cloudflare Turnstile est activé, il vérifie le navigateur du technicien avant la création du code.</p>
 <p>Si vous inscrivez séparément un appareil, les administrateurs autorisés accèdent à son nom, son identifiant, sa clé publique ou son certificat, son état et son historique de connexion. Contactez votre administrateur pour le révoquer et le retirer ou demander un effacement. Les données des comptes de la console servent à l’identification, à la sécurité et à l’envoi de courriels. Nous ne vendons pas vos données et ne les utilisons pas à des fins publicitaires.</p>
 {{end}}
 </article>
@@ -53,17 +53,32 @@
 <div class="mobileLink"><img width="112" height="112" src="/assistance/android.png" alt="QR code Android">
 <p>{{if .EN}}<strong>Helping with an Android phone?</strong><br>Scan this code with the phone’s camera to {{if .Play}}open Google Play{{else}}download the app{{end}}.{{else}}<strong>Besoin d’aide sur un téléphone Android ?</strong><br>Scannez ce code avec l’appareil photo du téléphone pour {{if .Play}}ouvrir Google Play{{else}}télécharger l’application{{end}}.{{end}}</p></div>
 <h2>{{if .EN}}How to connect{{else}}Comment se connecter{{end}}</h2>
+{{if .Visitors}}
 <ol>
 {{if .EN}}
-<li>Open <strong>Assistance ponctuelle</strong> on Windows or tap <strong>Obtenir mon code invité</strong> on Android.</li>
+<li>On Windows open <strong>Assistance ponctuelle</strong>. On Android open WeRemote Assistance.</li>
+<li>Enter the eight digits provided by the technician and select <strong>Vérifier le code</strong>.</li>
+<li>The technician is signed out and their identity is unverified. Only accept if you called for help. You can stop sharing at any time.</li>
+{{else}}
+<li>Sur Windows, ouvrez <strong>Assistance ponctuelle</strong>. Sur Android, ouvrez WeRemote Assistance.</li>
+<li>Saisissez les huit chiffres donnés par votre technicien et choisissez <strong>Vérifier le code</strong>.</li>
+<li>Son identité n’est pas vérifiée. Acceptez uniquement si vous avez contacté ce support. Vous pouvez arrêter le partage à tout moment.</li>
+{{end}}
+</ol>
+<details class="other"><summary>{{if .EN}}Did the technician ask you for a code?{{else}}Le technicien vous demande un code ?{{end}}</summary>{{if .EN}}If you contacted a signed-in technician, select <strong>Obtenir mon code</strong> on Windows or <strong>Obtenir mon code invité</strong> on Android and read the nine digits to them. Check the email address before sharing.{{else}}Si vous avez contacté un technicien connecté à la console, choisissez <strong>Obtenir mon code</strong> sur Windows ou <strong>Obtenir mon code invité</strong> sur Android et dictez-lui les neuf chiffres affichés. Vérifiez son adresse e-mail avant de partager.{{end}}</details>
+{{else}}
+<ol>
+{{if .EN}}
+<li>On Windows, choose <strong>Assistance ponctuelle → Obtenir mon code</strong>. Otherwise tap <strong>Obtenir mon code invité</strong> on Android.</li>
 <li>Stay in the app and read the nine digits to your technician. The code works once for five minutes.</li>
 <li>Check their email address before sharing. You can stop the session at any time.</li>
 {{else}}
-<li>Ouvrez <strong>Assistance ponctuelle</strong> sur Windows ou touchez <strong>Obtenir mon code invité</strong> sur Android.</li>
+<li>Ouvrez <strong>Assistance ponctuelle → Obtenir mon code</strong> sur Windows ou touchez <strong>Obtenir mon code invité</strong> sur Android.</li>
 <li>Gardez l’application ouverte et dictez les neuf chiffres au technicien. Le code est valable une seule fois pendant cinq minutes.</li>
 <li>Vérifiez son adresse e-mail avant d’accepter le partage. Vous pouvez arrêter la session à tout moment.</li>
 {{end}}
 </ol>
+{{end}}
 <aside>{{if .EN}}Only share a code if you requested help. If your device blocks installation, stop and contact your technician. Keep security protections enabled.{{else}}Communiquez un code uniquement si vous avez demandé de l’aide. Si l’installation est bloquée, contactez le technicien. Gardez les protections de votre appareil activées.{{end}}</aside>
 {{end}}
 </main>

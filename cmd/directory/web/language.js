@@ -1,6 +1,20 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Technicien invité": "Guest technician",
+  "Aider sans compte": "Help without an account",
+  "Pour dépanner un PC Windows ou un appareil Android, donnez un code à la personne qui vous a contacté.": "To help with a Windows PC or Android device, give a code to the person who contacted you.",
+  "Sur l’appareil à dépanner": "On the device that needs support",
+  "La personne télécharge WeRemote, saisit les huit chiffres dans l’application et choisit si elle accepte le partage.": "The customer downloads WeRemote, enters the eight digits in the app and chooses whether to share their screen.",
+  "Code d’assistance": "Support code",
+  "Le code est valable cinq minutes et ne fonctionne qu’une fois.": "The code works once and expires in five minutes.",
+  "Générer un code": "Generate a code",
+  "Annuler la demande": "Cancel request",
+  "Votre identité n’est pas vérifiée. L’accès s’arrête à la fin de la session ou après 20 minutes.": "Your identity is unverified. Access ends when the session closes or after 20 minutes.",
+  "Confidentialité": "Privacy",
+  "Code à communiquer": "Give this code to the customer",
+  "Code expiré. Créez un nouveau code.": "Code expired. Create a new code.",
+  "Dictez ces huit chiffres et gardez cet onglet ouvert. Le code expire dans cinq minutes.": "Read out these eight digits and keep this tab open. The code expires in five minutes.",
   "Recevoir une assistance":"Get remote support",
   "Le client ouvre le lien ci-dessous sur l’appareil à dépanner. Aucun compte n’est nécessaire.":"Ask the customer to open this link on the device they need help with. No account required.",
   "Code affiché sur l’appareil":"Code shown on the device",

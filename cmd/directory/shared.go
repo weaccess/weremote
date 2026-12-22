@@ -22,7 +22,8 @@ type sharedPort struct {
 	guestQR                        []byte
 	web, relay, agent, alias, port string
 	allowed                        []netip.Prefix
-	guests, play                   bool
+	guests, play, visitors         bool
+	slot                           *controlSlot
 }
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -108,11 +109,14 @@ func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
 		if isAgent {
 			return agent, nil
 		}
-		if !(s.guests && name == s.web) && !s.permits(h.Conn.RemoteAddr()) {
-			return nil, errors.New("network not allowed")
-		}
 		if name == s.relay {
+			if !s.relayPermitted(h.Conn.RemoteAddr(), s.currentControl()) {
+				return nil, errors.New("network not allowed")
+			}
 			return relay, nil
+		}
+		if !s.guests && !s.permits(h.Conn.RemoteAddr()) {
+			return nil, errors.New("network not allowed")
 		}
 		return normal, nil
 	}
@@ -135,7 +139,7 @@ func (s *sharedPort) handler(web, agent http.Handler) http.Handler {
 		case s.web:
 			// A public download must never make the administration router
 			// accessible, even on a reused TLS connection or an encoded path.
-			if s.guests && !guestWebPath(r) {
+			if s.guests && !guestWebPath(r) && !(s.visitors && visitorPath(r)) {
 				remote, err := netip.ParseAddrPort(r.RemoteAddr)
 				if err != nil || !s.permits(net.TCPAddrFromAddrPort(remote)) {
 					w.WriteHeader(http.StatusForbidden)
@@ -219,7 +223,7 @@ func (s *sharedPort) serve(ln net.Listener, base *tls.Config, slot *controlSlot,
 			conn.SetDeadline(time.Time{})
 			if strings.EqualFold(state.ServerName, s.relay) {
 				active := slot.active.Load()
-				if active == nil || active.turn == nil {
+				if active == nil || active.turn == nil || !s.relayPermitted(raw.RemoteAddr(), active) {
 					conn.Close()
 					return
 				}

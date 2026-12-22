@@ -151,13 +151,11 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
-		if path == "index.html" {
-			pattern = "GET /{$}"
-		}
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, "web/"+path) })
 	}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { renderConsole(w, "index.html", nil) })
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		if !internal(w, d.db.PingContext(r.Context())) {
 			w.WriteHeader(204)
@@ -276,6 +274,10 @@ func (d directory) admin() http.Handler {
 		if d.accounts != nil && !d.accounts.permit(w, r) {
 			return
 		}
+		if d.shared != nil && d.shared.visitors && visitorPath(r) {
+			d.visitor(w, r)
+			return
+		}
 		if d.shared != nil && d.shared.guests && guestWebPath(r) {
 			d.guestPage(w, r)
 			return
@@ -307,6 +309,9 @@ func (d directory) public() http.Handler {
 				return
 			case d.shared.guests && strings.HasPrefix(r.URL.Path, "/v1/guest/control/"):
 				d.guestWindows(w, r)
+				return
+			case d.shared.visitors && (r.URL.Path == "/v1/guest/join/windows" || r.URL.Path == "/v1/guest/join/android"):
+				d.guestClient(w, r)
 				return
 			case d.shared.guests && (r.URL.Path == "/v1/guest/windows" || r.URL.Path == "/v1/guest/android" || r.URL.Path == "/v1/guest/status" || r.URL.Path == "/v1/guest/end"):
 				d.guestClient(w, r)

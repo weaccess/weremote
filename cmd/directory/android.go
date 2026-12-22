@@ -185,7 +185,13 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		return
 	}
 	p := current(r)
-	if !d.accounts.allow("android:"+p.ID, 6) {
+	visitor := isVisitorRoute(r)
+	if visitor {
+		if !d.shared.visitors || len(visitorHash(r)) != 32 || !d.pilot.guests.limits.allow("visitor-phone:"+peerIP(r), 8) {
+			w.WriteHeader(403)
+			return
+		}
+	} else if !d.accounts.allow("android:"+p.ID, 6) {
 		w.WriteHeader(429)
 		return
 	}
@@ -218,7 +224,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	token := sessionHash(r)
 	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan androidPeer), done: ctx.Done()}
 	var guestID, ticket string
-	if r.URL.Path == "/android/guest" {
+	if visitor || r.URL.Path == "/android/guest" {
 		if len(data) != 98+124 || data[65] != '?' {
 			return
 		}
@@ -227,6 +233,9 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		g, ok := d.pilot.guests.browser(r, guestID, ticket, "status")
 		if !ok || g.phase != "pending" || g.platform != "android" || !validAndroidPublicKey(i.publicKey) {
 			return
+		}
+		if visitor {
+			i.admin = "visitor:" + guestID
 		}
 		i.expires = g.until
 		proof = g.key()
@@ -267,6 +276,9 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		check, end := context.WithTimeout(ctx, 3*time.Second)
 		defer end()
 		var ok bool
+		if visitor {
+			return d.pilot.guests.live(guestID)
+		}
 		if guestID != "" {
 			return d.pilot.guests.live(guestID) && d.db.QueryRowContext(check, `SELECT EXISTS(SELECT 1`+validSession+` AND a.id=$2)`, token, p.ID).Scan(&ok) == nil && ok
 		}
@@ -320,6 +332,10 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			details := map[string]any{"id": id, "operator": p.Login, "guide": true, "hevc": hevc}
 			if guestID != "" {
 				details["guest"] = true
+				if visitor {
+					details["anonymous"] = true
+					delete(details, "operator")
+				}
 			} else {
 				details["organization"] = p.Tenant
 			}

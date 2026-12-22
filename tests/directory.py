@@ -9,6 +9,7 @@ import hmac
 import struct
 import time
 import hashlib
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -186,6 +187,142 @@ def accounts_ui(browser,origin,mail):
     print('PASS: signup, TOTP sign-in, verified WebAuthn enrollment, sign-in and removal')
 
 
+@contextlib.contextmanager
+def synthetic_desktop(page,ws,offer):
+    import socket
+    import threading
+    from websockets.exceptions import ConnectionClosed
+    probe_dir = Path(os.environ.get("WEREMOTE_TEST_BUILD", ROOT / '.build'))
+    with subprocess.Popen(['./probe'], cwd=probe_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
+        try:
+            probe.stdin.write(offer.encode())
+            probe.stdin.close()
+            answer = probe.stdout.read(int(probe.stdout.readline())).decode()
+            host = next(line.split() for line in answer.splitlines() if line.startswith('a=candidate:'))
+            assert host[4] == '127.0.0.1'
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                udp.connect((host[4], int(host[5])))
+                udp.settimeout(0.25)
+                ended = threading.Event()
+
+                def receive():
+                    try:
+                        for data in ws:
+                            udp.send(data)
+                    except ConnectionClosed:
+                        pass
+                    finally:
+                        ended.set()
+
+                def send():
+                    while not ended.is_set():
+                        try:
+                            ws.send(udp.recv(2048))
+                        except TimeoutError:
+                            pass
+                        except (OSError, ConnectionClosed):
+                            break
+
+                ws.send(answer)
+                threading.Thread(target=receive, daemon=True).start()
+                threading.Thread(target=send, daemon=True).start()
+                for _ in range(120):
+                    if page.evaluate("document.querySelector('video').videoWidth > 0"):
+                        break
+                    page.wait_for_timeout(100)
+                else:
+                    raise AssertionError(page.text_content('#viewerStatus'))
+                yield ended
+        finally:
+            probe.terminate()
+
+
+def visitor_code(page,call,platform):
+    with page.expect_response(lambda r:r.url.endswith('/assistance/support')) as res:
+        page.click('#visitCreate')
+    assert res.value.status==200, res.value.status
+    data=res.value.json()
+    assert set(data)=={'id','ticket','code'}
+    page.wait_for_selector('#visitCode:visible')
+    shown=page.text_content('#visitCode')
+    assert re.fullmatch('[0-9]{4} [0-9]{4}',shown) and data['code']==shown.replace(' ','')
+    assert all(c['name']=='__Host-weremote-support' and c['secure'] and c['httpOnly'] for c in page.context.cookies())
+    viewer={'X-WeRemote-Request':data['id'],'X-WeRemote-Viewer':data['ticket']}
+    assert call('GET','/assistance/support/state',extra=viewer)[0]==404
+    assert call('GET','/api/devices')[0]==403
+    code={'X-WeRemote-Guest':'1','X-WeRemote-Code':data['code']}
+    path='/v1/guest/join/'+platform
+    status,headers=call('POST',path,client=0,extra=code)
+    assert status==204 and headers['X-WeRemote-Request']==data['id']
+    assert call('POST',path,client=0,extra=code)[0]==404
+    auth={'X-WeRemote-Guest':'1','X-WeRemote-Request':data['id'],'X-WeRemote-Grant':headers['X-WeRemote-Grant']}
+    for _ in range(50):
+        status,answer=call('POST','/v1/guest/status',client=0,extra=auth)
+        assert status==204
+        if answer['X-WeRemote-State']!='waiting': break
+        page.wait_for_timeout(100)
+    assert answer['X-WeRemote-State']==('pending' if platform=='windows' else 'ready')
+    assert 'X-WeRemote-Operator' not in answer and 'X-WeRemote-Organization' not in answer
+    page.wait_for_selector('#visitCode',state='hidden')
+    assert not page.text_content('#visitCode')
+    return auth
+
+
+def check_visitor(page,origin,public,tls,call):
+    import socket
+    from websockets.sync.client import connect
+    from websockets.exceptions import InvalidStatus
+    page.set_default_timeout(6500)
+    page.on('pageerror',lambda err: print('public browser error:',str(err)[:160]))
+    page.on('response',lambda r:print('guest asset:',r.status,r.url.split('/')[-1]) if r.status>=400 else None)
+    page.goto(origin+'/assistance')
+    page.click('a.support')
+    page.wait_for_selector('#visitCreate:enabled')
+    assert page.locator('#directory,#login,#deploy,#invite').count()==0
+    if os.getenv('WEREMOTE_SCREENSHOTS'):
+        page.screenshot(path='.build/visitor/tech.png',full_page=True)
+        page.set_viewport_size({'width':390,'height':844})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.screenshot(path='.build/visitor/small.png',full_page=True)
+        page.set_viewport_size({'width':1280,'height':800})
+    h=visitor_code(page,call,'windows')
+    assert page.is_hidden('#viewer')
+    def connect_pc():
+        return connect(f'wss://directory.remote.test:{public}/v1/guest/control/'+h['X-WeRemote-Request'],
+            sock=socket.create_connection(('127.0.0.1',public)),ssl=tls,
+            additional_headers=h,proxy=None,compression=None,close_timeout=1)
+    try:
+        with connect_pc():
+            raise AssertionError('missing Windows consent')
+    except InvalidStatus as e:
+        assert e.response.status_code==403
+    h['X-WeRemote-Consent']='screen-input'
+    with connect_pc() as ws:
+        page.wait_for_selector('#viewer:visible')
+        offer=ws.recv(timeout=9)
+        assert 'm=video ' in offer
+        if os.getenv('WEREMOTE_CONTROL_TEST'):
+            with synthetic_desktop(page,ws,offer) as ended:
+                page.click('#pinBarButton')
+                page.click('#leave')
+                assert ended.wait(4)
+        else:
+            page.click('#leave')
+    page.wait_for_selector('#visitorHome:visible')
+    assert call('POST','/v1/guest/status',client=0,extra=h)[0]==404
+    print('PASS: anonymous Windows technician, unlisted network, attended viewer, single-use code and stop')
+    check_android(page,public,tls,call,None,visitor=True)
+    page.click('#visitCreate')
+    page.wait_for_selector('#visitCode:visible')
+    code=page.text_content('#visitCode').replace(' ','')
+    with page.expect_response(lambda r:r.request.method=='DELETE') as closed:
+        page.click('#visitCancel')
+    assert closed.value.status==204
+    assert call('POST','/v1/guest/join/windows',client=0,extra={'X-WeRemote-Guest':'1','X-WeRemote-Code':code})[0]==404
+    assert call('GET','/api/devices')[0]==403
+    print('PASS: public technician cancellation, no admin cookie and no directory access')
+
+
 def claim_guest(page, call, platform):
     status, invitation=call('POST','/v1/guest/'+platform,client=0,extra={'X-WeRemote-Guest':'1'})
     assert status==204
@@ -252,7 +389,7 @@ def check_guest_windows(page,public,tls,call,a,b):
     print('PASS: guest Windows, anonymous code, operator identity, consent before SDP, session isolation and cancellation')
 
 
-def check_android(page, public, tls, call, a):
+def check_android(page, public, tls, call, a,visitor=False):
     import socket
     from websockets.sync.client import connect
     from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -281,27 +418,28 @@ def check_android(page, public, tls, call, a):
         except InvalidStatus as e:
             assert e.response.status_code == 403
 
-    assert call('GET','/android/assist',a,extra={'Origin':'https://other.test'})[0]==403
-    assert call('GET','/api/android-package')[0]==401
-    assert call('GET','/WeRemote-Assistance.apk',a)[0]==404
-    page.click('#deploy')
-    assert page.get_attribute('#deployWindows','aria-selected')=='true'
-    page.focus('#deployWindows')
-    page.keyboard.press('ArrowRight')
-    assert page.get_attribute('#deployAndroid','aria-selected')=='true'
-    assert page.is_visible('#androidPanel') and page.is_hidden('#windowsPanel')
-    assert page.is_visible('#pilotWarning') and page.is_hidden('#apkUpdate')
-    page.keyboard.press('ArrowLeft')
-    assert page.is_visible('#windowsPanel') and page.is_hidden('#androidPanel')
-    page.click('#deployAndroid')
-    page.click('#androidPanel summary')
-    assert page.is_visible('#apkHost') and page.is_visible('#apkDigest')
-    with page.expect_download() as downloaded:
-        page.click('#apk')
-    assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
-    assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.5.0'
-    page.click('#androidPanel summary')
+    if not visitor:
+        assert call('GET','/android/assist',a,extra={'Origin':'https://other.test'})[0]==403
+        assert call('GET','/api/android-package')[0]==401
+        assert call('GET','/WeRemote-Assistance.apk',a)[0]==404
+        page.click('#deploy')
+        assert page.get_attribute('#deployWindows','aria-selected')=='true'
+        page.focus('#deployWindows')
+        page.keyboard.press('ArrowRight')
+        assert page.get_attribute('#deployAndroid','aria-selected')=='true'
+        assert page.is_visible('#androidPanel') and page.is_hidden('#windowsPanel')
+        assert page.is_visible('#pilotWarning') and page.is_hidden('#apkUpdate')
+        page.keyboard.press('ArrowLeft')
+        assert page.is_visible('#windowsPanel') and page.is_hidden('#androidPanel')
+        page.click('#deployAndroid')
+        page.click('#androidPanel summary')
+        assert page.is_visible('#apkHost') and page.is_visible('#apkDigest')
+        with page.expect_download() as downloaded:
+            page.click('#apk')
+        assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
+        assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
+        assert page.text_content('#apkVersion')=='0.6.0'
+        page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
             '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
@@ -309,7 +447,7 @@ def check_android(page, public, tls, call, a):
     first,delta=video[:split],video[split:]
     def nonce(index):
         return index.to_bytes(12,'big')
-    for scenario in ('guest','view','fallback','touch'):
+    for scenario in (('guest',) if visitor else ('guest','view','fallback','touch')):
         mode='guide' if scenario=='guest' else 'touch' if scenario=='touch' else 'view'
         if scenario=='fallback':
             # Simulate a browser that advertises HEVC but cannot open the decoder.
@@ -330,8 +468,11 @@ def check_android(page, public, tls, call, a):
                 };
             }""")
         if scenario=='guest':
-            page.click('#deployment [data-close]')
-            guest_headers,_=claim_guest(page,call,'android')
+            if visitor:
+                guest_headers=visitor_code(page,call,'android')
+            else:
+                page.click('#deployment [data-close]')
+                guest_headers,_=claim_guest(page,call,'android')
             proof=guest_headers['X-WeRemote-Grant']
             assert page.is_hidden('#androidInvite')
         else:
@@ -355,7 +496,11 @@ def check_android(page, public, tls, call, a):
             remote=serialization.load_der_public_key(base64.b64decode(peer['peer']))
             digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),remote)).digest()
             code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
-            assert peer['operator']=='admin@alpha.example' and peer['guide']
+            assert peer['guide']
+            if visitor:
+                assert peer['anonymous'] and 'operator' not in peer
+            else:
+                assert peer['operator']=='admin@alpha.example'
             if scenario=='guest':
                 assert peer['guest'] and 'organization' not in peer
             else:
@@ -400,10 +545,13 @@ def check_android(page, public, tls, call, a):
                 n,x,y=struct.unpack('>QHH',marker)
                 assert n==1 and max(abs(x-5000),abs(y-5000))<60
                 page.click('#androidEnd')
-                page.wait_for_selector('#guestDialog:visible')
-                page.click('#guestDialog [data-close]')
-                page.click('#deploy')
-                page.click('#deployAndroid')
+                if visitor:
+                    page.wait_for_selector('#visitCreate:visible')
+                else:
+                    page.wait_for_selector('#guestDialog:visible')
+                    page.click('#guestDialog [data-close]')
+                    page.click('#deploy')
+                    page.click('#deployAndroid')
                 print('PASS: guest Android, no organization, ECDH, real AVC and encrypted pointer only')
             elif mode=='touch':
                 # The consent covers the chosen app only. Pause until it is foreground.
@@ -440,6 +588,7 @@ def check_android(page, public, tls, call, a):
         rejected(proof,key)
     page.wait_for_selector('#deployment',state='hidden')
     assert not page.text_content('#androidCode')
+    if visitor: return
     page.click('#deploy')
     assert page.is_visible('#windowsPanel')
     page.click('#deployAndroid')
@@ -1172,6 +1321,21 @@ def check(folder, compose, env):
             except ssl.SSLError as e:
                 assert 'ALERT' in e.reason
             print('PASS: public support downloads only, console and TURN remain restricted')
+            # Only the temporary Chromium profile trusts the test certificate.
+            home=folder/'home'
+            db=home/'.pki/nssdb'
+            db.mkdir(parents=True)
+            subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
+            subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
+            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
+            assert call('GET','/assistance/technicien')[0]==403
+            env['DIRECTORY_GUEST_TECHNICIANS']='true'
+            compose('up','--no-build','--wait','-d','weremote')
+            external=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
+            try:
+                check_visitor(external.new_page(locale='fr-FR'),origin,public,clients[0],call)
+            finally:
+                external.close()
             env['DIRECTORY_ALLOWED_CIDRS']=allowed
             compose('up','--no-build','--wait','-d','weremote')
             assert call('GET','/api/options')[1]['signup'] is False
@@ -1185,13 +1349,6 @@ def check(folder, compose, env):
                 legacy.sendall(b'POST /v1/presence HTTP/1.1\r\nHost: legacy.test\r\nContent-Length: 0\r\n\r\n')
                 assert b'204' in legacy.recv(100)
             print(f'PASS: shared TLS port {public}, HTTPS host isolation, agent certificate and legacy hostname')
-            # Only the temporary Chromium profile trusts the test certificate.
-            home=folder/'home'
-            db=home/'.pki/nssdb'
-            db.mkdir(parents=True)
-            subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
-            subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
-            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
         assert call('POST','/v1/availability',client=winner,extra=opted)[0]==204
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
         page = browser.new_page(locale='fr-FR')
@@ -1322,8 +1479,7 @@ def check(folder, compose, env):
             ready()
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect
-            from websockets.exceptions import ConnectionClosed, InvalidStatus
-            import threading
+            from websockets.exceptions import InvalidStatus
 
             switching=os.getenv('WEREMOTE_CONTROL_TEST')=='lock'
             fixed = switching or os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
@@ -1407,159 +1563,118 @@ def check(folder, compose, env):
                     offer = ws.recv(timeout=9)
                     assert 'candidate:' not in offer
                     assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
-                    probe_dir = Path(os.environ.get("WEREMOTE_TEST_BUILD", ROOT / '.build'))
-                    with subprocess.Popen(['./probe'], cwd=probe_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
-                        try:
-                            probe.stdin.write(offer.encode())
-                            probe.stdin.close()
-                            answer = probe.stdout.read(int(probe.stdout.readline())).decode()
-                            host = next(line.split() for line in answer.splitlines() if line.startswith('a=candidate:'))
-                            assert host[4] == '127.0.0.1'
-                            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                                udp.connect((host[4], int(host[5])))
-                                udp.settimeout(0.25)
-                                ended = threading.Event()
-
-                                def receive():
-                                    try:
-                                        for data in ws:
-                                            udp.send(data)
-                                    except ConnectionClosed:
-                                        pass
-                                    finally:
-                                        ended.set()
-
-                                def send():
-                                    while not ended.is_set():
-                                        try:
-                                            ws.send(udp.recv(2048))
-                                        except TimeoutError:
-                                            pass
-                                        except (OSError, ConnectionClosed):
-                                            break
-
-                                ws.send(answer)
-                                threading.Thread(target=receive, daemon=True).start()
-                                threading.Thread(target=send, daemon=True).start()
-                                for _ in range(120):
-                                    if page.evaluate("document.querySelector('video').videoWidth > 0"):
-                                        break
-                                    page.wait_for_timeout(100)
-                                else:
-                                    raise AssertionError(page.text_content('#viewerStatus'))
-                                page.wait_for_timeout(500)
-                                page.wait_for_function("document.querySelector('#streamInfo').textContent.includes('Première image')")
-                                latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
-                                assert latency and int(latency[1])>0
-                                print('First frame with test source (ms):', latency[1])
-                                if switching and client==3:
-                                    assert devices(a)[0]['lockPhase']=='screen'
-                                    page.click('#expand')
-                                    page.wait_for_function('document.fullscreenElement!==null')
-                                    return
-                                if switching:
-                                    assert page.evaluate('document.fullscreenElement!==null')
-                                    page.click('#expand')
-                                    page.wait_for_function('document.fullscreenElement===null')
-                                    print('PASS: desktop resumed in same full-screen viewer after lock stream')
-                                events=call('GET','/api/history',a)[1]
-                                assert len(events)==1 and events[0]['active'] and not events[0]['ended']
-                                assert call('GET','/api/history?device='+alpha[0]['id'],new_b)==(200,[])
-                                page.click('#pinBarButton')
-                                page.click('video')
-                                page.keyboard.press('a')
-                                page.keyboard.press('Control+c')
-                                assert not page.evaluate('messages.some(([,b])=>b==="wr:copy")')
-                                assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
-                                assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
-                                assert page.evaluate('messages.some(([,b]) => b === "wr:list")')
-                                if fixed:
-                                    page.evaluate("receiveTool('wr:info:0,0,3840x2160*,1920x1080')")
-                                    page.keyboard.press('Control+v')
-                                    assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
-                                    assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
-                                    assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
-                                    print('PASS: password session forwards keys without sharing clipboard text')
-                                else:
-                                    page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
-                                    assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
-                                    page.click('#sound')
-                                    assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
-                                    page.click('#sound')
-                                    assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
-                                    page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
-                                    page.evaluate("receiveTool('wr:text:non sollicité')")
-                                    assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
-                                    page.click('#clipboardButton')
-                                    page.click('#toHost')
-                                    page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
-                                    assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
-                                    page.click('#fromHost')
-                                    assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
-                                    page.wait_for_selector('#clipResult:has-text("sur ce poste")')
-                                    assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
-                                    page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
-                                    page.click('#toHost')
-                                    page.wait_for_selector('#clipResult:has-text("trop long")')
-                                    assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
-                                    page.click('#clipboardButton')
-                                    page.evaluate("receiveTool('wr:shortcuts')")
-                                    page.click('video')
-                                    page.keyboard.press('Control+c')
-                                    page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
-                                    assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
-                                    page.evaluate("navigator.clipboard.writeText('Coller café')")
-                                    page.keyboard.press('Control+v')
-                                    page.wait_for_timeout(300)
-                                    assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
-                                    assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
-                                    print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
-                                assert page.input_value('#scale')=='auto'
-                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
-                                page.set_viewport_size({'width':500,'height':650})
-                                page.wait_for_timeout(150)
-                                assert 0 < page.evaluate("document.querySelector('video').getBoundingClientRect().width") <= 500
-                                page.set_viewport_size({'width':1280,'height':720})
-                                page.wait_for_timeout(150)
-                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
-                                print('PASS: automatic real pixels, shrinking and restoring on resize')
-                                page.click('[data-display-id="1"]')
-                                assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
-                                page.click('#qualityButton')
-                                page.select_option('#scale','actual')
-                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
-                                page.select_option('#scale','150')
-                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
-                                page.select_option('#scale','fit')
-                                page.click('#qualityButton')
-                                page.click('#expand')
-                                page.wait_for_selector('#viewer:fullscreen')
-                                page.wait_for_timeout(200)
-                                assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
-                                if os.getenv('WEREMOTE_LONG_TEST'):
-                                    for seconds in [5]*13:
-                                        assert not ended.wait(seconds)
-                                        state = call('POST','/v1/availability',client=winner,extra=cap)[1]
-                                        assert state['X-WeRemote-State']=='approved'
-                                    frames = page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames")
-                                    page.wait_for_timeout(500)
-                                    assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
-                                    assert page.inner_text('#requestTime')==''
-                                    print('PASS: live video frames and renewed lease beyond 60 seconds')
-                                if fixed:
-                                    assert auth('logout',a)[0]==204
-                                    assert call('GET','/api/devices',a)[0]==401
-                                else:
-                                    page.click('#leave')
-                                assert ended.wait(3)
-                                page.wait_for_selector('#viewer',state='hidden')
-                                assert page.evaluate("document.getElementById('audio').srcObject === null")
-                                assert not page.locator('[data-display-id]').count()
-                                print('PASS: monitor controls, scale, fullscreen and cleanup')
-                                print('PASS: native TailRTC video, pointer and key events,',
-                                      'password session stopped on logout' if fixed else 'code session stopped in viewer')
-                        finally:
-                            probe.terminate()
+                    with synthetic_desktop(page,ws,offer) as ended:
+                        page.wait_for_timeout(500)
+                        page.wait_for_function("document.querySelector('#streamInfo').textContent.includes('Première image')")
+                        latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
+                        assert latency and int(latency[1])>0
+                        print('First frame with test source (ms):', latency[1])
+                        if switching and client==3:
+                            assert devices(a)[0]['lockPhase']=='screen'
+                            page.click('#expand')
+                            page.wait_for_function('document.fullscreenElement!==null')
+                            return
+                        if switching:
+                            assert page.evaluate('document.fullscreenElement!==null')
+                            page.click('#expand')
+                            page.wait_for_function('document.fullscreenElement===null')
+                            print('PASS: desktop resumed in same full-screen viewer after lock stream')
+                        events=call('GET','/api/history',a)[1]
+                        assert len(events)==1 and events[0]['active'] and not events[0]['ended']
+                        assert call('GET','/api/history?device='+alpha[0]['id'],new_b)==(200,[])
+                        page.click('#pinBarButton')
+                        page.click('video')
+                        page.keyboard.press('a')
+                        page.keyboard.press('Control+c')
+                        assert not page.evaluate('messages.some(([,b])=>b==="wr:copy")')
+                        assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
+                        assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:list")')
+                        if fixed:
+                            page.evaluate("receiveTool('wr:info:0,0,3840x2160*,1920x1080')")
+                            page.keyboard.press('Control+v')
+                            assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                            assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
+                            assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                            print('PASS: password session forwards keys without sharing clipboard text')
+                        else:
+                            page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
+                            assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
+                            page.click('#sound')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
+                            page.click('#sound')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
+                            page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
+                            page.evaluate("receiveTool('wr:text:non sollicité')")
+                            assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
+                            page.click('#clipboardButton')
+                            page.click('#toHost')
+                            page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                            page.click('#fromHost')
+                            assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
+                            page.wait_for_selector('#clipResult:has-text("sur ce poste")')
+                            assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
+                            page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
+                            page.click('#toHost')
+                            page.wait_for_selector('#clipResult:has-text("trop long")')
+                            assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
+                            page.click('#clipboardButton')
+                            page.evaluate("receiveTool('wr:shortcuts')")
+                            page.click('video')
+                            page.keyboard.press('Control+c')
+                            page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
+                            assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
+                            page.evaluate("navigator.clipboard.writeText('Coller café')")
+                            page.keyboard.press('Control+v')
+                            page.wait_for_timeout(300)
+                            assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
+                            assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                            print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
+                        assert page.input_value('#scale')=='auto'
+                        assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
+                        page.set_viewport_size({'width':500,'height':650})
+                        page.wait_for_timeout(150)
+                        assert 0 < page.evaluate("document.querySelector('video').getBoundingClientRect().width") <= 500
+                        page.set_viewport_size({'width':1280,'height':720})
+                        page.wait_for_timeout(150)
+                        assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
+                        print('PASS: automatic real pixels, shrinking and restoring on resize')
+                        page.click('[data-display-id="1"]')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
+                        page.click('#qualityButton')
+                        page.select_option('#scale','actual')
+                        assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
+                        page.select_option('#scale','150')
+                        assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
+                        page.select_option('#scale','fit')
+                        page.click('#qualityButton')
+                        page.click('#expand')
+                        page.wait_for_selector('#viewer:fullscreen')
+                        page.wait_for_timeout(200)
+                        assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
+                        if os.getenv('WEREMOTE_LONG_TEST'):
+                            for seconds in [5]*13:
+                                assert not ended.wait(seconds)
+                                state = call('POST','/v1/availability',client=winner,extra=cap)[1]
+                                assert state['X-WeRemote-State']=='approved'
+                            frames = page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames")
+                            page.wait_for_timeout(500)
+                            assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
+                            assert page.inner_text('#requestTime')==''
+                            print('PASS: live video frames and renewed lease beyond 60 seconds')
+                        if fixed:
+                            assert auth('logout',a)[0]==204
+                            assert call('GET','/api/devices',a)[0]==401
+                        else:
+                            page.click('#leave')
+                        assert ended.wait(3)
+                        page.wait_for_selector('#viewer',state='hidden')
+                        assert page.evaluate("document.getElementById('audio').srcObject === null")
+                        assert not page.locator('[data-display-id]').count()
+                        print('PASS: monitor controls, scale, fullscreen and cleanup')
+                        print('PASS: native TailRTC video, pointer and key events,',
+                              'password session stopped on logout' if fixed else 'code session stopped in viewer')
             if switching:
                 display_stream(3)
                 for _ in range(30):

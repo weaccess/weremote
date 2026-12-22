@@ -6,7 +6,7 @@
 
 **Pour conserver l’inscription lors des futures mises à jour**, suivre la [procédure de diffusion signée](#signer-la-version-de-diffusion) avant de redémarrer la console. Les commandes ci-dessous déploient le pilote par défaut.
 
-La version 0.5.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
+La version 0.6.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
 cd /srv/weremote
@@ -24,7 +24,7 @@ En cas d’alerte, **suspendre l’installation** et [vérifier le message de Pl
 1. Dans [la console](https://remote.weaccess.pro), ouvrir **Administration → Déploiement → Android** avec un compte propriétaire ou administrateur.
 2. Avec **l’appareil photo du téléphone**, scanner le QR code à côté de la version de WeRemote Assistance. Vérifier le domaine HTTPS (`remote.weaccess.pro` avec le portail invité, sinon `directory.remote.weaccess.pro`) et ouvrir le lien. Le navigateur télécharge `WeRemote-Assistance.apk` sans ADB ni connexion à la console. **Nouveau QR code** remplace immédiatement le lien précédent de cette session.
 3. Ouvrir le fichier depuis **Téléchargements** et confirmer l’installation. Si Android demande l’autorisation d’installer des applications inconnues, vérifier la provenance et les règles du parc. Accorder cette permission uniquement au navigateur utilisé le temps de l’installation, puis la retirer.
-4. Pour [inscrire le téléphone](#inscrire-un-téléphone), sélectionner **Inscrire un téléphone** et scanner ce deuxième QR code depuis **WeRemote Assistance**. Pour une [assistance ponctuelle](#assistance-ponctuelle-sans-inscription), saisir directement les neuf chiffres dans l’application.
+4. Pour [inscrire le téléphone](#inscrire-un-téléphone), sélectionner **Inscrire un téléphone** et scanner ce deuxième QR code depuis **WeRemote Assistance**. Pour une [assistance ponctuelle](#assistance-ponctuelle-sans-inscription), saisir les huit chiffres du technicien invité ou les neuf chiffres de l’administrateur dans l’application.
 
 Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinateur avec vérification SHA-256. Déplier **Serveur et empreinte** pour comparer l’empreinte au fichier reçu sur le téléphone. Si l’appareil photo ne lit pas les QR codes, transférer le fichier par un canal de confiance.
 
@@ -49,6 +49,8 @@ Le [service de disponibilité](../android/app/src/main/java/pro/weaccess/assist/
 Pour dissocier le téléphone, choisir **Retirer ce téléphone** dans l’application connectée, ou révoquer sa fiche dans la console. La révocation est contrôlée pendant le partage, toutes les cinq secondes. Après une réinstallation, une perte du téléphone ou un changement du pilote vers la version de diffusion, révoquer l’ancienne fiche avant toute nouvelle inscription. L’inscription est valable au maximum un an et dans la limite de la validité du certificat.
 
 ## Assistance ponctuelle sans inscription
+
+**Code fourni par un technicien sans compte** — Le technicien ouvre [Aider sans compte](https://remote.weaccess.pro/assistance/technicien) et génère un code à **huit chiffres**. Sur un téléphone non inscrit, saisir ce code dans le champ principal et toucher **Vérifier le code**. Seul un contact que vous avez sollicité doit être autorisé. L’identité de ce technicien n’est pas vérifiée. Le partage exige votre accord et la confirmation du système. Voir le [guide d’activation](assistance-invite.md).
 
 **Code dicté par le client** — Sur un téléphone non inscrit, choisir **Obtenir mon code invité**. Le serveur fournit un code unique à communiquer à l’opérateur. Celui-ci utilise **Assistance ponctuelle** dans le menu. Le [parcours invité](assistance-invite.md) fonctionne indépendamment du parc et sans nom d’organisation.
 
@@ -130,7 +132,7 @@ Pour les téléphones des clients, privilégier un test contrôlé auprès d’u
 
 ## Signer la version de diffusion
 
-**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.5.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
+**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.6.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
 
 ### Préparer le poste de signature
 
@@ -153,7 +155,7 @@ git pull --ff-only
 git rev-parse HEAD
 ```
 
-**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.4.0](https://github.com/weaccess/weremote/actions/runs/51099392894).
+**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.6.0](https://github.com/weaccess/weremote/actions/runs/51126882175).
 
 Si l’organisation n’a **jamais** signé la version de diffusion, initialiser la clé une seule fois. Saisir le mot de passe aux invites.
 
@@ -210,7 +212,7 @@ La base conserve uniquement l’empreinte du jeton liée au manifeste de l’APK
 
 **Inscription.** Le [contrôleur](../cmd/directory/phones.go) génère 80 bits aléatoires et produit le QR localement. Seule une empreinte de l’invitation est conservée en base, avec l’organisation, la session de l’administrateur et les champs de la fiche. Une transaction inscrit le téléphone et consomme l’invitation. L’APK crée une clé P-256 dans Android Keystore. L’empreinte du certificat est liée à l’organisation, dans un espace distinct des agents Windows. Le code ou QR ne peut pas changer le serveur de destination.
 
-**Session.** Pour les deux modes, le navigateur et le téléphone échangent des clés publiques éphémères P-256 via l’annuaire et dérivent le secret de session par ECDH. Un téléphone inscrit présente également son certificat. La confiance dans l’annuaire pour l’association des clés est nécessaire. Pour les invitations créées dans Déploiement, le navigateur crée un code aléatoire à neuf chiffres et transmet son empreinte au contrôleur. Ce code permet de retrouver une invitation en mémoire. La clé de chiffrement est indépendante de ce code. Le contrôleur limite les tentatives de connexion Android à 20 par IP et par minute, avec un plafond global de 120 tentatives par minute pour les codes courts. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Ces invitations utilisent `GET /v1/android/assist` sur le nom principal des agents. Les demandes initiées depuis l’application emploient des routes distinctes, `/android/guest` et `/v1/guest/android/assist`, avec les secrets temporaires décrits dans le [parcours invité](assistance-invite.md).
+**Session.** Dans chaque mode, le navigateur et le téléphone échangent des clés publiques éphémères P-256 via l’annuaire et dérivent le secret de session par ECDH. Un téléphone inscrit présente également son certificat. La confiance dans l’annuaire pour l’association des clés est nécessaire. Pour les invitations créées dans Déploiement, le navigateur crée un code aléatoire à neuf chiffres et transmet son empreinte au contrôleur. Ce code permet de retrouver une invitation en mémoire. La clé de chiffrement est indépendante de ce code. Le contrôleur limite les tentatives de connexion Android à 20 par IP et par minute, avec un plafond global de 120 tentatives par minute pour les codes courts. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Ces invitations utilisent `GET /v1/android/assist` sur le nom principal des agents. Les sessions invitées utilisent `/v1/guest/android/assist` côté téléphone. Le navigateur utilise `/assistance/support/phone` pour le technicien sans compte ou `/android/guest` pour le technicien connecté, avec les secrets temporaires décrits dans le [parcours invité](assistance-invite.md).
 
 Le [client Android](../android/app/src/main/java/pro/weaccess/assist/) utilise [MediaProjection](https://developer.android.com/media/grow/media-projection) et un service de premier plan. Le [lecteur](../cmd/directory/web/android.js) et le téléphone dérivent des clés distinctes avec HKDF-SHA-256 à partir du secret partagé et de l’identifiant de session. Les images vidéo, retours de décodage, repères visuels et gestes sont chiffrés séparément par AES-256-GCM avec compteurs ordonnés. Le [contrôleur](../cmd/directory/android.go) relaie les messages sans les enregistrer. Il connaît les identités et le mode de partage. Le navigateur doit faire confiance au code Web servi par la console. Les événements du journal comprennent l’opérateur, son IP et le type d’intervention.
 

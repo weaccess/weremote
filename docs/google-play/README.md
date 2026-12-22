@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.5.0, code 6** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.6.0, code 7** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51121501797) · [Parcours d’assistance](../assistance-invite.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51126882175) · [Parcours d’assistance](../assistance-invite.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 
@@ -29,9 +29,9 @@ Partagez votre écran avec votre technicien et arrêtez la session à tout momen
 
 **Description complète**
 
-Vous avez demandé de l’aide pour votre téléphone ou votre tablette Android ? Ouvrez WeRemote Assistance et dictez le code à neuf chiffres à votre technicien. Aucun compte n’est nécessaire pour un dépannage ponctuel.
+Vous avez demandé de l’aide pour votre téléphone ou votre tablette Android ? Saisissez les huit chiffres que vous donne le technicien dans WeRemote Assistance. Aucun compte n’est nécessaire. L’identité du technicien invité n’est pas vérifiée. Acceptez uniquement une assistance que vous avez demandée.
 
-Vérifiez son adresse e-mail avant de partager l’écran. En lecture seule, le technicien peut vous indiquer une zone et vous effectuez les gestes. Sur les appareils compatibles, vous pouvez aussi autoriser des appuis et des glissements dans l’application choisie pour la durée de la session. Cette option utilise le service d’accessibilité et reste facultative.
+Si votre technicien se connecte avec son compte, vous pouvez aussi lui dicter un code à neuf chiffres depuis l’application. Vérifiez alors son adresse e-mail avant de partager l’écran. En lecture seule, le technicien peut vous indiquer une zone et vous effectuez les gestes. Sur les appareils compatibles, vous pouvez aussi autoriser des appuis et des glissements dans l’application choisie pour la durée de la session. Cette option utilise le service d’accessibilité et reste facultative.
 
 Une notification permet d’arrêter le partage à tout moment. Une session dure au maximum 20 minutes. Si votre équipe utilise WeRemote, vous pouvez aussi inscrire votre téléphone par code ou QR code pour recevoir les prochaines demandes. Chaque intervention exige votre accord.
 
@@ -45,9 +45,9 @@ Share your screen with a technician and stop the session at any time.
 
 **Full description**
 
-WeRemote Assistance helps you get support for an Android phone or tablet. The Android app is currently in French. Request a nine-digit code and read it to the technician you contacted. You do not need an account for one-time support.
+WeRemote Assistance helps you get support for an Android phone or tablet. The Android app is currently in French. Enter the eight digits provided by the technician you contacted. Neither of you needs an account. A guest technician’s identity is unverified. Only accept support you requested.
 
-Check the technician’s email address before sharing your screen. In view-only mode the technician can point out an area and you perform the actions. On compatible devices you can also allow taps and swipes in one app you select for this session. This optional feature uses Android’s accessibility service.
+If the technician signs in, you can also request a nine-digit code in the app and read it to them. In this case, check their email address before sharing your screen. In view-only mode the technician can point out an area and you perform the actions. On compatible devices you can also allow taps and swipes in one app you select for this session. This optional feature uses Android’s accessibility service.
 
 Stop sharing from the notification at any time. Each session lasts up to 20 minutes. If your team uses WeRemote, you can optionally register your phone with a code or QR code to receive future requests. You approve each session.
 
@@ -94,7 +94,7 @@ Comparer le certificat avec la clé d’import enregistrée dans Play Console. D
 | Disponibilité | Service de premier plan `specialUse` pour les demandes en arrière-plan sur téléphone inscrit, après activation volontaire et avec notification de retrait. Décrire le besoin et vérifier l’admissibilité avant dépôt. |
 | Caméra | Lecture locale des QR codes, permission demandée au lancement du scanner. La saisie manuelle reste disponible. |
 | Sécurité des données | Examiner séparément le flux écran et gestes, les identifiants de session et d’appareil, le modèle, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
-| Conservation | Offres invitées en mémoire, journal de sécurité en base pendant 30 jours. Les fiches inscrites persistent après révocation jusqu’à suppression. Documenter également la rétention des journaux d’hébergement et des sauvegardes. |
+| Conservation | Offres invitées en mémoire, événements sans compte et adresses IP dans les journaux techniques, événements avec compte en base pendant 30 jours. Les fiches inscrites persistent après révocation jusqu’à suppression. Documenter également la rétention des journaux d’hébergement et des sauvegardes. |
 
 ## Avant d’ouvrir le test
 

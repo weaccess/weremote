@@ -47,6 +47,7 @@ func (s *controlSlot) notifyReady() {
 }
 
 type control struct {
+	visitorIP          string
 	turn               *handoff
 	tenant, device, id string
 	viewer, session    []byte
@@ -236,7 +237,11 @@ func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
 			c = d.pilot.active.Load()
 		}
 	}
-	if c == nil || subtle.ConstantTimeCompare(c.session, sessionHash(r)) != 1 || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
+	session := sessionHash(r)
+	if isVisitorRoute(r) {
+		session = visitorHash(r)
+	}
+	if c == nil || (c.visitorIP != "") != isVisitorRoute(r) || subtle.ConstantTimeCompare(c.session, session) != 1 || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
 		subtle.ConstantTimeCompare(digest([]byte(r.Header.Get("X-WeRemote-Viewer"))), c.viewer) != 1 {
 		w.WriteHeader(404)
 		return

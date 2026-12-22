@@ -80,10 +80,10 @@ func (d directory) guestPage(w http.ResponseWriter, r *http.Request) {
 	}
 	_, index := language.MatchStrings(guestLanguages, r.Header.Get("Accept-Language"))
 	data := struct {
-		EN, Privacy, Play bool
-		PlayURL           string
-		Windows, Android  guestBuild
-	}{PlayURL: playStoreURL, EN: index == 1, Privacy: r.URL.Path == "/confidentialite", Play: d.shared.play}
+		EN, Privacy, Play, Visitors bool
+		PlayURL                     string
+		Windows, Android            guestBuild
+	}{Visitors: d.shared.visitors, PlayURL: playStoreURL, EN: index == 1, Privacy: r.URL.Path == "/confidentialite", Play: d.shared.play}
 	if json.Unmarshal(windowsBuild, &data.Windows) != nil || json.Unmarshal(d.androidMetadata(), &data.Android) != nil {
 		w.WriteHeader(503)
 		return

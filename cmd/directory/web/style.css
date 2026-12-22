@@ -1,4 +1,4 @@
-@font-face{font-family:DM;src:url('/dm-sans.ttf') format("truetype");font-weight:100 1000;font-display:swap}
+@font-face{font-family:DM;src:url('dm-sans.ttf') format("truetype");font-weight:100 1000;font-display:swap}
 :root{
  --bg:#fff;--nav:#f7f8fc;--soft:#f7f8fc;--ink:#181e32;--sub:#505c74;--muted:#647089;--outline:#dce1eb;--line:#e6e9f1;--tint:#eff0ff;--hover:#f8f9ff;--tab:#e9e9ff;--accent:#5349df;--logo:#5146ef;--on:#fff;--link:#4a41d4;--selected:#f3f3ff;--selectedBorder:#c4c2fb;--gray:#9ca6bb;--shadow:0 3px 12px #24255808,0 1px 2px #24255809;
  --live:#077557;--live-bg:#ddf6eb;--off:#586175;--off-bg:#edeff4;--busy:#904906;--busy-bg:#fff0d6;--unknown:#7043a0;--unknown-bg:#f2ebfc;

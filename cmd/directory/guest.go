@@ -20,6 +20,9 @@ import (
 // Never insert an invited computer into devices. The support number can only
 // claim an offer. The two endpoints have unrelated 256-bit credentials.
 type guest struct {
+	// Set only for a session created by a technician without a console account.
+	visitorIP                              string
+	visitorUntil                           time.Time
 	id, platform, operator, account, phase string
 	number, grant, viewer, session         []byte
 	until, lease                           time.Time
@@ -38,12 +41,16 @@ func guestProof(number string) []byte {
 
 func (b *guestBook) prune(now time.Time) {
 	for id, g := range b.entries {
-		if !now.Before(g.until) || (!g.lease.IsZero() && !now.Before(g.lease)) {
+		if (!g.visitorUntil.IsZero() && !now.Before(g.visitorUntil)) || !now.Before(g.until) || (!g.lease.IsZero() && !now.Before(g.lease)) {
 			delete(b.entries, id)
 		}
 	}
 }
 func (b *guestBook) issue(platform string) (guest, string, string, error) {
+	return b.create(platform, "", nil)
+}
+
+func (b *guestBook) create(platform, ip string, session []byte) (guest, string, string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := time.Now()
@@ -54,12 +61,28 @@ func (b *guestBook) issue(platform string) (guest, string, string, error) {
 	if len(b.entries) >= 128 {
 		return guest{}, "", "", fmt.Errorf("capacity")
 	}
+	digits, limit := 9, int64(1000000000)
+	if ip != "" {
+		count, fromIP := 0, 0
+		for _, g := range b.entries {
+			if g.visitorIP != "" {
+				count++
+			}
+			if g.visitorIP == ip {
+				fromIP++
+			}
+		}
+		if count >= 32 || fromIP >= 3 || len(session) != 32 {
+			return guest{}, "", "", fmt.Errorf("capacity")
+		}
+		digits, limit = 8, 100000000
+	}
 	for attempt := 0; attempt < 5; attempt++ {
-		n, err := rand.Int(rand.Reader, big.NewInt(1000000000))
+		n, err := rand.Int(rand.Reader, big.NewInt(limit))
 		if err != nil {
 			return guest{}, "", "", err
 		}
-		code := fmt.Sprintf("%09d", n)
+		code := fmt.Sprintf("%0*d", digits, n)
 		proof := guestProof(code)
 		collision := false
 		for _, other := range b.entries {
@@ -73,6 +96,14 @@ func (b *guestBook) issue(platform string) (guest, string, string, error) {
 		}
 		token := randomHex(32)
 		g := &guest{id: randomHex(16), platform: platform, phase: "waiting", number: proof, grant: digest([]byte(token)), until: now.Add(5 * time.Minute), lease: now.Add(20 * time.Second)}
+		if ip != "" {
+			// The browser receives a viewer ticket. Device credentials are
+			// minted only when the customer types the short invitation.
+			g.visitorIP, g.session, g.viewer, g.grant = ip, session, g.grant, nil
+			g.phase = "offered"
+			g.lease = time.Time{}
+			g.visitorUntil = now.Add(30 * time.Second)
+		}
 		b.entries[g.id] = g
 		return *g, code, token, nil
 	}
@@ -149,8 +180,15 @@ func (b *guestBook) browser(r *http.Request, id, ticket, action string) (guest, 
 	b.prune(time.Now())
 	p := current(r)
 	g := b.entries[id]
-	if g == nil || p.ID == "" || g.account != p.ID ||
-		!bytes.Equal(g.session, sessionHash(r)) || !bytes.Equal(g.viewer, digest([]byte(ticket))) {
+	if g == nil || !bytes.Equal(g.viewer, digest([]byte(ticket))) {
+		return guest{}, false
+	}
+	if isVisitorRoute(r) {
+		if g.visitorIP == "" || g.visitorIP != peerIP(r) || !bytes.Equal(g.session, visitorHash(r)) {
+			return guest{}, false
+		}
+		g.visitorUntil = time.Now().Add(30 * time.Second)
+	} else if g.visitorIP != "" || p.ID == "" || g.account != p.ID || !bytes.Equal(g.session, sessionHash(r)) {
 		return guest{}, false
 	}
 	switch action {
@@ -186,6 +224,14 @@ func (d directory) guestClient(w http.ResponseWriter, r *http.Request) {
 	}
 	action := strings.TrimPrefix(r.URL.Path, "/v1/guest/")
 	var g guest
+	if action == "join/windows" || action == "join/android" {
+		if !d.shared.visitors {
+			w.WriteHeader(404)
+			return
+		}
+		d.joinVisitor(w, r, strings.TrimPrefix(action, "join/"))
+		return
+	}
 	if action == "android" || action == "windows" {
 		if !d.pilot.guests.limits.allow("guest-start:"+peerIP(r), 10) || !d.pilot.guests.limits.allow("guest-start", 100) {
 			w.WriteHeader(429)
@@ -217,7 +263,7 @@ func (d directory) guestClient(w http.ResponseWriter, r *http.Request) {
 	if phase == "pending" && g.platform == "android" {
 		phase = "waiting"
 	}
-	if phase == "pending" {
+	if phase == "pending" && g.visitorIP == "" {
 		w.Header().Set("X-WeRemote-Operator", g.operator)
 	}
 
@@ -264,7 +310,7 @@ func (d directory) guestOperator(w http.ResponseWriter, r *http.Request, _ strin
 }
 
 // The Windows client opens this single-use socket only after the person at
-// the desktop has reviewed the operator's identity and accepted screen/input.
+// the desktop has reviewed the request and accepted screen/input.
 func (d directory) guestWindows(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" || r.URL.RawQuery != "" || r.Header.Get("Origin") != "" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
 		r.Header.Get("X-WeRemote-Guest") != "1" || r.Header.Get("X-WeRemote-Consent") != "screen-input" {
@@ -281,14 +327,17 @@ func (d directory) guestWindows(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	valid := func(check context.Context) bool {
 		var one int
+		if g.visitorIP != "" {
+			return d.pilot.guests.live(g.id)
+		}
 		return d.pilot.guests.live(g.id) && d.db.QueryRowContext(check, `SELECT 1`+validSession+` AND a.id=$2`, g.session, g.account).Scan(&one) == nil
 	}
 	if !valid(ctx) {
 		w.WriteHeader(403)
 		return
 	}
-	c := &control{id: g.id, session: g.session, viewer: g.viewer, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
-	d.audit(g.account, "guest_windows_consent", "")
+	c := &control{visitorIP: g.visitorIP, id: g.id, session: g.session, viewer: g.viewer, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
+	d.audit(g.account, "guest_windows_consent", g.visitorIP)
 	defer d.audit(g.account, "guest_windows_end", "")
 	d.relayControl(w, r, c, ctx, cancel, &atomic.Bool{}, valid)
 }

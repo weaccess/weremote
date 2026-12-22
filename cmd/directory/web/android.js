@@ -112,7 +112,7 @@ async function sessionSecret(key,encoded){
   return Array.from(hash.subarray(0,24),v=>alphabet[v&31]).join('');
 }
 
-export function androidAssistance(){
+export function androidAssistance(onVisitorEnd=null){
   const dialog=$('deployment'),canvas=$('androidScreen'),copy=$('androidCopy');
   let active,video,dropGuest;
   function sessionView(running) {
@@ -130,7 +130,7 @@ export function androidAssistance(){
   function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.',notify=true){
     const ws=active;
     const wasGuest=!!dropGuest;
-    dropGuest?.();
+    const drop=dropGuest;
     dropGuest=null;
     active=null;
     video?.close();
@@ -149,6 +149,8 @@ export function androidAssistance(){
     status(message);
     if(wasGuest){
       dialog.close();
+      drop();
+      if(onVisitorEnd){onVisitorEnd(t(message));return;}
       if(notify && ws && !$('directory').hidden){
         $('guestStart').click();
         $('guestError').textContent=t(message);
@@ -162,11 +164,11 @@ export function androidAssistance(){
     try {await navigator.clipboard.writeText($('androidCode').textContent);copy.textContent=t('Copié');}
     catch {copy.textContent=t('Sélectionnez le code');}
   };
-  $('androidCreate').onclick=()=>start(null);
+  if(!onVisitorEnd) $('androidCreate').onclick=()=>start(null);
   function start(device,guest=null){
     if(active) return;
     if(!crypto.subtle || location.protocol!=='https:') return status('Ouvrez la console via HTTPS ou localhost');
-    const ws=new WebSocket('wss://'+location.host+(guest?'/android/guest':'/android/assist'));
+    const ws=new WebSocket('wss://'+location.host+(guest?.anonymous?'/assistance/support/phone':guest?'/android/guest':'/android/assist'));
     active=ws;
     ws.binaryType='arraybuffer';
     sessionView(true);
@@ -175,7 +177,7 @@ export function androidAssistance(){
     const fail=()=>{if(active===ws) finish('Session interrompue. Créez un nouveau code pour réessayer.');};
     ws.onerror=ws.onclose=fail;
     let code='',key,sessionID;
-    const automatic=$('androidCodec').value==='auto';
+    const automatic=$('androidCodec')?.value!=='avc';
     ws.onopen=async()=>{
       try {
         const [avc,hevc]=await Promise.all([supported(4),automatic && supported(5)]);
