@@ -63,8 +63,16 @@ public class AvailabilityTest {
                 public void cancel(){}
             };
             Session s=new Session(app,"ABCDEFGHJKLMNPQRSTUVWXYZ",fake,"Demo");
-            s.onMessage(null,"{\"id\":\"00000000000000000000000000000000\",\"operator\":\"test\",\"organization\":\"Demo\",\"hevc\":false}");
+            s.onMessage(null,"{\"id\":\"00000000000000000000000000000000\",\"operator\":\"sophie@support.example\",\"organization\":\"Demo\",\"hevc\":false}");
             waitFor(()->notification(app,25));
+            org.junit.Assert.assertEquals("Technicien · sophie@support.example\nOrganisation · Demo",s.identity);
+            for (android.service.notification.StatusBarNotification item:
+                    app.getSystemService(NotificationManager.class).getActiveNotifications()) {
+                if (item.getId()==25) {
+                    org.junit.Assert.assertEquals(s.identity,item.getNotification().extras.getCharSequence(
+                        android.app.Notification.EXTRA_BIG_TEXT).toString());
+                }
+            }
             assertFalse(s.sharing);
             SupportActivity second=(SupportActivity)test.startActivitySync(open);
             waitFor(()->!notification(app,25));
