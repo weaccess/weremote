@@ -18,7 +18,6 @@
   <button class="btn primary">Se connecter à la console <span data-i="go"></span></button>
  </form>
  <button class="btn subtle" id="passkeyLogin"><span data-i="shield"></span>Connexion par clé d’accès</button>
- <a class="btn" href="/assistance" id="guestLink" hidden><span data-i="device"></span>Connexion invité<span data-i="go"></span></a>
  <button class="authLink" id="forgotLink" hidden>Mot de passe oublié ?</button>
  <form id="forgotForm" class="stack" hidden>
   <label>Adresse e-mail<input id="resetEmail" type="email" required maxlength="254" autocomplete="email"></label>
@@ -114,7 +113,7 @@
    <textarea id="networkList" rows="4" maxlength="8192" autocomplete="off" spellcheck="false" aria-describedby="networkExamples" placeholder="203.0.113.42&#10;198.51.100.0/24&#10;192.0.2.10-192.0.2.25&#10;2001:db8:20::/48"></textarea>
    <small id="networkExamples">Une ligne par adresse, réseau CIDR ou intervalle IPv4 ou IPv6. Jusqu’à 64 lignes. Incluez votre IP et prévoyez un deuxième accès de secours.</small>
   </div>
-  <small>Les restrictions du serveur restent en vigueur. Ce réglage ne concerne ni les agents ni l’assistance sans compte.</small>
+  <small>Les restrictions du serveur restent en vigueur. Ce réglage ne concerne pas les agents.</small>
   <p id="networkStatus" role="status"></p>
   <button class="btn primary" id="networkSave" disabled>Enregistrer les règles</button>
  </form>
@@ -165,21 +164,6 @@
   <p id="teamStatus" role="status"></p>
  </div>
 </dialog>
-<dialog id="guestDialog" aria-labelledby="guestTitle">
- <div class="spread">
-  <h2 id="guestTitle">Assistance ponctuelle</h2>
-  <button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button>
- </div>
- <form class="stack" id="guestForm">
-  <p>Le client ouvre le lien ci-dessous sur l’appareil à dépanner. Aucun compte n’est nécessaire.</p>
-  <a id="guestURL" href="/assistance" rel="noopener" target="_blank"></a>
-  <label for="guestCode">Code affiché sur l’appareil</label>
-  <input id="guestCode" placeholder="000 000 000" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="15" required autofocus>
-  <small>Le client doit accepter le partage. L’appareil ne sera pas inscrit dans le parc.</small>
-  <p id="guestError" role="status"></p>
-  <button id="guestSubmit" class="btn primary">Demander l’accès</button>
- </form>
-</dialog>
   <section id="consent" class="box" aria-live="polite" hidden>
    <div class="bar"><strong id="requestTitle"></strong><button class="btn" id="cancelRequest">Annuler</button></div>
    <p id="requestNote"></p>
@@ -190,7 +174,98 @@
     <input id="passcode" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ABC-123" required>
     <button class="btn primary">Valider et ouvrir</button>
    </form>
- {{template "viewer.html"}}
+   <div id="viewer" hidden>
+    <div id="stage">
+     <div id="desktopExtent" hidden aria-hidden="true"></div>
+     <video id="screen" muted playsinline autoplay tabindex="0" aria-label="Bureau distant"></video>
+     <audio id="audio"></audio>
+     <textarea id="pasteTarget" tabindex="-1" aria-label="Coller dans le bureau distant" autocomplete="off" spellcheck="false"></textarea>
+    </div>
+      <nav id="toolbar" aria-label="Commandes du bureau">
+        <button id="pinBarButton" class="iconOnly" aria-pressed="false" aria-label="Épingler la barre" title="Garder la barre visible">
+          <svg class="icon pinIcon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.5 2.75h5l-.75 4 1.75 2H4.5l1.75-2-.75-4Z" />
+            <path d="M8 8.75v4.5" />
+          </svg>
+        </button>
+        <button id="displayButton" aria-haspopup="dialog" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5" />
+            <path d="M5.5 13.75h5M8 11v2.75" />
+          </svg>
+          <span class="btnLabel">Écran</span>
+          <span class="badgeDot" id="displayMismatchDot" hidden aria-hidden="true"></span>
+        </button>
+        <div id="displaySwitcher" hidden>
+          <span class="divider" aria-hidden="true"></span>
+          <div id="displaySwitcherItems" role="group" aria-label="Écrans"></div>
+          <button type="button" id="displayMoreButton" class="disp-more" aria-haspopup="dialog" aria-expanded="false" aria-label="Choisir un écran" title="Choisir un écran">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.25 6.25 8 10l3.75-3.75" />
+            </svg>
+          </button>
+          <span class="divider" aria-hidden="true"></span>
+        </div>
+        <button id="qualityButton" aria-haspopup="dialog" aria-expanded="false">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 4.5h7m2.5 0h1.5M2.5 11.5h1.5m2.5 0h7" />
+            <circle cx="10.75" cy="4.5" r="1.5" />
+            <circle cx="5.25" cy="11.5" r="1.5" />
+          </svg>
+          <span class="btnLabel">Échelle</span>
+        </button>
+        <button id="sound" aria-pressed="false" disabled>
+          <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
+            <path d="m11 6 3 4m0-4-3 4" />
+          </svg>
+          <svg class="icon icon-on" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
+            <path d="M10.75 5.75a3.2 3.2 0 0 1 0 4.5M12.75 4a5.7 5.7 0 0 1 0 8" />
+          </svg>
+          <span class="btnLabel">Son</span>
+        </button>
+
+        <button id="clipboardButton" aria-expanded="false" title="Presse-papiers" disabled>
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="10" height="11" rx="1.5"/><rect x="6" y="1" width="4" height="3" rx="1"/></svg>
+          <span class="btnLabel">Texte</span>
+        </button>
+        <span class="divider"></span>
+        <button id="expand" aria-label="Basculer en plein écran">
+          <svg class="icon icon-enter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 5.75V2.5h3.25M10.25 2.5h3.25v3.25M13.5 10.25v3.25h-3.25M5.75 13.5H2.5v-3.25" />
+          </svg>
+          <svg class="icon icon-exit" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.75 2.5v3.25H2.5M10.25 2.5v3.25h3.25M13.5 10.25h-3.25v3.25M2.5 10.25h3.25v3.25" />
+          </svg>
+          <span class="btnLabel">Plein écran</span>
+        </button>
+        <button id="leave">Arrêter</button>
+      </nav>
+    <button id="revealBar" hidden aria-label="Afficher les commandes" title="Afficher les commandes"></button>
+    <div class="flyout" id="displays" role="dialog" aria-label="Écrans disponibles" hidden></div>
+    <div class="flyout" id="scalePanel" role="dialog" aria-label="Échelle" hidden>
+     <label>Échelle
+      <select id="scale">
+       <option value="auto">Auto · 100 % si possible</option>
+       <option value="fit">Adapter à la fenêtre</option>
+       <option value="actual">100 % · Pixels réels</option>
+       <option value="125">125 %</option>
+       <option value="150">150 %</option>
+       <option value="200">200 %</option>
+      </select>
+     </label>
+     <span id="streamInfo"></span>
+    </div>
+    <div class="flyout" id="clipboard" role="dialog" aria-label="Presse-papiers texte" hidden>
+     <strong>Presse-papiers texte</strong>
+     <p>Cliquez dans le bureau, puis utilisez Ctrl+C pour copier la sélection distante ou Ctrl+V pour y coller du texte. Les boutons ci-dessous transfèrent uniquement le presse-papiers.</p>
+     <button id="toHost">Ce navigateur → PC distant</button>
+     <button id="fromHost">PC distant → Ce navigateur</button>
+     <span id="clipResult" role="status"></span>
+    </div>
+    <div id="viewerStatus" role="status"></div>
+   </div>
   </section>
 <section id="directory" hidden>
 <aside id="left" aria-label="Menu principal">
@@ -203,8 +278,6 @@
   <button class="side-button" data-scope="favorites"><span data-i="star"></span>Favoris<span class="count"></span></button>
   <button class="side-button" data-scope="sessions"><span data-i="activity"></span>Sessions actives<span class="count"></span></button>
   <button class="side-button" id="history"><span data-i="clock"></span>Historique</button>
-  <a class="side-button" href="/assistance/technicien" id="visitorStart" target="_blank" rel="noopener" hidden><span data-i="go"></span>Aider sans compte</a>
-  <button class="side-button" id="guestStart" hidden aria-haspopup="dialog" aria-controls="guestDialog"><span data-i="go"></span>Assistance ponctuelle</button>
   <h2 class="section">Sites</h2><div id="sites"></div>
   <h2 class="section">Administration</h2>
   <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>
@@ -420,7 +493,16 @@
    <p id="androidNotice" role="status"></p>
   </section>
  </div>
- {{template "android-session.html"}}
+ <div id="androidSession" class="stack" hidden>
+  <p id="androidStatus" role="status"></p>
+  <div id="androidInvite" class="stack" hidden>
+   <code id="androidCode"></code>
+   <button class="btn" id="androidCopy">Copier le code</button>
+  </div>
+  <small id="androidStats" hidden></small>
+  <canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas>
+  <button class="btn" id="androidEnd">Terminer l’assistance</button>
+ </div>
 </dialog>
 <template id="monitor">
  <div class="visual" aria-hidden="true">

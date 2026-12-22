@@ -28,6 +28,13 @@ func TestWindowsDistribution(t *testing.T) {
 	if strings.TrimSpace(string(pin)) != build.Revision || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("Windows download does not match the pinned WeRemote source")
 	}
+	// WinHTTP paths and header names are UTF-16 literals in the native client.
+	wide := func(s string) []byte {
+		return []byte(strings.Join(strings.Split(s, ""), "\x00") + "\x00")
+	}
+	if bytes.Contains(exe, wide("/v1/guest/")) || !bytes.Contains(exe, wide("X-WeRemote-Operator")) {
+		t.Fatal("unexpected Windows assistance build")
+	}
 	binary, err := pe.NewFile(bytes.NewReader(exe))
 	if err != nil {
 		t.Fatal(err)

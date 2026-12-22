@@ -146,17 +146,23 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		if d.shared != nil && current(r).Role != "technician" {
 			android = d.androidMetadata()
 		}
-		reply(w, map[string]any{"capacity": d.pilot.seats.status(d.limits, current(r), false), "tenant": tenant, "guests": d.shared != nil && d.shared.guests, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
+		reply(w, map[string]any{"capacity": d.pilot.seats.status(d.limits, current(r)), "tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
+		if path == "index.html" {
+			pattern = "GET /{$}"
+		}
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, "web/"+path) })
 	}
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { renderConsole(w, "index.html", nil) })
+	// Static disclosure linked from the Android app, behind the normal Web ACL.
+	mux.HandleFunc("GET /confidentialite", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, assets, "web/privacy.html")
+	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		if !internal(w, d.db.PingContext(r.Context())) {
 			w.WriteHeader(204)
@@ -165,22 +171,6 @@ func (d directory) admin() http.Handler {
 	auth := d.authenticated
 	if d.accounts != nil {
 		d.accounts.routes(mux, d)
-	}
-	if d.shared != nil && d.shared.guests {
-		mux.HandleFunc("POST /api/guest", auth(d.guestOperator))
-		mux.HandleFunc("GET /api/guest/{request}", auth(d.guestOperator))
-		mux.HandleFunc("DELETE /api/guest/{request}", auth(d.guestOperator))
-		mux.HandleFunc("GET /android/guest", auth(d.androidOperator))
-		for _, method := range []string{"GET", "PUT"} {
-			mux.HandleFunc(method+" /api/guest/control/{request}", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
-				g, ok := d.pilot.guests.browser(r, r.PathValue("request"), r.Header.Get("X-WeRemote-Viewer"), "status")
-				if !ok || g.platform != "windows" || g.phase != "active" {
-					w.WriteHeader(404)
-					return
-				}
-				d.view(w, r, "")
-			}))
-		}
 	}
 	mux.HandleFunc("POST /api/license", auth(d.activateLicense))
 	mux.HandleFunc("GET /api/devices", auth(d.list))
@@ -276,14 +266,6 @@ func (d directory) admin() http.Handler {
 		if d.accounts != nil && !d.accounts.permit(w, r) {
 			return
 		}
-		if d.shared != nil && d.shared.visitors && visitorPath(r) {
-			d.visitor(w, r)
-			return
-		}
-		if d.shared != nil && d.shared.guests && guestWebPath(r) {
-			d.guestPage(w, r)
-			return
-		}
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -306,19 +288,7 @@ func (d directory) public() http.Handler {
 		// agent host accept their own short-lived Android credentials.
 		if d.shared != nil && r.TLS != nil && r.TLS.ServerName == d.shared.agent && r.URL.RawPath == "" {
 			switch {
-			case d.shared.guests && r.URL.Path == "/v1/guest/android/assist" && r.Method == "GET":
-				d.androidJoin(w, r)
-				return
-			case d.shared.guests && strings.HasPrefix(r.URL.Path, "/v1/guest/control/"):
-				d.guestWindows(w, r)
-				return
-			case d.shared.visitors && (r.URL.Path == "/v1/guest/join/windows" || r.URL.Path == "/v1/guest/join/android"):
-				d.guestClient(w, r)
-				return
-			case d.shared.guests && (r.URL.Path == "/v1/guest/windows" || r.URL.Path == "/v1/guest/android" || r.URL.Path == "/v1/guest/status" || r.URL.Path == "/v1/guest/end"):
-				d.guestClient(w, r)
-				return
-			case !d.shared.guests && r.URL.Path == androidDownloadPath && (r.Method == "GET" || r.Method == "HEAD"):
+			case r.URL.Path == androidDownloadPath && (r.Method == "GET" || r.Method == "HEAD"):
 				d.androidDownload(w, r)
 				return
 			case r.URL.Path == "/v1/android/assist" && r.Method == "GET":

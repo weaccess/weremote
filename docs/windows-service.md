@@ -8,7 +8,7 @@ Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le p
 
 Mettre à jour le contrôleur, puis le client MSI. Les postes déjà inscrits conservent leur fiche ordinaire et leurs affectations. L’ancienne invitation spéciale et les identités dédiées au verrouillage sont hors service. Ces anciennes fiches sont exclues de la liste sans effacer leur historique ni fusionner des postes sur leur nom Windows. Une ancienne inscription de service seule ne suffit pas pour autoriser le bureau. Inscrire le profil utilisateur dans ce cas.
 
-Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51127028247) est basé sur TailRemote **2.4.0**, révision WeRemote **2cce4acf**, MSI **2.4.29**. Voir les [empreintes](../cmd/directory/web/windows.json).
+Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51153059423) est basé sur TailRemote **2.4.0**, révision WeRemote **5903bc9e**, MSI **2.4.31**. Voir les [empreintes](../cmd/directory/web/windows.json).
 
 ## Essai sur WIN10-TEST
 
@@ -57,3 +57,9 @@ Le pilote ne prend pas en charge la première ouverture après redémarrage, la 
 ## Délai de première image
 
 Dans les statistiques du lecteur, **Première image** mesure le temps depuis la soumission du code ou du mot de passe jusqu’à la première image présentée par le navigateur. Les navigateurs anciens utilisent le début de lecture. La mesure locale `weremote-first-frame` ne contient aucun identifiant. Comparer plusieurs essais sur le même poste, le même réseau et le même codec. Le délai humain pour communiquer le code est exclu.
+
+## Identifier la personne qui intervient
+
+Dans le panneau WeRemote, la ligne **Technicien** affiche l’adresse du compte authentifié dès la demande et pendant le partage, y compris après un accès par mot de passe sur le bureau interactif. Le champ est en lecture seule et permet de parcourir les adresses longues. Vérifier également l’organisation affichée. Refuser toute intervention inattendue.
+
+Mettre le contrôleur à jour avant les clients. Un ancien contrôleur ne fournit pas cette identité. Lors d’un déverrouillage, le service Windows ne présente pas l’e-mail sur l’écran sécurisé. L’identité apparaît à la reprise sur le bureau utilisateur. L’[historique](controle.md) permet de retrouver le compte après la session.

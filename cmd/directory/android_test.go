@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,6 +10,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,7 +25,7 @@ func TestAndroidDistribution(t *testing.T) {
 		MinSDK                          int
 		Revision, SHA256, Version, Host string
 	}
-	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.6.0" ||
+	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.7.0" ||
 		build.Host == "" || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("invalid Android manifest")
 	}
@@ -29,6 +33,29 @@ func TestAndroidDistribution(t *testing.T) {
 	hash := sha256.Sum256(apk)
 	if err != nil || build.SHA256 != hex.EncodeToString(hash[:]) {
 		t.Fatal("Android download does not match the manifest")
+	}
+	archive, err := zip.NewReader(bytes.NewReader(apk), int64(len(apk)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, entry := range archive.File {
+		if !strings.HasSuffix(entry.Name, ".dex") {
+			continue
+		}
+		file, err := entry.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(file)
+		file.Close()
+		if err != nil || bytes.Contains(data, []byte("/v1/guest/")) {
+			t.Fatalf("unexpected Android code in %s", entry.Name)
+		}
+		found = found || bytes.Contains(data, []byte("wss://"+build.Host+"/v1/android/assist"))
+	}
+	if !found {
+		t.Fatal("missing Android assistance endpoint")
 	}
 }
 

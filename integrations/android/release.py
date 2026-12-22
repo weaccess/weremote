@@ -38,10 +38,9 @@ def replace_file(path, data, mode=0o600):
 
 
 def has_endpoints(dex, host):
-    """The socket host and its two paths are separate constants in Session."""
-    endpoints = (f"wss://{host}", f"https://{host}/v1/guest/",
-                 "/v1/android/assist", "/v1/guest/android/assist")
-    return all(endpoint.encode("ascii") + bytes(1) in dex for endpoint in endpoints)
+    """Only the authenticated console can initiate an Android session."""
+    endpoint = f"wss://{host}/v1/android/assist".encode("ascii") + bytes(1)
+    return endpoint in dex and b"/v1/guest/" not in dex
 
 
 def dex_hashes(archive, prefix=""):

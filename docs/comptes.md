@@ -107,6 +107,12 @@ Le filtre est désactivé par défaut. Un **propriétaire ou administrateur** pe
 
 **Effet immédiat** — chaque changement effectif ferme toutes les sessions connectées de l’organisation, y compris celle de l’administrateur, interrompt les interventions liées à ces sessions et oublie les navigateurs de confiance. Les règles persistent après redémarrage. Le contrôleur vérifie aussi l’adresse à chaque requête authentifiée. La page de connexion peut rester visible avant identification de l’organisation. Le filtre ne permet jamais d’élargir les réseaux autorisés au niveau du serveur.
 
-**Périmètre** — il n’y a aucun changement pour les autres organisations, les connexions des agents ou le [mode sans compte](assistance-invite.md). Les utilisateurs qui activent une invitation ou réinitialisent un mot de passe doivent aussi utiliser un réseau autorisé. Une demande de lien peut toujours recevoir une réponse générique.
+**Périmètre** — il n’y a aucun changement pour les autres organisations, ni pour les connexions des agents. Les utilisateurs qui activent une invitation ou réinitialisent un mot de passe doivent aussi utiliser un réseau autorisé. Une demande de lien peut toujours recevoir une réponse générique.
 
 **Retrait** — depuis un accès autorisé, décocher la case et enregistrer. L’adresse IP publique d’une box ou d’un mobile peut changer. Prévoir et vérifier un second accès fixe avant d’activer le filtre. Si tous les accès sont perdus, une intervention de l’exploitant après vérification d’identité sera nécessaire. Un code de secours ne lève pas la restriction réseau.
+
+## Adresses temporaires
+
+Le contrôleur refuse les domaines de messagerie jetable connus et leurs sous-domaines pour les inscriptions, invitations, reprises du pilote et migrations. Il revérifie les liens d’activation émis avant une mise à jour. La console signale le refus avant l’envoi du courriel.
+
+La [liste embarquée](../cmd/directory/disposable/README.md) fonctionne hors ligne. Elle peut comporter des faux positifs et ne couvre pas tous les fournisseurs. Les comptes existants peuvent toujours se connecter et récupérer leur mot de passe. Le propriétaire peut revoir les membres existants dans **Utilisateurs** et révoquer les accès injustifiés.

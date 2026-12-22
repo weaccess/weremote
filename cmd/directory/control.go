@@ -23,7 +23,6 @@ type controlSlot struct {
 	seats   reservations
 	relays  relayRegistry
 	invites map[string]*androidInvite
-	guests  guestBook
 	mu      sync.Mutex
 	ready   chan struct{}
 }
@@ -47,7 +46,6 @@ func (s *controlSlot) notifyReady() {
 }
 
 type control struct {
-	visitorIP          string
 	relay              *gateway.Relay
 	tenant, device, id string
 	viewer, session    []byte
@@ -103,7 +101,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	seat, reason := d.admit(ctx, id, c.session, false, phase == "desktop")
+	seat, reason := d.admit(ctx, id, c.session, phase == "desktop")
 	defer func() {
 		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		defer stop()
@@ -156,20 +154,18 @@ func (d directory) relayControl(w http.ResponseWriter, r *http.Request, c *contr
 		return
 	}
 	defer d.pilot.relays.remove(c)
-	if c.device != "" {
-		if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
+	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
  SELECT d.tenant,d.id,d.request_id,coalesce(a.email,a.login) FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
  JOIN admins a ON s.admin_id=a.id WHERE d.tenant=$1 AND d.id=$2 AND d.request_id=$3
  ON CONFLICT(tenant,device,request) DO UPDATE SET ended=NULL`, c.tenant, c.device, id); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		defer func() {
-			end, stop := context.WithTimeout(context.Background(), 2*time.Second)
-			defer stop()
-			d.db.ExecContext(end, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3`, c.tenant, c.device, id)
-		}()
+		w.WriteHeader(500)
+		return
 	}
+	defer func() {
+		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		d.db.ExecContext(end, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3`, c.tenant, c.device, id)
+	}()
 	// Revocation, logout, local withdrawal or loss of the lease
 	// also close a live relay, independently of the browser.
 	go func() {
@@ -247,11 +243,7 @@ func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
 			}
 		}
 	}
-	session := sessionHash(r)
-	if isVisitorRoute(r) {
-		session = visitorHash(r)
-	}
-	if c == nil || (c.visitorIP != "") != isVisitorRoute(r) || subtle.ConstantTimeCompare(c.session, session) != 1 || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
+	if c == nil || subtle.ConstantTimeCompare(c.session, sessionHash(r)) != 1 || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
 		subtle.ConstantTimeCompare(digest([]byte(r.Header.Get("X-WeRemote-Viewer"))), c.viewer) != 1 {
 		w.WriteHeader(404)
 		return

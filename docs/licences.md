@@ -6,7 +6,6 @@ Dans la console, ouvrir **Administration → Licence et sessions**. Les compteur
 
 - Un partage Windows ou Android occupe une place dès que le contrôleur accepte la connexion de l’appareil après autorisation. La consultation de l’annuaire, une invitation en attente et un test d’accord ne consomment aucune place.
 - Les interventions effectuées avec un compte, y compris l’assistance ponctuelle, comptent pour ce compte, son organisation et le serveur. Plusieurs onglets ou navigateurs utilisant le même compte partagent son plafond.
-- L’[assistance sans compte](assistance-invite.md) dépend du plafond des invités et du plafond serveur. Elle reste indépendante des organisations. Les protections anti-abus par IP continuent à s’appliquer.
 - La fin du partage libère la place. Le passage de l’écran verrouillé au bureau Windows conserve la même place pendant la transition. En cas d’échec, la réservation expire après quelques secondes.
 - Le serveur vérifie la disponibilité lors de la demande puis réserve la place sous verrou au démarrage effectif. Si une autre intervention vient de prendre la dernière place, réessayer après sa fermeture. Il n’y a pas de file d’attente.
 
@@ -18,11 +17,10 @@ La mise à jour conserve les organisations existantes sans exiger de licence. Ce
 DIRECTORY_MAX_SESSIONS=50
 DIRECTORY_MAX_ORG_SESSIONS=10
 DIRECTORY_MAX_USER_SESSIONS=3
-DIRECTORY_MAX_GUEST_SESSIONS=5
 DIRECTORY_LICENSE_REQUIRED=false
 ```
 
-Le plafond serveur inclut les invités. Par défaut, le mode sans compte peut utiliser jusqu’à cinq places. Les places libres restent accessibles aux organisations. Les valeurs sont des entiers de 1 à 10 000. Le plafond des invités accepte également 0 pour bloquer toute nouvelle intervention anonyme. Ce réglage n’active pas le portail invité. Pour fermer entièrement le parcours du technicien sans compte, utiliser `DIRECTORY_GUEST_TECHNICIANS=false`.
+Le plafond serveur s’applique à toutes les organisations. Les trois plafonds acceptent des entiers de 1 à 10 000.
 
 Le plus petit plafond applicable l’emporte. Avec les valeurs ci-dessus et une licence de cinq connexions dont deux par utilisateur, un compte peut ouvrir deux interventions et l’organisation entière peut en ouvrir cinq, sous réserve de la capacité restante du serveur.
 
@@ -69,7 +67,7 @@ Transmettre le contenu de `weaccess.wrlicense` à l’administrateur concerné. 
 Dans les cinq minutes qui suivent une connexion par mot de passe et code temporaire ou de secours, le propriétaire ou un administrateur ouvre **Administration → Licence et sessions**, colle le jeton signé puis choisit **Activer la licence**. Les changements s’appliquent aux nouvelles interventions sans redémarrage. Vérifier le plafond et l’échéance affichés ainsi que le journal de sécurité.
 
 - En mode facultatif, seules les organisations qui n’ont jamais activé de licence utilisent les limites par défaut. Une licence expirée, invalide ou dont la clé publique manque bloque les nouveaux partages de cette organisation. Une réduction du plafond ou une expiration laisse les interventions actives se terminer.
-- Une fois toutes les organisations équipées, `DIRECTORY_LICENSE_REQUIRED=true` impose une licence dès la première intervention avec compte. Relancer le contrôleur après ce changement. Les administrateurs conservent l’accès à la console pour importer une licence. Les invités sans compte demeurent indépendants.
+- Une fois toutes les organisations équipées, `DIRECTORY_LICENSE_REQUIRED=true` impose une licence dès la première intervention. Relancer le contrôleur après ce changement. Les administrateurs conservent l’accès à la console pour importer une licence.
 - En cas de changement de domaine ou de rotation de clé, préparer des licences de révision supérieure pour les organisations concernées. Prévoir une fenêtre de maintenance et conserver les sauvegardes de la base et de la configuration.
 
 Sur site, l’exploitant qui contrôle le serveur, son horloge, son code et la clé publique reste une autorité de confiance. La signature protège les conditions d’usage contre les modifications depuis la console. Une restauration de base peut rétablir une ancienne révision.
@@ -83,4 +81,4 @@ WEREMOTE_CONTROL_TEST=1 python3 tests/directory.py
 WEREMOTE_SHARED_TEST=1 WEREMOTE_CONTROL_TEST=lock python3 tests/directory.py
 ```
 
-Le second scénario ouvre deux flux Windows depuis la même IP, réutilise une place pour Android, vérifie les compteurs de deux organisations et enchaîne le verrouillage et le bureau avec une licence d’une place. Les clés d’essai sont éphémères. Ces scénarios valident le fonctionnement à petite échelle.
+Le second scénario vérifie les limites des sessions Windows et Android et enchaîne le verrouillage et le bureau avec une licence d’une place. Les clés d’essai sont éphémères. Ces scénarios valident le fonctionnement à petite échelle.

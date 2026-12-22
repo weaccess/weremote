@@ -25,15 +25,39 @@ Cette déclaration est informative. Elle ne prouve ni l’intégrité du fichier
 
 Le [pilote du service](windows-service.md) se met à jour manuellement. Le flux Windows construit le MSI x64 avec WiX 4.0.6 et un numéro `2.4.N`, où N est le numéro d’exécution du workflow. Le même identifiant de mise à niveau relie les paquets. Windows Installer refuse les versions inférieures. Ne jamais republier un numéro existant avec un contenu différent.
 
-Sur une machine isolée et approuvée, utiliser une copie du binaire vérifié, WiX et SignTool du SDK Windows. Sélectionner le certificat de signature de code dans le magasin personnel du compte de signature. La clé privée doit rester dans le fournisseur de signature ou le matériel dédié. Exemple à exécuter uniquement une fois ce certificat disponible et le numéro de publication réservé.
+Pour une diffusion publique, demander un certificat **Code Signing** au nom légal de l’entreprise auprès d’une autorité de confiance Windows. Le fournisseur valide l’entreprise. Choisir un token matériel ou un service de signature avec HSM et fournisseur de clés compatible avec SignTool et le magasin Windows. Un certificat HTTPS du domaine ne convient pas. Un certificat autosigné ne sera reconnu que sur des postes configurés pour lui faire confiance.
+
+Sur un poste de signature Windows isolé, installer les outils de signature du SDK Windows, WiX 4.0.6 et le logiciel du fournisseur. Conserver la clé privée dans le token ou le service de signature. Le VPS et le dépôt ne doivent recevoir ni la clé ni son code PIN. Si le service fournit uniquement une intégration de signature distante avec une DLL dédiée, utiliser sa procédure dans la fonction `Set-ReleaseSignature` à la place du sélecteur d’empreinte.
+
+Ouvrir PowerShell à la racine d’une copie vérifiée de WeRemote. Partir de l’EXE portable du même commit et contrôler son empreinte avant de le signer.
 
 ```powershell
-.\integrations\tailremote\installer.ps1 -Client .\release\TailRemote.exe -OutputDirectory .\release -Build $numeroPublication -SignThumbprint $empreinteCertificat
+Get-Command signtool.exe, wix.exe
+Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
+    Where-Object { $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) } |
+    Format-Table Subject, Thumbprint, NotAfter
+
+$empreinteCertificat = (Read-Host 'Empreinte du certificat choisi').Replace(' ', '')
+$numeroPublication = [int](Read-Host 'Nouveau numéro de build MSI, supérieur au dernier distribué')
+$web = '.\cmd\directory\web'
+$manifest = Get-Content "$web\windows.json" -Raw | ConvertFrom-Json
+if ((Get-FileHash "$web\TailRemote.exe" -Algorithm SHA256).Hash -ne $manifest.sha256) {
+    throw 'Empreinte du client incorrecte'
+}
+$sortie = New-Item -ItemType Directory -Path ".\release-$numeroPublication" -ErrorAction Stop
+Copy-Item "$web\TailRemote.exe" -Destination $sortie.FullName
+.\integrations\tailremote\installer.ps1 -Client "$sortie\TailRemote.exe" -OutputDirectory $sortie.FullName -Build $numeroPublication -SignThumbprint $empreinteCertificat
+Get-ChildItem $sortie.FullName -File -Include *.exe,*.msi -Recurse |
+    Get-AuthenticodeSignature | Format-Table Path, Status, SignerCertificate, TimeStamperCertificate
 ```
 
-Le script signe et horodate l’EXE avant de construire le MSI, puis signe et vérifie aussi le MSI et contrôle les deux identités de signature. Tout échec interrompt le processus. Le job du pilote ne possède aucune clé de signature. Il installe et désinstalle le MSI non signé sur un runner Windows jetable. Le paramètre `-TestInstallation` est réservé à cet environnement.
+Le [script de signature](../integrations/tailremote/installer.ps1) signe et horodate l’EXE avant de construire le MSI, puis signe et vérifie aussi le MSI et contrôle les deux identités de signature. Tout échec interrompt le processus. Le job du pilote ne possède aucune clé de signature. Il installe et désinstalle le MSI non signé sur un runner Windows jetable. Le paramètre `-TestInstallation` est réservé à cet environnement.
 
-Le script d’import actuel est réservé à l’artefact pilote. Avant la diffusion signée, reconstruire le ZIP avec l’EXE signé et recalculer les empreintes des fichiers finaux, puis vérifier les signatures sur une seconde machine Windows propre. Valider aussi les cas de certificat révoqué, de paquet altéré et de retour à une ancienne version.
+La signature produit deux fichiers dans le dossier `release-<numéro>`. Vérifier leurs signatures sur une seconde machine Windows propre. Le script ne les publie pas dans la console.
+
+Pour préparer la diffusion, intégrer ensemble l’EXE et le MSI signés dans `cmd/directory/web`. Actualiser les champs `sha256` et `installerSha256` de `windows.json` avec les empreintes des fichiers **après** signature. Si vous distribuez une archive, la reconstruire avec les fichiers signés et renseigner son empreinte dans `artifact`. Conserver la révision des sources. Le script d’import actuel importe le pilote non signé et écraserait ces fichiers. Avant publication, adapter la mention « Pilote non signé » dans les deux langues, lancer `go test ./cmd/directory -run TestWindowsDistribution`, reconstruire le contrôleur et revérifier les deux téléchargements. Tester aussi le refus d’un certificat révoqué, d’un paquet altéré et du retour à une ancienne version.
+
+Le sélecteur `/sha1` identifie le certificat par son empreinte. Les empreintes de fichier et d’horodatage sont calculées en SHA-256. Vérifier que les deux signatures sont valides et horodatées et que l’éditeur correspond à l’entreprise. La signature ne garantit pas l’absence d’avertissement SmartScreen. Voir [SignTool](https://learn.microsoft.com/windows/win32/seccrypto/signtool) et [Get-AuthenticodeSignature](https://learn.microsoft.com/powershell/module/microsoft.powershell.security/get-authenticodesignature).
 
 ## Déploiement automatique envisagé
 

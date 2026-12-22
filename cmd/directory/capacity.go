@@ -17,18 +17,18 @@ import (
 )
 
 type sessionLimits struct {
-	server, tenant, user, visitors int
-	public                         ed25519.PublicKey
-	required                       bool
-	origin                         string
+	server, tenant, user int
+	public               ed25519.PublicKey
+	required             bool
+	origin               string
 }
 
 func loadLimits(origin string) (sessionLimits, error) {
-	cfg := sessionLimits{server: 50, tenant: 10, user: 3, visitors: 5, origin: origin}
-	for name, field := range map[string]*int{"DIRECTORY_MAX_SESSIONS": &cfg.server, "DIRECTORY_MAX_ORG_SESSIONS": &cfg.tenant, "DIRECTORY_MAX_USER_SESSIONS": &cfg.user, "DIRECTORY_MAX_GUEST_SESSIONS": &cfg.visitors} {
+	cfg := sessionLimits{server: 50, tenant: 10, user: 3, origin: origin}
+	for name, field := range map[string]*int{"DIRECTORY_MAX_SESSIONS": &cfg.server, "DIRECTORY_MAX_ORG_SESSIONS": &cfg.tenant, "DIRECTORY_MAX_USER_SESSIONS": &cfg.user} {
 		if s := os.Getenv(name); s != "" {
 			n, err := strconv.Atoi(s)
-			if err != nil || n < 0 || (n == 0 && field != &cfg.visitors) || n > license.MaxSessions {
+			if err != nil || n <= 0 || n > license.MaxSessions {
 				return cfg, fmt.Errorf("invalid %s", name)
 			}
 			*field = n
@@ -105,13 +105,8 @@ type reservation struct {
 	handover            bool
 }
 
-func (s *reservations) statusLocked(cfg sessionLimits, p principal, visitor bool) usage {
-	var u usage
-	if visitor {
-		u.Limit = min(cfg.visitors, cfg.server)
-	} else {
-		u = cfg.entitlement(p, time.Now())
-	}
+func (s *reservations) statusLocked(cfg sessionLimits, p principal) usage {
+	u := cfg.entitlement(p, time.Now())
 	for _, r := range s.live {
 		if r.tenant == p.Tenant {
 			u.Used++
@@ -124,39 +119,35 @@ func (s *reservations) statusLocked(cfg sessionLimits, p principal, visitor bool
 	case u.Reason != "":
 	case len(s.live) >= cfg.server:
 		u.Reason = "quota_server"
-	case visitor && u.Used >= u.Limit:
-		u.Reason = "quota_guest"
-	case !visitor && u.Used >= u.Limit:
+	case u.Used >= u.Limit:
 		u.Reason = "quota_tenant"
-	case !visitor && u.Mine >= u.PerUser:
+	case u.Mine >= u.PerUser:
 		u.Reason = "quota_user"
 	}
 	return u
 }
 
-func (s *reservations) status(cfg sessionLimits, p principal, visitor bool) usage {
+func (s *reservations) status(cfg sessionLimits, p principal) usage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.statusLocked(cfg, p, visitor)
+	return s.statusLocked(cfg, p)
 }
 
-func (s *reservations) reserve(cfg sessionLimits, p principal, visitor bool, id string, token []byte, resume bool) (*reservation, string) {
+func (s *reservations) reserve(cfg sessionLimits, p principal, id string, token []byte, resume bool) (*reservation, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.live == nil {
 		s.live = make(map[string]*reservation)
 	}
-	if visitor {
-		p = principal{}
-	} else if p.ID == "" || p.Tenant == "" {
+	if p.ID == "" || p.Tenant == "" {
 		return nil, "unavailable"
 	}
 	if old := s.live[id]; old != nil {
 		// Lock screen and desktop are two transports for the same intervention.
-		if visitor || !resume || !old.handover || old.account != p.ID || old.tenant != p.Tenant || !bytes.Equal(old.token, token) {
+		if !resume || !old.handover || old.account != p.ID || old.tenant != p.Tenant || !bytes.Equal(old.token, token) {
 			return nil, "unavailable"
 		}
-	} else if reason := s.statusLocked(cfg, p, visitor).Reason; reason != "" {
+	} else if reason := s.statusLocked(cfg, p).Reason; reason != "" {
 		return nil, reason
 	}
 	slot := &reservation{id: id, tenant: p.Tenant, account: p.ID, token: token}
@@ -183,23 +174,21 @@ func (s *reservations) transfer(r *reservation) {
 
 // Read the authoritative session and entitlement together under a tenant
 // lock. A renewal cannot race a new booking using stale terms.
-func (d directory) admit(ctx context.Context, id string, token []byte, visitor, resume bool) (*reservation, string) {
+func (d directory) admit(ctx context.Context, id string, token []byte, resume bool) (*reservation, string) {
 	var p principal
-	if !visitor {
-		tx, err := d.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, "unavailable"
-		}
-		defer tx.Rollback()
-		err = tx.QueryRowContext(ctx, `SELECT a.id,t.slug,t.session_license,t.license_revision FROM tenants t
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, "unavailable"
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `SELECT a.id,t.slug,t.session_license,t.license_revision FROM tenants t
     JOIN admins a ON a.tenant=t.slug JOIN console_sessions s ON s.admin_id=a.id
     WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled FOR SHARE OF t,s,a`, token).
-			Scan(&p.ID, &p.Tenant, &p.License, &p.LicenseRevision)
-		if err != nil {
-			return nil, "unavailable"
-		}
+		Scan(&p.ID, &p.Tenant, &p.License, &p.LicenseRevision)
+	if err != nil {
+		return nil, "unavailable"
 	}
-	return d.pilot.seats.reserve(d.limits, p, visitor, id, token, resume)
+	return d.pilot.seats.reserve(d.limits, p, id, token, resume)
 }
 
 func rejectLimit(w http.ResponseWriter, reason string) bool {

@@ -112,9 +112,9 @@ async function sessionSecret(key,encoded){
   return Array.from(hash.subarray(0,24),v=>alphabet[v&31]).join('');
 }
 
-export function androidAssistance(onVisitorEnd=null){
+export function androidAssistance(){
   const dialog=$('deployment'),canvas=$('androidScreen'),copy=$('androidCopy');
-  let active,video,dropGuest;
+  let active,video;
   function sessionView(running) {
     $('deploymentHome').hidden=running;
     $('androidSession').hidden=!running;
@@ -127,11 +127,8 @@ export function androidAssistance(onVisitorEnd=null){
     $('androidCode').textContent='';
     copy.textContent=t('Copier le code');
   }
-  function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.',notify=true){
+  function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.'){
     const ws=active;
-    const wasGuest=!!dropGuest;
-    const drop=dropGuest;
-    dropGuest=null;
     active=null;
     video?.close();
     video=null;
@@ -147,28 +144,20 @@ export function androidAssistance(onVisitorEnd=null){
     $('androidStatus').textContent='';
     sessionView(false);
     status(message);
-    if(wasGuest){
-      dialog.close();
-      drop();
-      if(onVisitorEnd){onVisitorEnd(t(message));return;}
-      if(notify && ws && !$('directory').hidden){
-        $('guestStart').click();
-        $('guestError').textContent=t(message);
-      }
-    } else if(ws && dialog.open) $('androidCreate').focus();
+    if(ws && dialog.open) $('androidCreate').focus();
   }
   finish();
-  dialog.addEventListener('close',()=>{if(!dialog.open && active) finish('Assistance terminée.',false);});
+  dialog.addEventListener('close',()=>{if(!dialog.open && active) finish('Assistance terminée.');});
   $('androidEnd').onclick=()=>finish('Assistance terminée.');
   copy.onclick=async()=>{
     try {await navigator.clipboard.writeText($('androidCode').textContent);copy.textContent=t('Copié');}
     catch {copy.textContent=t('Sélectionnez le code');}
   };
-  if(!onVisitorEnd) $('androidCreate').onclick=()=>start(null);
-  function start(device,guest=null){
+  $('androidCreate').onclick=()=>start(null);
+  function start(device){
     if(active) return;
     if(!crypto.subtle || location.protocol!=='https:') return status('Ouvrez la console via HTTPS ou localhost');
-    const ws=new WebSocket('wss://'+location.host+(guest?.anonymous?'/assistance/support/phone':guest?'/android/guest':'/android/assist'));
+    const ws=new WebSocket('wss://'+location.host+'/android/assist');
     active=ws;
     ws.binaryType='arraybuffer';
     sessionView(true);
@@ -185,10 +174,6 @@ export function androidAssistance(onVisitorEnd=null){
         if(!avc) return finish('Décodage H.264 indisponible. Utilisez une version récente de Chrome ou Edge.');
         key=await crypto.subtle.generateKey(algorithm,false,['deriveBits']);
         const pub=new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey));
-        if(guest){
-          if(active===ws) ws.send((hevc?'5':'4')+guest.ticket+'?'+guest.id+btoa(String.fromCharCode(...pub)));
-          return;
-        }
         const suffix=(device?'.'+device.id+'.'+device.androidKey+'.':'!')+btoa(String.fromCharCode(...pub));
         code=device?await sessionSecret(key,device.androidKey):temporaryCode();
         const hash=await crypto.subtle.digest('SHA-256',bytes((device?label:'WeRemote Android pairing v1 ')+code));
@@ -273,9 +258,8 @@ export function androidAssistance(onVisitorEnd=null){
         if(limitMessage(state)) return finish(limitMessage(state));
         if(state==='busy') return finish('Une assistance est déjà en cours. Réessayez plus tard.');
         if(state==='expired') return finish('Délai expiré. Créez un nouveau code.');
-        if(state==='waiting' && (code || guest) && !sessionID && /^[0-9a-f]{32}$/.test(id)){
+        if(state==='waiting' && code && !sessionID && /^[0-9a-f]{32}$/.test(id)){
           sessionID=id;
-          if(guest) return status('En attente de confirmation locale');
           if(device){
             return status('Demande envoyée. Sur le téléphone, ouvrez la notification ou WeRemote pour répondre.');
           }
@@ -314,18 +298,11 @@ export function androidAssistance(onVisitorEnd=null){
     };
   }
   return {
-    get guest(){return !!dropGuest;},
-    connectGuest(guest,cancel){
-      if(active) return cancel();
-      dropGuest=cancel;
-      dialog.showModal();
-      start(null,guest);
-    },
     connect(device){
       if(active || !device.androidKey) return;
       dialog.showModal();
       start(device);
     },
-    close(){finish('Assistance terminée.',false);dialog.close();}
+    close(){finish('Assistance terminée.');dialog.close();}
   };
 }

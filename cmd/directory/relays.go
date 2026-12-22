@@ -44,31 +44,11 @@ func (r *relayRegistry) find(id string) *control {
 	return r.requests[id]
 }
 
-// TLS cannot identify the session yet. Keep the existing source filter,
-// then enforce the exact session's policy again at authenticated allocation.
-func (s *sharedPort) mayRelay(addr net.Addr) bool {
-	if s.slot == nil {
-		return s.permits(addr)
-	}
-	registry := &s.slot.relays
-	registry.mu.RLock()
-	defer registry.mu.RUnlock()
-	if len(registry.users) == 0 {
-		return s.permits(addr)
-	}
-	for _, c := range registry.users {
-		if s.relayPermitted(addr, c) {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *relayRegistry) lookup(user string, addr net.Addr, s *sharedPort) *gateway.Relay {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	c := r.users[user]
-	if c == nil || (s != nil && !s.relayPermitted(addr, c)) {
+	if c == nil || (s != nil && !s.permits(addr)) {
 		return nil
 	}
 	return c.relay

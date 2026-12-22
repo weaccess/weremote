@@ -6,11 +6,10 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 
 ## Fonctionnalités
 
-- **[Assistance invitée](docs/assistance-invite.md)** — le lien **Connexion invité** réunit les téléchargements Windows et Android et la création du code à huit chiffres. Le technicien dicte le code, le client confirme sur son appareil. Mode facultatif, indépendant des organisations.
-- **[Sessions simultanées et licences](docs/licences.md)** — une intervention par onglet, compteurs en direct et plafonds par serveur, organisation, compte et mode invité. Licences signées facultatives, vérifiables hors ligne.
+- **[Sessions simultanées et licences](docs/licences.md)** — une intervention par onglet, compteurs en direct et plafonds par serveur, organisation et compte. Licences signées facultatives, vérifiables hors ligne.
 - **Annuaire multi-tenant** — alias, site et groupe dès l’inscription, favoris, présence et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, [filtrage IPv4 et IPv6 par organisation](docs/comptes.md#accès-réseau-par-organisation), double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
-- **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
+- **Sécurité** — opérateur authentifié identifié sur Windows et Android, blocage des adresses jetables à l’inscription, HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
 - **Prise en main** — accord local avec code unique ou mot de passe permanent activé sur le poste. Sélection d’écran, zoom, son et presse-papiers texte sur autorisation.
 - **Client Windows** — version portable ou [MSI avec service Windows](docs/windows-service.md). Le MSI crée des raccourcis WeRemote sur le bureau et dans le menu Démarrer. Une seule fiche par poste et reprise automatique du bureau après déverrouillage. [Mise à jour manuelle depuis la console](docs/mises-a-jour.md).
 - **[Assistance Android 8.0+](docs/android.md)** — [téléchargement de l’APK par QR code](docs/android.md#installer-lapplication-par-qr-code), inscription par QR ou code, demandes en arrière-plan, assistance ponctuelle par code à neuf chiffres, vidéo H.265 ou H.264 adaptative et gestes avec accord local dans une application. [Signature de diffusion](docs/android.md#signer-la-version-de-diffusion) pour mettre à jour l’application sans réinscrire le téléphone.
@@ -22,8 +21,8 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 | Nom DNS | Usage | Transport |
 | --- | --- | --- |
-| `remote.weaccess.pro` | Console des opérateurs et portail invité facultatif | HTTPS |
-| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat par appareil ou invitation ponctuelle |
+| `remote.weaccess.pro` | Console des opérateurs | HTTPS |
+| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat par appareil ou invitation Android ponctuelle |
 | `relay.remote.weaccess.pro` | Relais WebRTC du navigateur | TURN sur TLS, identifiants par session |
 
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).

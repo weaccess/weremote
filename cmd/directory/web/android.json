@@ -1,14 +1,14 @@
 {
-  "revision": "83cef3a3d430d7386a4c130eb86c708a9b7ad45e",
-  "run": 51126882175,
+  "revision": "ff3f7d7a79bac7e1645753559fa424bc4701fe3e",
+  "run": 51154336683,
   "host": "directory.remote.weaccess.pro",
-  "version": "0.6.0",
-  "versionCode": 7,
+  "version": "0.7.0",
+  "versionCode": 8,
   "minSdk": 26,
-  "sha256": "408cf921d91b4168c10d26cdb27181adce8084179c9b938fabbfcedfdd5ec1f4",
-  "artifact": "sha256:47709db7744eba0d271253d4200e9d554ba88f6f0f7d606437b59a0d6754e281",
+  "sha256": "6d525b8f6f37008365e265ece8089c95f17acf39342f23274b81c7cf12207a85",
+  "artifact": "sha256:a89e7909a2e9771edec56ef01b59a9f6e19c96b01f7e790d9c26732048b44cb1",
   "releaseDex": {
-    "classes.dex": "740fa7a7d4f7cf81552dbcd248eaaa1ef3022e662fa76c757c6eb5ad7d31ba74",
+    "classes.dex": "046201e0856a8147240d244240c3f15e620e1f068f75fd93732131e12ae15ecc",
     "classes2.dex": "6ecf78518bc0d7e32d79d2b03f675bb57b3289a9cbc4632c3efb368b5fff29bd"
   }
 }

@@ -70,6 +70,10 @@ func (d directory) requestLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink, english bool) {
+	if l.Purpose != "reset" && disposableEmail(l.Email) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	}
 	a := d.accounts
 	if a.mail == nil {
 		w.WriteHeader(503)
@@ -191,9 +195,9 @@ func (d directory) confirmMigration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	var tenant string
-	err = tx.QueryRow("SELECT tenant FROM email_links WHERE token_hash=$1 AND purpose='migrate' AND expires>clock_timestamp()", digest([]byte(s.Token))).Scan(&tenant)
-	if err != nil {
+	var tenant, email string
+	err = tx.QueryRow("SELECT tenant,email FROM email_links WHERE token_hash=$1 AND purpose='migrate' AND expires>clock_timestamp()", digest([]byte(s.Token))).Scan(&tenant, &email)
+	if err != nil || disposableEmail(email) {
 		w.WriteHeader(409)
 		return
 	}
@@ -221,7 +225,7 @@ func (d directory) getLink(ctx context.Context, hash []byte) (emailLink, error) 
 	var l emailLink
 	err := d.db.QueryRowContext(ctx, `SELECT purpose,tenant,email FROM email_links
  WHERE token_hash=$1 AND expires>now()`, hash).Scan(&l.Purpose, &l.Tenant, &l.Email)
-	if (l.Purpose == "create" && !d.accounts.policy.Signup) || (l.Purpose == "bootstrap" && d.accounts.origin.Scheme != "http") {
+	if (l.Purpose != "reset" && disposableEmail(l.Email)) || (l.Purpose == "create" && !d.accounts.policy.Signup) || (l.Purpose == "bootstrap" && d.accounts.origin.Scheme != "http") {
 		return l, sql.ErrNoRows
 	}
 	return l, err
@@ -230,6 +234,9 @@ func (d directory) getLink(ctx context.Context, hash []byte) (emailLink, error) 
 // All final checks and link consumption are in the same transaction. An
 // invitation can be withdrawn even after a recipient has scanned the QR.
 func consumeSignup(tx *sql.Tx, c *ceremony) (bool, error) {
+	if disposableEmail(c.login) {
+		return false, sql.ErrNoRows
+	}
 	if c.purpose != "create" {
 		var tenant string
 		if err := tx.QueryRow("SELECT slug FROM tenants WHERE slug=$1 FOR UPDATE", c.tenant).Scan(&tenant); err != nil {

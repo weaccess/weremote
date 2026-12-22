@@ -11,12 +11,9 @@ import (
 const androidDownloadPath = "/v1/android/WeRemote-Assistance.apk"
 
 // Build the link from the configured public endpoint, never a request header.
-// A private console uses the agent host until public downloads are enabled.
+// Unlike the console, the agent host is reachable from a mobile network.
 func (s *sharedPort) androidDownloadURL(token string) string {
 	host := s.agent
-	if s.guests {
-		host = s.web
-	}
 	if s.port != "443" {
 		host = net.JoinHostPort(host, s.port)
 	}
@@ -70,11 +67,7 @@ func (d directory) androidDownload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	limits := d.accounts
-	if d.shared.guests {
-		limits = &d.pilot.guests.limits
-	}
-	if !limits.allow("apk-ip:"+peerIP(r), 60) {
+	if !d.accounts.allow("apk-ip:"+peerIP(r), 60) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}

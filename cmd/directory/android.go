@@ -83,18 +83,13 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	limits := d.accounts
-	guestJoin := r.URL.Path == "/v1/guest/android/assist"
-	if guestJoin {
-		limits = &d.pilot.guests.limits
-	}
-	if !limits.allow("android-ip:"+peerIP(r), 20) {
+	if !d.accounts.allow("android-ip:"+peerIP(r), 20) {
 		w.WriteHeader(429)
 		return
 	}
 	key := r.Header.Get("X-WeRemote-Key")
 	if key != "" {
-		if !limits.allow("android-pair", 120) {
+		if !d.accounts.allow("android-pair", 120) {
 			w.WriteHeader(429)
 			return
 		}
@@ -102,19 +97,6 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
 			return
 		}
-	}
-	if guestJoin {
-		if key == "" || r.Header.Get("X-WeRemote-Guest") != "1" {
-			w.WriteHeader(403)
-			return
-		}
-		g, ok := d.pilot.guests.client(r.Header.Get("X-WeRemote-Request"), proof, "android")
-		if !ok {
-			w.WriteHeader(403)
-			return
-		}
-		defer d.pilot.guests.drop(g.id)
-		proof = g.key()
 	}
 	i := d.pilot.takeInvite(proof, nil, phoneFingerprint(r), key != "")
 	if i == nil {
@@ -185,13 +167,11 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		return
 	}
 	p := current(r)
-	visitor := isVisitorRoute(r)
-	if visitor {
-		if !d.shared.visitors || len(visitorHash(r)) != 32 || !d.pilot.guests.limits.allow("visitor-phone:"+peerIP(r), 8) {
-			w.WriteHeader(403)
-			return
-		}
-	} else if !d.accounts.allow("android:"+p.ID, 6) {
+	if !p.VerifiedEmail || !validEmail(p.Login) {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if !d.accounts.allow("android:"+p.ID, 6) {
 		w.WriteHeader(429)
 		return
 	}
@@ -222,28 +202,12 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		return androidWrite(ctx, browser, websocket.MessageText, msg)
 	}
 	token := sessionHash(r)
-	if reason := d.pilot.seats.status(d.limits, p, visitor).Reason; reason != "" {
+	if reason := d.pilot.seats.status(d.limits, p).Reason; reason != "" {
 		state(reason)
 		return
 	}
 	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan androidPeer), done: ctx.Done()}
-	var guestID, ticket string
-	if visitor || r.URL.Path == "/android/guest" {
-		if len(data) != 98+124 || data[65] != '?' {
-			return
-		}
-		guestID, ticket = string(data[66:98]), proof
-		i.publicKey = string(data[98:])
-		g, ok := d.pilot.guests.browser(r, guestID, ticket, "status")
-		if !ok || g.phase != "pending" || g.platform != "android" || !validAndroidPublicKey(i.publicKey) {
-			return
-		}
-		if visitor {
-			i.admin = "visitor:" + guestID
-		}
-		i.expires = g.until
-		proof = g.key()
-	} else if len(data) > 65 && data[65] == '!' {
+	if len(data) > 65 && data[65] == '!' {
 		i.publicKey = string(data[66:])
 		if !validAndroidPublicKey(i.publicKey) {
 			return
@@ -265,14 +229,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		return
 	}
 	defer d.pilot.removeInvite(proof, i)
-	if guestID != "" {
-		if _, ok := d.pilot.guests.browser(r, guestID, ticket, "arm"); !ok {
-			return
-		}
-		defer d.pilot.guests.drop(guestID)
-	} else {
-		d.audit(p.ID, "android_invite", peerIP(r))
-	}
+	d.audit(p.ID, "android_invite", peerIP(r))
 	if !state("waiting") {
 		return
 	}
@@ -280,12 +237,6 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		check, end := context.WithTimeout(ctx, 3*time.Second)
 		defer end()
 		var ok bool
-		if visitor {
-			return d.pilot.guests.live(guestID)
-		}
-		if guestID != "" {
-			return d.pilot.guests.live(guestID) && d.db.QueryRowContext(check, `SELECT EXISTS(SELECT 1`+validSession+` AND a.id=$2)`, token, p.ID).Scan(&ok) == nil && ok
-		}
 		if i.call != nil && !i.call.valid(check, d) {
 			return false
 		}
@@ -333,16 +284,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			if i.call != nil && !i.call.transition(ctx, d, p.Login, false) {
 				return
 			}
-			details := map[string]any{"id": id, "operator": p.Login, "guide": true, "hevc": hevc}
-			if guestID != "" {
-				details["guest"] = true
-				if visitor {
-					details["anonymous"] = true
-					delete(details, "operator")
-				}
-			} else {
-				details["organization"] = p.Tenant
-			}
+			details := map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "guide": true, "hevc": hevc}
 			if i.publicKey != "" {
 				details["peer"] = i.publicKey
 			}
@@ -359,7 +301,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 				if m.kind != websocket.MessageText || (mode != "view" && mode != "touch" && mode != "guide") || !valid() {
 					return
 				}
-				seat, reason := d.admit(ctx, id, token, visitor, false)
+				seat, reason := d.admit(ctx, id, token, false)
 				if reason != "" {
 					state(reason)
 					return

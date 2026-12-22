@@ -15,13 +15,11 @@ import (
 // Registration is opt-in for HTTPS deployments. Invitations never require a
 // third-party widget, including on disconnected installations.
 type registrationPolicy struct {
-	Visitors bool   `json:"visitors,omitempty"`
-	Guests   bool   `json:"guests,omitempty"`
-	Signup   bool   `json:"signup"`
-	SiteKey  string `json:"siteKey"`
-	Trust    bool   `json:"trust"`
-	Mail     bool   `json:"mail"`
-	secret   string
+	Signup  bool   `json:"signup"`
+	SiteKey string `json:"siteKey"`
+	Trust   bool   `json:"trust"`
+	Mail    bool   `json:"mail"`
+	secret  string
 }
 
 func (a *authService) configure() error {
@@ -52,9 +50,6 @@ func (a *authService) acceptSignup(ctx context.Context, token string) bool {
 	if !a.policy.Signup {
 		return false
 	}
-	return a.acceptChallenge(ctx, token, "signup")
-}
-func (a *authService) acceptChallenge(ctx context.Context, token, action string) bool {
 	if a.policy.SiteKey == "" {
 		return true
 	}
@@ -79,7 +74,7 @@ func (a *authService) acceptChallenge(ctx context.Context, token, action string)
 		Success          bool
 		Hostname, Action string
 	}
-	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&result) == nil && result.Success && result.Hostname == a.origin.Hostname() && result.Action == action
+	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&result) == nil && result.Success && result.Hostname == a.origin.Hostname() && result.Action == "signup"
 }
 
 const trustCookie = "__Host-weremote-browser"

@@ -92,9 +92,8 @@ export function openViewer(request, stop) {
   const {signal} = life;
   const panel = $('viewer');
   const status = text => { if (!signal.aborted) $('viewerStatus').textContent=text; };
-  const path = request.anonymous ? '/assistance/support/control' : request.guest ? '/api/guest/control/'+request.id : '/api/devices/'+request.device+'/control/'+request.id;
+  const path = '/api/devices/'+request.device+'/control/'+request.id;
   const headers = {'X-WeRemote':'1','X-WeRemote-Viewer':request.ticket};
-  if(request.anonymous) headers['X-WeRemote-Request']=request.id;
   let pc, timer, statsTimer, noticeTimer;
   function notice(message) {
     status(message);

@@ -19,11 +19,8 @@ import (
 // The private pilot remains the default. Shared mode accepts only explicit
 // DNS names and checks the TCP peer, never an address from forwarded headers.
 type sharedPort struct {
-	guestQR                        []byte
 	web, relay, agent, alias, port string
 	allowed                        []netip.Prefix
-	guests, play, visitors         bool
-	slot                           *controlSlot
 }
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -83,11 +80,6 @@ func (s *sharedPort) permits(addr net.Addr) bool {
 	return false
 }
 
-func (s *sharedPort) permitsRequest(r *http.Request) bool {
-	remote, err := netip.ParseAddrPort(r.RemoteAddr)
-	return err == nil && s.permits(net.TCPAddrFromAddrPort(remote))
-}
-
 // Only the agent listener requests a Windows client certificate. TLS-ALPN-01
 // is handled independently and never reaches the web or TURN handlers.
 func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
@@ -114,14 +106,11 @@ func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
 		if isAgent {
 			return agent, nil
 		}
-		if name == s.relay {
-			if !s.mayRelay(h.Conn.RemoteAddr()) {
-				return nil, errors.New("network not allowed")
-			}
-			return relay, nil
-		}
-		if !s.guests && !s.permits(h.Conn.RemoteAddr()) {
+		if !s.permits(h.Conn.RemoteAddr()) {
 			return nil, errors.New("network not allowed")
+		}
+		if name == s.relay {
+			return relay, nil
 		}
 		return normal, nil
 	}
@@ -142,16 +131,6 @@ func (s *sharedPort) handler(web, agent http.Handler) http.Handler {
 		}
 		switch host {
 		case s.web:
-			// A public download must never make the administration router
-			// accessible, even on a reused TLS connection or an encoded path.
-			if s.guests && !guestWebPath(r) && !(s.visitors && visitorPath(r)) && !s.permitsRequest(r) {
-				if r.Method == "GET" && r.URL.RequestURI() == "/" {
-					guestAccessHint(w, r)
-					return
-				}
-				w.WriteHeader(http.StatusForbidden)
-				return
-			}
 			web.ServeHTTP(w, r)
 		case s.agent, s.alias:
 			agent.ServeHTTP(w, r)

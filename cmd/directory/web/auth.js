@@ -41,7 +41,6 @@ export function authentication(signedIn,refresh,devices){
       if(mode!==id) $(id).reset?.();
     }
     $('passkeyLogin').hidden=mode!=='signin';
-    $('guestLink').hidden=mode!=='signin'||!options.guests;
     $('forgotLink').hidden=mode!=='signin'||!options.mail;
     $('authTitle').textContent=t(titles[mode]);
     $('switchAuth').textContent=t(mode==='signin'?'Créer un compte':'Retour à la connexion');
@@ -64,6 +63,7 @@ export function authentication(signedIn,refresh,devices){
         if(['resetPasswordForm','verify','factorForm','confirmMigration'].includes(id))stage('signin');
         if(id==='signup' && window.turnstile)window.turnstile.reset();
         message(err.message==='network'?denied:err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
+          err.message==='422'?'Les adresses e-mail jetables ne sont pas acceptées. Utilisez une adresse durable.':
           err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
           id==='signin'||id==='factorForm'||id==='migrate'?invalid:
           id==='resetPasswordForm'||id==='verify'||id==='confirmMigration'?linkError:
@@ -343,7 +343,6 @@ export function authentication(signedIn,refresh,devices){
   return {
     start,
     show(data,tenant){
-      $('visitorStart').hidden=!options.visitors;
       account=data;
       networks.show(data);
       document.body.classList.toggle('technician',data.role==='technician');

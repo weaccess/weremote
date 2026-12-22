@@ -31,7 +31,6 @@ const decisions = {
 function clearRequest() {
   tracked?.viewer?.close();
   clearTimeout(pinTimer);
-  clearTimeout(tracked?.poll);
   tracked = null;
   $('unlock').hidden=true;
   $('passcode').value='';
@@ -40,7 +39,7 @@ function clearRequest() {
   $('consent').hidden = true;
 }
 function displayRequest() {
-  if (!tracked || tracked.guest) return;
+  if (!tracked) return;
   const device = devices.find(d => d.id === tracked.device && d.request === tracked.id);
   if (!device) return clearRequest();
   const active = ['pending','confirming','approved'].includes(device.decision);
@@ -157,75 +156,12 @@ async function cancelRequest(d) {
   if (await api('devices/' + d.id + '/requests/' + d.request + '/cancel', 'POST')) await refresh();
 }
 $('cancelRequest').onclick = () => {
-  if (tracked?.guest) return cancelGuest(tracked);
   const d = devices.find(row => row.request === tracked?.id);
   if (d && ['pending','confirming','approved'].includes(d.decision)) cancelRequest(d);
   else clearRequest();
 };
 const android=androidAssistance();
 const deployment=$('deployment');
-const guestDialog=$('guestDialog');
-const guestStatus=message=>{$('guestError').textContent=t(message);};
-$('guestURL').textContent=$('guestURL').href;
-$('guestStart').onclick=()=>{
-  $('closeLeft').click();
-  guestStatus('');
-  guestDialog.showModal();
-};
-guestDialog.onclose=()=>{$('guestCode').value='';};
-function cancelGuest(g) {
-  if(tracked===g) clearRequest();
-  fetch('/api/guest/'+g.id,{method:'DELETE',keepalive:true,redirect:'error',
-    headers:{'X-WeRemote':'1','X-WeRemote-Viewer':g.ticket}}).catch(()=>{});
-}
-async function pollGuest(g) {
-  if(tracked!==g) return;
-  const result=await api('guest/'+g.id,'GET',{'X-WeRemote-Viewer':g.ticket});
-  if(tracked!==g) return;
-  if(!result || result.error){
-    cancelGuest(g);
-    error(t('Assistance terminée ou demande expirée.'));
-    return;
-  }
-  if(result.state==='active' && !g.viewer){
-    $('requestNote').textContent=t('Session active · Arrêt possible des deux côtés.');
-    g.viewer=openViewer(g,()=>cancelGuest(g));
-  }
-  g.poll=setTimeout(()=>pollGuest(g),g.viewer?1800:800);
-}
-$('guestForm').onsubmit=async e=>{
-  e.preventDefault();
-  if(requesting || tracked?.active) return guestStatus('Une assistance est déjà en cours. Réessayez plus tard.');
-  const input=$('guestCode'),code=input.value.replace(/[\s-]/g,'');
-  if(!/^[0-9]{9}$/.test(code)) return guestStatus('Saisissez les neuf chiffres communiqués par le client.');
-  requesting=$('guestSubmit').disabled=true;
-  guestStatus('');
-  input.value='';
-  const g=await api('guest','POST',{'X-WeRemote-Code':code});
-  requesting=$('guestSubmit').disabled=false;
-  if(!g || g.error) {
-    guestStatus(g?.limit || (g?.error===429?'Trop de tentatives. Patientez une minute.':
-      g?.error===404?'Code incorrect, expiré ou déjà utilisé.':'Service indisponible.'));
-    input.focus();
-    return;
-  }
-  if(!guestDialog.open) return cancelGuest(g);
-  guestDialog.close();
-  clearRequest();
-  if(g.platform==='android') {
-    android.connectGuest(g,()=>cancelGuest(g));
-    return;
-  }
-  tracked=Object.assign(g,{guest:true,active:true,quality:$('quality').value});
-  $('pin').hidden=true;
-  $('requestTitle').textContent=t('Assistance ponctuelle')+' · Windows';
-  $('requestTime').textContent='';
-  $('requestNote').textContent=t('En attente de confirmation locale');
-  $('cancelRequest').textContent=t('Annuler');
-  $('consent').hidden=false;
-  $('consent').scrollIntoView({block:'nearest'});
-  pollGuest(g);
-};
 function removeQR(image) {
   if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
   image.removeAttribute('src');
@@ -304,7 +240,6 @@ function connectPhone(device) {
 }
 function abandon() {
   android.close();
-  if (tracked?.guest) return cancelGuest(tracked);
   if (!tracked?.ticket) return;
   tracked.viewer?.close();
   fetch('/api/devices/' + tracked.device + '/requests/' + tracked.id + '/cancel', {
@@ -321,7 +256,6 @@ function logout() {
   devices = [];
   fleet.reset();
   $('access').close();
-  guestDialog.close();
   $('invitation').close();
   $('code').textContent = $('org').textContent = $('target').textContent = $('tenant').textContent = '';
   $('search').value = '';
@@ -346,11 +280,9 @@ async function api(path, method='GET', extra={}, body=undefined) {
     }
     const limit=limitMessage(res.headers.get('X-WeRemote-Limit'));
     if(limit){
-      if(path==='guest') return {error:res.status,limit};
       error(limit);
       return;
     }
-    if (!res.ok && (path==='guest'||path.startsWith('guest/'))) return {error:res.status};
     if (path.endsWith('/password') && [400,403,409].includes(res.status)) {
       error(t('Connexion refusée. Vérifiez le mot de passe et la disponibilité du poste puis attendez cinq secondes.'));
       return;
@@ -437,8 +369,7 @@ async function refresh() {
   licenses.show(data.capacity,data.account,data.tenant);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
-  $('guestStart').hidden=!data.guests;
-  if (deployment.open && !android.guest && (data.account.role==='technician' || (!data.android && !$('androidPanel').hidden))) android.close();
+  if (deployment.open && (data.account.role==='technician' || (!data.android && !$('androidPanel').hidden))) android.close();
   $('deployTabs').hidden=!data.android;
   $('platformField').hidden=!data.android;
   $('pilotWarning').hidden=!!data.android?.release;

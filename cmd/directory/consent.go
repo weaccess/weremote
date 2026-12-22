@@ -18,9 +18,14 @@ var requestID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var confirmation = regexp.MustCompile(`^[0-9]{6}$`)
 
 func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string) {
+	// Legacy login strings are not verified email identities.
+	if !current(r).VerifiedEmail || !validEmail(current(r).Login) {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	var grant string
 	if r.PathValue("kind") == "control" || r.PathValue("kind") == "password" {
-		if rejectLimit(w, d.pilot.seats.status(d.limits, current(r), false).Reason) {
+		if rejectLimit(w, d.pilot.seats.status(d.limits, current(r)).Reason) {
 			return
 		}
 	}
@@ -95,12 +100,19 @@ func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string)
 	w.WriteHeader(204)
 }
 
+// Resolve the initiating account in the same statement as the device state.
+// Never display user-supplied names, client headers or another tenant's email.
+const requestingAccount = `CASE WHEN d.decision IN ('pending','confirming','approved') THEN
+ coalesce((SELECT a.email FROM console_sessions s JOIN admins a ON s.admin_id=a.id
+ WHERE s.token_hash=d.console_session AND s.expires>now() AND a.tenant=d.tenant AND NOT a.disabled),'')
+ ELSE '' END`
+
 // A readiness lease can only be renewed by the certificate holder. A gap
 // beyond 20 seconds permanently ends the current decision, even on reconnect.
 func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	var org, id, state string
 	var control bool
-	var authorized string
+	var authorized, operator string
 	grant := r.Header.Get("X-WeRemote-Grant")
 	if !requestID.MatchString(grant) {
 		grant = ""
@@ -139,8 +151,8 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
  FROM previous p WHERE d.fingerprint=p.fingerprint
  RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,lock_phase,
- CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END`,
-		digest(r.TLS.PeerCertificates[0].Raw), capable, grant, clientRevision(r), service, logon, instance, locked).Scan(&org, &id, &state, &control, &phase, &authorized)
+ CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END, `+requestingAccount,
+		digest(r.TLS.PeerCertificates[0].Raw), capable, grant, clientRevision(r), service, logon, instance, locked).Scan(&org, &id, &state, &control, &phase, &authorized, &operator)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
@@ -148,10 +160,11 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	if internal(w, err) {
 		return
 	}
-	if locked || phase == "screen" || phase == "switching" {
+	if locked || phase == "screen" || phase == "switching" || !validEmail(operator) {
 		deviceReply(w, org, "", "", false)
 		return
 	}
+	w.Header().Set("X-WeRemote-Operator", operator)
 	if authorized != "" {
 		w.Header().Set("X-WeRemote-Grant", authorized)
 	}
