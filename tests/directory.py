@@ -729,10 +729,18 @@ def check(folder, compose, env, offline):
         finally:
             conn.close()
 
+    def windows_token(value):
+        assert re.fullmatch(r'WR2-[A-Za-z0-9_-]+',value)
+        host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
+        assert host not in value and 'https://' not in value and len(value)<=404
+        payload=base64.urlsafe_b64decode(value[4:]+'='*(-len(value)%4))
+        assert payload[:-32]==('https://'+host).encode()+b'\0'
+        return payload[-32:].hex()
+
     def invite(admin):
         status, data = call('POST', '/api/invitations', admin)
         assert status == 200, status
-        return data['code']
+        return windows_token(data['code'])
 
     def enroll(token, client):
         return call('POST', '/v1/enroll', token, client, b'WIN10-TEST')[0]
@@ -847,6 +855,11 @@ def check(folder, compose, env, offline):
     assert auth('request',tenant='extra',email=address('alpha'))[0]==204
     assert call('POST','/api/invitations',a,extra={'Origin':'https://example.net'})[0]==403
     assert call('POST','/api/invitations',a,extra={'X-WeRemote':''})[0]==403
+    # A private console must know its agent endpoint before issuing a Windows code.
+    assert call('POST','/api/invitations',a)[0]==422
+    env.update(DIRECTORY_HOST='directory.remote.test',DIRECTORY_PORT=str(public))
+    compose('up','--no-build','--wait','-d','weremote')
+    print('PASS: missing agent DNS blocks Windows invitations until the administrator configures the endpoint')
     join=join_token(a,'alpha','support')
     # Simulate a transient SMTP outage after invitation delivery. The member
     # can still sign in, and the same notice is retried once SMTP recovers.
@@ -1014,7 +1027,7 @@ def check(folder, compose, env, offline):
     assignment={'alias':'Accueil Nord','site':'Paris','group':'Support'}
     status,invitation=call('POST','/api/invitations',a,body=json.dumps({**assignment,'site':' Paris '}).encode())
     assert status==200 and devices(a)==[]
-    token=invitation['code']
+    token=windows_token(invitation['code'])
     assert enroll(token, 0) == 401
     assert call('GET', '/api/devices', token)[0] == 401
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -1356,25 +1369,16 @@ def check(folder, compose, env, offline):
         web_code=page.inner_text('#code')
         assert page.inner_text('#assigned')=='<Bureau> · Nantes · Ventes'
         assert page.is_hidden('#phoneQR') and not page.locator('#windowsQR').count()
+        host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
+        assert page.inner_text('#invitationHost')==host
+        assert page.locator('#legacyToken,#copyLegacy,#legacyInvitation').count()==0
         if shared:
-            host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
-            assert page.inner_text('#invitationHost')==host
             page.context.grant_permissions(['clipboard-read','clipboard-write'])
             page.click('#copy')
             assert page.evaluate('navigator.clipboard.readText()')==web_code
-            assert page.is_hidden('#legacyToken')
-            page.click('#legacyInvitation summary')
-            raw=page.inner_text('#legacyToken')
-            assert re.fullmatch('[a-f0-9]{64}',raw)
-            assert web_code==f'WR1|windows|{raw}|https://{host}'
-            # The Windows client extracts the token before calling /v1/enroll.
-            web_code=web_code.split('|')[2]
-            page.click('#copyLegacy')
-            assert page.evaluate('navigator.clipboard.readText()')==raw
             page.evaluate("navigator.clipboard.writeText('')")
-            print('PASS: Windows enrollment code with HTTPS server, no QR, manual fallback')
-        else:
-            assert len(web_code)==64 and page.is_hidden('#legacyInvitation')
+        web_code=windows_token(web_code)
+        print('PASS: Windows WR2 invitation includes the configured HTTPS server without exposing the URL or raw token')
         page.click('#close')
         page.click('#invite')
         assert not page.input_value('#newAlias') and not page.text_content('#code')
@@ -1764,7 +1768,7 @@ if __name__ == '__main__':
             admin_port=reservation.getsockname()[1]
         env = dict(os.environ, SMTP_TEST_UID=str(os.getuid()), DIRECTORY_AUTH_KEY=secrets.token_hex(32), DIRECTORY_ORIGIN=f'http://localhost:{admin_port}', DB_ROOT=secrets.token_hex(32), DB_APP=secrets.token_hex(32),
                    DIRECTORY_TLS_DIR=path, DIRECTORY_TLS_GID=str(os.getgid()),
-                   DIRECTORY_ADMIN_PORT=str(admin_port), DIRECTORY_PORT='0', DIRECTORY_BIND='127.0.0.1')
+                   DIRECTORY_ADMIN_PORT=str(admin_port), DIRECTORY_HOST='', DIRECTORY_PORT='0', DIRECTORY_BIND='127.0.0.1')
         base = ['docker', 'compose', '-p', PROJECT, '-f', 'compose.directory.yaml',
                 '-f', 'compose.directory.pem.yaml','-f','tests/compose.smtp.yaml']
         if env.get('WEREMOTE_BUILD_CA'):

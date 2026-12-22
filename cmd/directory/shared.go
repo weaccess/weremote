@@ -66,7 +66,7 @@ func (s *sharedPort) agentAuthority() string {
 }
 
 // A private web console can still have a public agent listener. Without an
-// explicit agent DNS name, leave the original manual enrollment available.
+// configured DNS name, the server cannot safely issue a Windows invitation.
 func privateAgentAuthority(host, port string) string {
 	labels := strings.Split(host, ".")
 	if len(host) > 253 || len(labels) < 2 || net.ParseIP(host) != nil {

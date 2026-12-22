@@ -38,7 +38,7 @@ Utiliser un certificat existant correspondant au nom DNS et reconnu par Windows,
 
 ```bash
 ./directory.sh init pem
-printf '%s\n' 'DIRECTORY_PORT=9443' >> .env.directory
+printf '%s\n' 'DIRECTORY_HOST=directory.remote.weaccess.pro' 'DIRECTORY_PORT=9443' >> .env.directory
 sudo install -d -m 0750 -g 10001 .secrets/directory
 sudo install -m 0640 -g 10001 /chemin/fullchain.pem .secrets/directory/server.crt
 sudo install -m 0640 -g 10001 /chemin/privkey.pem .secrets/directory/server.key
@@ -46,7 +46,7 @@ sudo install -m 0640 -g 10001 /chemin/privkey.pem .secrets/directory/server.key
 curl -sS -o /dev/null -w '%{http_code}\n' https://directory.remote.weaccess.pro:9443/v1/presence
 ```
 
-Vérifier que TCP 9443 est libre et autorisé. Le résultat attendu est également `401`. Utiliser `directory.remote.weaccess.pro:9443` pour l'enrôlement. Après chaque renouvellement PEM, remplacer les fichiers puis exécuter `./directory.sh stop` et `./directory.sh start`. Sur un réseau qui ne laisse sortir que le 443, prévoir une IP dédiée ou un routage TCP par SNI qui conserve le TLS jusqu'au contrôleur. Un reverse proxy HTTP qui termine le TLS empêcherait l'authentification mutuelle.
+Vérifier que TCP 9443 est libre et autorisé. Le résultat attendu est également `401`. Vérifier que l’invitation affiche `directory.remote.weaccess.pro:9443`. Après chaque renouvellement PEM, remplacer les fichiers puis exécuter `./directory.sh stop` et `./directory.sh start`. Sur un réseau qui ne laisse sortir que le 443, prévoir une IP dédiée ou un routage TCP par SNI qui conserve le TLS jusqu'au contrôleur. Un reverse proxy HTTP qui termine le TLS empêcherait l'authentification mutuelle.
 
 ## Ouvrir la console et créer son compte
 
@@ -77,25 +77,19 @@ Set-Location .\pilote\TailRemote
 Pour saisir le code dans l’interface de TailRemote, suivre [la procédure graphique](consentement.md#ouvrir-la-fenêtre-weremote). Pour le mode en ligne de commande uniquement, poursuivre ci-dessous.
 
 2. Dans la console, vérifier l'organisation affichée et cliquer sur **Ajouter un poste**, renseigner si nécessaire l’alias, le site et le groupe, puis choisir **Générer le code**. Le code est à usage unique et expire après dix minutes. Le transmettre par un canal de confiance. Fermer la fenêtre masque le code sans l'annuler.
-3. Depuis le profil Windows à inscrire, exécuter les commandes ci-dessous une par une. Remplacer le nom du serveur et ajouter le port si nécessaire. Coller le code à l'invite. La saisie dans la console Windows est masquée.
+3. Depuis le profil Windows à inscrire, exécuter les commandes ci-dessous une par une. Coller le code complet `WR2-…` dans l’invite masquée. Vérifier l’adresse HTTPS affichée, puis saisir `OUI` pour confirmer. La commande refuse un serveur fourni en argument.
 
 ```powershell
-.\tailremote.com weremote enroll directory.remote.weaccess.pro
+.\tailremote.com weremote enroll
 .\tailremote.com weremote online
 ```
 
 4. Vérifier le passage de **Hors ligne** à **En ligne** dans la console, actualisée toutes les dix secondes. Arrêter avec Ctrl+C. Le poste passe hors ligne 45 secondes après son dernier signal, avec jusqu'à dix secondes supplémentaires avant l'actualisation. Pour repartir, relancer uniquement `online` sous le même profil.
 5. Se reconnecter avec la clé de `client-test`. Le poste doit être absent. Revenir dans `weaccess` et choisir **Révoquer** pour terminer le test. Le prochain signal est refusé. Pour changer d'organisation ou réinscrire un poste, révoquer d'abord l'ancienne identité, arrêter la commande locale puis exécuter `.\tailremote.com weremote forget` et recommencer avec un nouveau code.
 
-### L’invite disparaît avant la saisie
+### L’invitation est refusée
 
-L’ancienne compilation Windows `dcdfb7a` peut afficher « Code incorrect » dès le lancement. Cette erreur locale précède l’envoi au serveur. Inutile de réinitialiser le contrôleur ou de supprimer une identité. Utiliser le paquet WeRemote corrigé dans un dossier distinct. À l’invite « saisie masquée », coller le code puis valider avec Entrée, même si les caractères restent invisibles.
-
-Pour faire lire le code à PowerShell 5.1 ou plus récent, lancer cette ligne **avant** de copier le code dans la console Web. La commande attend à l’invite PowerShell. Coller le code d’inscription à usage unique, puis valider. Si les dix minutes sont écoulées, en générer un nouveau. Ne jamais coller la clé administrateur dans cette invite.
-
-```powershell
-([System.Net.NetworkCredential]::new('', (Read-Host 'Code WeRemote' -AsSecureString))).Password.Trim() | .\tailremote.com weremote enroll directory.remote.weaccess.pro
-```
+Mettre à jour la console et le client Windows. Créer une nouvelle invitation depuis **Ajouter un poste**. Les anciens codes de 64 caractères et les anciennes invitations `WR1` ne fonctionnent plus sur le nouveau client. Ne jamais coller une clé d’administration dans ce champ.
 
 Après « Poste enregistré », lancer uniquement `.\tailremote.com weremote online`. En cas de retour HTTP 403, vérifier la validité du code d’inscription et du certificat client.
 

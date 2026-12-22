@@ -8,7 +8,7 @@ Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le p
 
 Mettre à jour le contrôleur, puis le client MSI. Les postes déjà inscrits conservent leur fiche ordinaire et leurs affectations. L’ancienne invitation spéciale et les identités dédiées au verrouillage sont hors service. Ces anciennes fiches sont exclues de la liste sans effacer leur historique ni fusionner des postes sur leur nom Windows. Une ancienne inscription de service seule ne suffit pas pour autoriser le bureau. Inscrire le profil utilisateur dans ce cas.
 
-Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51174950314) est basé sur TailRemote **2.4.0**, révision WeRemote **d4e666d6**, MSI **2.4.34**. Voir les [empreintes](../cmd/directory/web/windows.json).
+Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51183669061) est basé sur TailRemote **2.4.0**, révision WeRemote **553da45d**, MSI **2.4.37**. Voir les [empreintes](../cmd/directory/web/windows.json).
 
 ## Essai sur WIN10-TEST
 
@@ -40,7 +40,7 @@ Réinstaller le MSI conserve l’inscription du profil Windows. Après une révo
 1. Terminer l’intervention et désactiver la disponibilité. Si le service est associé à ce profil, décocher **Déverr. à distance** et confirmer la désactivation avec les droits administrateur.
 2. Cliquer sur **Réinitialiser…** et confirmer. Le client retire la clé locale, le certificat, l’autorisation liée au mot de passe permanent et la reprise automatique de disponibilité. Les autres profils Windows restent inchangés.
 3. Dans la console, révoquer l’ancienne fiche si nécessaire. Sa suppression définitive est facultative.
-4. Dans **Ajouter un poste**, générer une nouvelle invitation Windows. Vérifier le serveur dans le panneau, saisir le nouveau code et inscrire le poste. Configurer à nouveau le mot de passe et le déverrouillage si souhaité.
+4. Dans **Ajouter un poste**, générer une nouvelle invitation Windows. Coller le code WR2, vérifier le serveur affiché en lecture seule et inscrire le poste. Configurer à nouveau le mot de passe et le déverrouillage si souhaité.
 
 ### Conditions de reprise automatique
 
