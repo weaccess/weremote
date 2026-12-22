@@ -5,9 +5,11 @@ Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) 
 | Entrée DNS de type A | Client | Accès |
 | --- | --- | --- |
 | `remote.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
+| `remote.weaccess.pro` | [Portail invité](assistance-invite.md) et confidentialité | Public uniquement si `DIRECTORY_GUESTS=true` |
+| `directory.remote.weaccess.pro` | Clients invités, HTTPS et WSS sur `/v1/guest/*` | Offre éphémère, accord local, aucune inscription |
 | `relay.remote.weaccess.pro` | Navigateur, TURN sur TLS | Mêmes réseaux, identifiants éphémères pendant une intervention |
 | `directory.remote.weaccess.pro` | Agent Windows, HTTPS et WebSocket sécurisé | Certificat du poste et code unique à l’inscription, puis certificat enregistré |
-| `directory.remote.weaccess.pro` | [Téléchargement de l’APK](android.md#installer-lapplication-par-qr-code) par HTTPS | Lien temporaire réservé au fichier, accessible au téléphone sans certificat client pendant cinq minutes au maximum |
+| `remote.weaccess.pro` en mode invité, sinon `directory.remote.weaccess.pro` | [Téléchargement de l’APK](android.md#installer-lapplication-par-qr-code) par HTTPS | Lien temporaire réservé au fichier, accessible au téléphone sans certificat client pendant cinq minutes au maximum |
 | `directory.remote.weaccess.pro` | [Assistance Android](android.md), HTTPS et WSS sur `/v1/android/*` | Certificat du téléphone inscrit ou code unique pour une assistance ponctuelle. Accord local avant toute image |
 | `annuaire.weaccess.pro` (facultatif) | Agents déjà inscrits | Même traitement que l’entrée des agents |
 
@@ -18,6 +20,8 @@ Dans la zone OVH `weaccess.pro`, saisir les sous-domaines relatifs `remote`, `di
 L’adresse Web utilise un certificat public. Seuls les navigateurs dont l’IP de sortie figure dans la liste autorisée peuvent joindre la page de connexion et le relais. Les comptes, les rôles et la double authentification restent obligatoires. Depuis une autre IP, la négociation TLS échoue avant l’affichage du formulaire. Un poste à dépanner peut être sur un autre réseau. Son certificat et les règles de son organisation continuent de s’appliquer.
 
 Utiliser par exemple la sortie fixe du bureau et celle d’un VPN de l’équipe. Une IP mobile peut changer. Ne jamais ajouter le réseau entier d’un fournisseur pour compenser. Un VPN sur le poste à dépanner est inutile. La liste IP et le mode sur invitation sont indépendants.
+
+Pour ouvrir uniquement le [parcours invité](assistance-invite.md), garder la liste CIDR. Sur le nom Web, TLS accepte alors les visiteurs, puis chaque requête hors liste est limitée aux ressources publiques. Les autres chemins renvoient 403. La restriction du relais reste appliquée dès la négociation TLS.
 
 ## Préparer la bascule
 

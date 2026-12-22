@@ -6,7 +6,7 @@
 
 **Pour conserver l’inscription lors des futures mises à jour**, suivre la [procédure de diffusion signée](#signer-la-version-de-diffusion) avant de redémarrer la console. Les commandes ci-dessous déploient le pilote par défaut.
 
-La version 0.4.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
+La version 0.5.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
 cd /srv/weremote
@@ -22,7 +22,7 @@ Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port s
 En cas d’alerte, **suspendre l’installation** et [vérifier le message de Play Protect](#si-google-play-protect-bloque-linstallation). Conserver le client déjà installé tant que le nouveau paquet n’a pas été validé.
 
 1. Dans [la console](https://remote.weaccess.pro), ouvrir **Administration → Déploiement → Android** avec un compte propriétaire ou administrateur.
-2. Avec **l’appareil photo du téléphone**, scanner le QR code à côté de la version de WeRemote Assistance. Vérifier le domaine HTTPS de l’annuaire (`directory.remote.weaccess.pro` chez WeAccess) et ouvrir le lien. Le navigateur télécharge `WeRemote-Assistance.apk` sans ADB ni connexion à la console. **Nouveau QR code** remplace immédiatement le lien précédent de cette session.
+2. Avec **l’appareil photo du téléphone**, scanner le QR code à côté de la version de WeRemote Assistance. Vérifier le domaine HTTPS (`remote.weaccess.pro` avec le portail invité, sinon `directory.remote.weaccess.pro`) et ouvrir le lien. Le navigateur télécharge `WeRemote-Assistance.apk` sans ADB ni connexion à la console. **Nouveau QR code** remplace immédiatement le lien précédent de cette session.
 3. Ouvrir le fichier depuis **Téléchargements** et confirmer l’installation. Si Android demande l’autorisation d’installer des applications inconnues, vérifier la provenance et les règles du parc. Accorder cette permission uniquement au navigateur utilisé le temps de l’installation, puis la retirer.
 4. Pour [inscrire le téléphone](#inscrire-un-téléphone), sélectionner **Inscrire un téléphone** et scanner ce deuxième QR code depuis **WeRemote Assistance**. Pour une [assistance ponctuelle](#assistance-ponctuelle-sans-inscription), saisir directement les neuf chiffres dans l’application.
 
@@ -50,7 +50,9 @@ Pour dissocier le téléphone, choisir **Retirer ce téléphone** dans l’appli
 
 ## Assistance ponctuelle sans inscription
 
-Pour dépanner un téléphone non inscrit, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
+**Code dicté par le client** — Sur un téléphone non inscrit, choisir **Obtenir mon code invité**. Le serveur fournit un code unique à communiquer à l’opérateur. Celui-ci utilise **Assistance ponctuelle** dans le menu. Le [parcours invité](assistance-invite.md) fonctionne indépendamment du parc et sans nom d’organisation.
+
+**Code fourni par l’administrateur** — Pour inviter un téléphone depuis la console, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
 
 ## Quand Android demande-t-il les autorisations ?
 
@@ -61,6 +63,10 @@ Pour dépanner un téléphone non inscrit, choisir **Déploiement → Android �
 ## Partager et arrêter
 
 Le client vérifie l’identité de l’opérateur, masque ses notifications privées et ferme les applications sensibles. Pour un premier essai, laisser les gestes décochés. Il autorise les notifications, appuie sur **Partager mon écran**, confirme dans WeRemote puis dans la fenêtre Android. Pendant le partage, la console peut afficher la vue **WeRemote · Partage en cours**. Les codes et les détails du compte restent masqués. Les écrans protégés par Android ou une autre application peuvent toujours apparaître en noir. Fermer la fenêtre Android laisse le partage autorisé en cours. L’arrêt reste disponible dans la notification, avec **Arrêter le partage** dans l’application et avec **Terminer l’assistance** dans la console.
+
+### Guider le client en lecture seule
+
+Le technicien peut cliquer sur l’image pour **indiquer une zone**. Le client effectue lui-même le geste dans les réglages ou l’application ouverte. Le téléphone indique la région visée ou affiche un repère dans une miniature avec **Afficher le repère flottant** si Android prend en charge le mode image dans l’image. Ce mode utilise le partage d’écran et fonctionne sans activer le service d’accessibilité. Les écrans protégés par Android peuvent rester invisibles.
 
 ### Autoriser les gestes pour une session
 
@@ -112,6 +118,8 @@ Pour l’examen, préciser que le [service d’accessibilité](../android/app/sr
 
 ## Préparer un test fermé sur Google Play
 
+Le [dossier de publication](google-play/README.md) contient les visuels, les textes de la fiche et les vérifications avant dépôt.
+
 Pour les téléphones des clients, privilégier un test contrôlé auprès d’un groupe invité avant d’élargir la diffusion. Le dépôt ne publie rien automatiquement sur Google Play. Une publication requiert le compte développeur de l’éditeur, ses déclarations de conformité et l’examen de Google.
 
 1. **Décider de la signature avant la première inscription durable.** Le paquet est `pro.weaccess.assist`. Pour distribuer aussi des APK signés localement, [créer ou reprendre la clé de l’éditeur](#signer-la-version-de-diffusion) et configurer [Play App Signing](https://developer.android.com/studio/publish/app-signing) avec la même clé de signature d’application via la procédure officielle de transfert chiffré. Si la clé de signature a été générée par Google, conserver les distributions signées par Google pour les appareils de cette série. Une clé d’import séparée sert à envoyer les bundles à Google. Le certificat utilisé pour les mises à jour est celui de signature de l’application.
@@ -122,7 +130,7 @@ Pour les téléphones des clients, privilégier un test contrôlé auprès d’u
 
 ## Signer la version de diffusion
 
-**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.4.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
+**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.5.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
 
 ### Préparer le poste de signature
 
@@ -194,17 +202,19 @@ Pour chaque nouvelle livraison, augmenter `versionCode` et modifier `versionName
 
 ## Fonctionnement et vérifications
 
-Le [QR de téléchargement](../cmd/directory/android_download.go) contient un lien HTTPS généré localement, valable cinq minutes au maximum. Toute personne disposant du lien peut télécharger cet APK. Ne pas publier de capture. Le lien accepte quatre requêtes GET au total pour permettre les aperçus et les reprises de téléchargement. Les requêtes HEAD ne consomment pas ce quota. Fermer la fenêtre masque le code. Le renouveler, se déconnecter ou changer de version l’invalide.
+Le QR public du portail invité contient uniquement le lien de téléchargement de l’APK ou de Google Play. Il est identique pour tous les visiteurs.
+
+En mode déploiement, le [QR de téléchargement](../cmd/directory/android_download.go) contient un lien HTTPS généré localement, valable cinq minutes au maximum. Toute personne disposant du lien peut télécharger cet APK. Ne pas publier de capture. Le lien accepte quatre requêtes GET au total pour permettre les aperçus et les reprises de téléchargement. Les requêtes HEAD ne consomment pas ce quota. Fermer la fenêtre masque le code. Le renouveler, se déconnecter ou changer de version l’invalide.
 
 La base conserve uniquement l’empreinte du jeton liée au manifeste de l’APK et à la session de la console. Le contrôleur vérifie les droits du compte à chaque téléchargement et journalise la première demande GET autorisée sans le lien. Ce QR code ne crée aucune fiche et ne donne aucun droit de prise en main.
 
 **Inscription.** Le [contrôleur](../cmd/directory/phones.go) génère 80 bits aléatoires et produit le QR localement. Seule une empreinte de l’invitation est conservée en base, avec l’organisation, la session de l’administrateur et les champs de la fiche. Une transaction inscrit le téléphone et consomme l’invitation. L’APK crée une clé P-256 dans Android Keystore. L’empreinte du certificat est liée à l’organisation, dans un espace distinct des agents Windows. Le code ou QR ne peut pas changer le serveur de destination.
 
-**Session.** Pour les deux modes, le navigateur et le téléphone échangent des clés publiques éphémères P-256 via l’annuaire et dérivent le secret de session par ECDH. Un téléphone inscrit présente également son certificat. La confiance dans l’annuaire pour l’association des clés est nécessaire. En assistance ponctuelle, le navigateur crée un code aléatoire à neuf chiffres et transmet son empreinte au contrôleur. Ce code permet de retrouver une invitation en mémoire. La clé de chiffrement est indépendante de ce code. Le contrôleur limite les tentatives de connexion Android à 20 par IP et par minute, avec un plafond global de 120 tentatives par minute pour les codes courts. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Seule la route `GET /v1/android/assist` du nom principal des agents accepte le code temporaire sans certificat client.
+**Session.** Pour les deux modes, le navigateur et le téléphone échangent des clés publiques éphémères P-256 via l’annuaire et dérivent le secret de session par ECDH. Un téléphone inscrit présente également son certificat. La confiance dans l’annuaire pour l’association des clés est nécessaire. Pour les invitations créées dans Déploiement, le navigateur crée un code aléatoire à neuf chiffres et transmet son empreinte au contrôleur. Ce code permet de retrouver une invitation en mémoire. La clé de chiffrement est indépendante de ce code. Le contrôleur limite les tentatives de connexion Android à 20 par IP et par minute, avec un plafond global de 120 tentatives par minute pour les codes courts. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Ces invitations utilisent `GET /v1/android/assist` sur le nom principal des agents. Les demandes initiées depuis l’application emploient des routes distinctes, `/android/guest` et `/v1/guest/android/assist`, avec les secrets temporaires décrits dans le [parcours invité](assistance-invite.md).
 
-Le [client Android](../android/app/src/main/java/pro/weaccess/assist/) utilise [MediaProjection](https://developer.android.com/media/grow/media-projection) et un service de premier plan. Le [lecteur](../cmd/directory/web/android.js) et le téléphone dérivent trois clés avec HKDF-SHA-256 à partir du secret partagé et de l’identifiant de session. Les images vidéo, retours de décodage et gestes sont chiffrés séparément par AES-256-GCM avec compteurs ordonnés. Le [contrôleur](../cmd/directory/android.go) relaie les messages sans les enregistrer. Il connaît les identités et le mode de partage. Le navigateur doit faire confiance au code Web servi par la console. Les événements du journal comprennent l’opérateur, son IP et le type d’intervention.
+Le [client Android](../android/app/src/main/java/pro/weaccess/assist/) utilise [MediaProjection](https://developer.android.com/media/grow/media-projection) et un service de premier plan. Le [lecteur](../cmd/directory/web/android.js) et le téléphone dérivent des clés distinctes avec HKDF-SHA-256 à partir du secret partagé et de l’identifiant de session. Les images vidéo, retours de décodage, repères visuels et gestes sont chiffrés séparément par AES-256-GCM avec compteurs ordonnés. Le [contrôleur](../cmd/directory/android.go) relaie les messages sans les enregistrer. Il connaît les identités et le mode de partage. Le navigateur doit faire confiance au code Web servi par la console. Les événements du journal comprennent l’opérateur, son IP et le type d’intervention.
 
-Le [workflow Android](../.github/workflows/android.yml) compile avec Java 17, Gradle 8.13 et le SDK 36. Il vérifie les tests unitaires, Android Lint, la signature APK, le niveau minimal et le lancement sous Android 8.0 et 15. Pour un autre domaine, reconstruire avec `gradle -p android :app:assemblePilot :app:assembleRelease -PdirectoryHost=directory.exemple.fr`. L’hôte de l’APK fourni est fixé à la compilation. Vérifier la provenance du paquet, le nom d’hôte, la signature et le SHA-256 avant de l’intégrer. Le script [package_console.py](../integrations/android/package_console.py) vérifie les empreintes des deux archives GitHub Actions et prépare les fichiers de la console et du poste de signature.
+Le [workflow Android](../.github/workflows/android.yml) compile avec Java 17, Gradle 8.13 et le SDK 36. Il vérifie les tests unitaires, Android Lint, la signature APK, le niveau minimal et le lancement sous Android 8.0 et 15. Pour un autre domaine, reconstruire avec `gradle -p android :app:assemblePilot :app:assembleRelease :app:bundleRelease -PdirectoryHost=directory.exemple.fr -PwebHost=remote.exemple.fr`. L’hôte de l’APK fourni est fixé à la compilation. Vérifier la provenance du paquet, le nom d’hôte, la signature et le SHA-256 avant de l’intégrer. Le script [package_console.py](../integrations/android/package_console.py) vérifie les empreintes des trois archives GitHub Actions (pilote, APK de diffusion et bundle Play) et prépare les fichiers de la console et du poste de signature.
 
 L’application s’appuie sur [AndroidX](https://developer.android.com/jetpack/androidx), [ZXing](https://github.com/zxing/zxing), [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded), [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio) et la bibliothèque standard [Kotlin](https://github.com/JetBrains/kotlin), sous licence Apache 2.0. Prévoir les licences et mentions de ces dépendances avec toute distribution.
 

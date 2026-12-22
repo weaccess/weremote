@@ -6,6 +6,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 
 ## Fonctionnalités
 
+- **[Assistance invitée](docs/assistance-invite.md)** — portail facultatif sans compte, code à neuf chiffres affiché sur Windows ou Android et accord local avant toute intervention. Aucune inscription dans le parc.
 - **Annuaire multi-tenant** — alias, site et groupe dès l’inscription, favoris, présence et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
 - **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
@@ -20,8 +21,8 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 | Nom DNS | Usage | Transport |
 | --- | --- | --- |
-| `remote.weaccess.pro` | Console des opérateurs | HTTPS |
-| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat par appareil ou invitation Android ponctuelle |
+| `remote.weaccess.pro` | Console des opérateurs et portail invité facultatif | HTTPS |
+| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat par appareil ou invitation ponctuelle |
 | `relay.remote.weaccess.pro` | Relais WebRTC du navigateur | TURN sur TLS, identifiants par session |
 
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).
