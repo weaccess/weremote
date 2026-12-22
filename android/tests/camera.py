@@ -42,6 +42,20 @@ def permission(*choices):
     tap(locate(lambda n:n['resource-id'].split('/')[-1] in choices))
 
 
+# Only the public help pages contain no personal data. Never take screenshots of consent,
+# invitation codes or a support session.
+if shell("getprop","ro.build.version.sdk").strip()=="35":
+    from pathlib import Path
+    folder=Path("play-screens")
+    folder.mkdir(exist_ok=True)
+    tap(locate(lambda n:n['text']=='Fonctionnement et confidentialité',scroll=True))
+    for label,filename in (("Demander de l’aide","assistance"),("Vos choix de partage","confidentialite")):
+        locate(lambda n:n["text"]==label)
+        subprocess.run(["adb","exec-out","screencap","-p"],stdout=(folder/(filename+".png")).open("wb"),check=True)
+        if filename=="assistance": tap(locate(lambda n:n["text"]=="Mes données et mes choix",scroll=True))
+    shell("input","keyevent","KEYCODE_BACK")
+    locate(lambda n:n["text"]=="Demander de l’aide")
+    shell("input","keyevent","KEYCODE_BACK")
 scan()
 permission('permission_deny_button')
 locate(lambda n:'Caméra refusée' in n['text'])

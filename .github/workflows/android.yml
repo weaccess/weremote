@@ -140,3 +140,10 @@ jobs:
           python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
           adb shell am instrument -w -e notClass "$upgrade" "$runner" | tee /tmp/probe.log
           grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.api == 35
+        with:
+          name: weremote-android-play-screens
+          path: play-screens/*.png
+          if-no-files-found: error
+          retention-days: 7

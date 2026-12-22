@@ -16,6 +16,16 @@ public class ChannelTest {
         assertFalse(Channel.shortCode("123ABC789"));
         assertThrows(GeneralSecurityException.class,()->new Channel(token,"00000000000000000000000000000000","frames"));
     }
+    @Test public void guidanceHasNoInputAuthority() throws Exception {
+        String token="ABCDEFGHJKLMNPQRSTUVWXYZ",id="00000000000000000000000000000000";
+        byte[] record=new Channel(token,id,"pointers").next(Cipher.ENCRYPT_MODE,new byte[12]);
+        assertEquals(28,record.length);
+        assertArrayEquals(new byte[12],new Channel(token,id,"pointers").next(Cipher.DECRYPT_MODE,record));
+        assertThrows(GeneralSecurityException.class,()->new Channel(token,id,"gestures").next(Cipher.DECRYPT_MODE,record));
+        assertEquals("En haut · à gauche",GuideActivity.region(0,0));
+        assertEquals("Au milieu · au centre",GuideActivity.region(5000,5000));
+        assertEquals("En bas · à droite",GuideActivity.region(10000,10000));
+    }
     @Test public void browserVector() throws Exception {
         String token=Channel.normalize("abcd-efgh jklm-npqr-stuv-wxyz");
         assertTrue(Channel.valid(token));

@@ -6,5 +6,5 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
     <string name="gestures">WeRemote · Gestes assistés</string>
-    <string name="disclosure">Avec votre accord, le support pourra appuyer et faire glisser dans la seule application choisie, sans validation supplémentaire pendant cette session. WeRemote vérifie le nom de l’application active pour suspendre les gestes ailleurs. Il ne lit pas le texte de vos applications. L’écran entier reste visible. Arrêtez le partage depuis la notification avant toute opération sensible.</string>
+    <string name="disclosure">Avec votre accord, le support pourra appuyer et faire glisser dans la seule application choisie, sans validation supplémentaire pendant cette session. Le service d’accessibilité de WeRemote vérifie localement le nom de l’application active pour suspendre les gestes ailleurs. Il ne lit pas le texte de vos applications par ce service. L’écran entier reste visible. Arrêtez le partage depuis la notification avant toute opération sensible.</string>
 </resources>

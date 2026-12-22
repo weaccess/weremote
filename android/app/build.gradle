@@ -10,10 +10,13 @@ android {
         minSdk 26
         targetSdk 36
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 5
-        versionName '0.4.0'
+        versionCode 6
+        versionName '0.5.0'
         def host = providers.gradleProperty('directoryHost').getOrElse('directory.remote.weaccess.pro')
         if (!(host ==~ /[a-zA-Z0-9.-]+(:[0-9]{1,5})?/)) throw new GradleException('Invalid directoryHost')
+        def web = providers.gradleProperty('webHost').getOrElse('remote.weaccess.pro')
+        if (!(web ==~ /[a-zA-Z0-9.-]+(:[0-9]{1,5})?/)) throw new GradleException('Invalid webHost')
+        buildConfigField 'String', 'WEB_HOST', '"' + web + '"'
         buildConfigField 'String', 'DIRECTORY_HOST', '"' + host + '"'
     }
     testBuildType 'pilot'

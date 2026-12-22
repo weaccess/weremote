@@ -28,7 +28,11 @@ final class Session extends WebSocketListener {
     private KeyPair pairing;
     private final String expectedTenant;
     private final WebSocket ws;
-    private Channel frames, gestures, feedback;
+    private Channel frames, gestures, feedback, pointers;
+    boolean guide;
+    GuideActivity guideWindow;
+    private long lastPoint;
+    private final String guestTenant;
     private final long[] sent=new long[256];
     private volatile long latest, ackAt, roundTrip=-1;
     volatile boolean slow;
@@ -49,12 +53,22 @@ final class Session extends WebSocketListener {
     }
     boolean registered() {return expectedTenant!=null;}
     Session(Context owner,String code,WebSocket.Factory transport,String tenant) throws Exception {
+        this(owner,code,transport,tenant,null,null);
+    }
+    static void guest(SupportActivity owner,String id,String grant,String tenant) throws Exception {
+        if (active!=null) throw new IllegalStateException();
+        new Session(owner,grant,client,null,id,tenant);
+    }
+    private Session(Context owner,String code,WebSocket.Factory transport,String tenant,String guestID,String organization) throws Exception {
         expectedTenant=tenant;
+        guestTenant=organization;
         app=owner.getApplicationContext();
         screen=new WeakReference<>(owner instanceof SupportActivity?(SupportActivity)owner:null);
-        Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
-            .header("Authorization","Bearer "+Channel.proof(code));
-        if (Channel.shortCode(code)) {
+        Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+
+            (guestID==null?"/v1/android/assist":"/v1/guest/android/assist"))
+            .header("Authorization","Bearer "+(guestID==null?Channel.proof(code):code));
+        if (guestID!=null) request.header("X-WeRemote-Request",guestID).header("X-WeRemote-Guest","1");
+        if (guestID!=null || Channel.shortCode(code)) {
             // A short code locates the invitation only. Never use it as a media key.
             if (tenant!=null) throw new IllegalArgumentException();
             pairing=DirectoryClient.offer();
@@ -70,7 +84,8 @@ final class Session extends WebSocketListener {
             try {
                 if (identity!=null || text.length()>1024) throw new IllegalStateException();
                 JSONObject peer=new JSONObject(text);
-                if (expectedTenant!=null && !expectedTenant.equals(peer.getString("organization")))
+                if ((expectedTenant!=null && !expectedTenant.equals(peer.getString("organization"))) ||
+                        (guestTenant!=null && !guestTenant.equals(peer.getString("organization"))))
                     throw new IllegalStateException();
                 String id=peer.getString("id");
                 if (pairing!=null) {
@@ -80,6 +95,8 @@ final class Session extends WebSocketListener {
                 frames=new Channel(secret,id,"frames");
                 gestures=new Channel(secret,id,"gestures");
                 feedback=new Channel(secret,id,"feedback");
+                guide=peer.optBoolean("guide");
+                if (guide) pointers=new Channel(secret,id,"pointers");
                 hevc=peer.getBoolean("hevc");
                 secret=null;
                 identity=peer.getString("organization")+" · "+peer.getString("operator");
@@ -110,6 +127,22 @@ final class Session extends WebSocketListener {
                 }
                 return;
             }
+            if (guide && !touch && data.size()==28) {
+                ByteBuffer b=ByteBuffer.wrap(pointers.next(Cipher.DECRYPT_MODE,data.toByteArray()));
+                long frame=b.getLong();
+                int x=b.getShort()&65535,y=b.getShort()&65535;
+                if (x>10000 || y>10000 || frame<1 || frame>latest) throw new IllegalArgumentException();
+                ui.post(()->{
+                    long now=SystemClock.elapsedRealtime();
+                    if (active!=this || !sharing || touch || now-lastPoint<400 || latest-frame>=sent.length ||
+                            now-sent[(int)frame&255]>5000) return;
+                    lastPoint=now;
+                    if (guideWindow!=null) guideWindow.point(x,y);
+                    else android.widget.Toast.makeText(app,"WeRemote · "+GuideActivity.region(x,y),
+                        android.widget.Toast.LENGTH_SHORT).show();
+                });
+                return;
+            }
             if (!touch || data.size()!=40) throw new IllegalStateException();
             ByteBuffer input=ByteBuffer.wrap(gestures.next(Cipher.DECRYPT_MODE,data.toByteArray()));
             long frame=input.getLong();
@@ -134,7 +167,7 @@ final class Session extends WebSocketListener {
         ui.postDelayed(timeout,20*60*1000);
         ackAt=SystemClock.elapsedRealtime();
         sharing=true;
-        if (!ws.send(touch?"touch":"view")) { end("Connexion indisponible."); return; }
+        if (!ws.send(touch?"touch":guide?"guide":"view")) { end("Connexion indisponible."); return; }
         SupportActivity owner=screen.get();
         if (owner!=null) owner.running();
     }
@@ -169,6 +202,7 @@ final class Session extends WebSocketListener {
         sharing=false;
         ui.removeCallbacks(timeout);
         ws.cancel();
+        if (guideWindow!=null) {guideWindow.finish();guideWindow=null;}
         if (TouchService.current!=null) TouchService.current.finishSession();
         app.stopService(new Intent(app,ShareService.class));
         SupportActivity owner=screen.get();

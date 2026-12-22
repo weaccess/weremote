@@ -30,7 +30,8 @@ public final class SupportActivity extends Activity {
     private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43, BACKGROUND_PERMISSION=44;
     private ScrollView page;
     private LinearLayout onAir;
-    private Button scan,unlink,availability;
+    private Button scan,unlink,availability,guestButton,guideButton,learn;
+    private Guest guest;
     private LinearLayout body;
     private TextView status, help;
     private EditText code;
@@ -96,6 +97,14 @@ public final class SupportActivity extends Activity {
         hint.setTextSize(16);
         hint.setPadding(0,dp(16),0,dp(20));
         onAir.addView(hint);
+        guideButton=new Button(this);
+        guideButton.setText("Afficher le repère flottant");
+        guideButton.setAllCaps(false);
+        guideButton.setOnClickListener(v->{
+            try {startActivity(new Intent(this,GuideActivity.class));}
+            catch(RuntimeException denied) {Toast.makeText(this,"Repère textuel disponible",Toast.LENGTH_SHORT).show();}
+        });
+        onAir.addView(guideButton);
         Button end=new Button(this);
         end.setText("Arrêter le partage");
         end.setAllCaps(false);
@@ -112,6 +121,7 @@ public final class SupportActivity extends Activity {
         text("Uniquement si vous avez demandé de l’aide. Fermez vos applications sensibles et masquez les notifications privées.",16,false);
         text(BuildConfig.DIRECTORY_HOST,13,false);
         status=text("",17,true);
+        guestButton=button("Obtenir mon code invité",blue,this::guestPrompt);
         code=add(new EditText(this));
         code.setHint("9 chiffres ou code WR-…");
         code.setSaveEnabled(false);
@@ -121,6 +131,7 @@ public final class SupportActivity extends Activity {
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(42)});
         verify=button("Vérifier le code",blue,this::join);
         scan=button("Scanner un QR code",0xff405577,this::scan);
+        learn=button("Fonctionnement et confidentialité",0xff405577,()->startActivity(new Intent(this,AboutActivity.class)));
         directory=PhoneDirectory.get(this);
         availability=button("Activer les demandes en arrière-plan",blue,()->{
             if (directory.background()) directory.background(false);
@@ -144,20 +155,47 @@ public final class SupportActivity extends Activity {
         });
         share=button("Partager mon écran",blue,this::confirm);
         stop=button("Arrêter",0xffb62940,()->{
+            if (guest!=null) guest.cancel("Code annulé.");
             if (Session.active!=null) Session.active.end("Assistance terminée.");
         });
         Session s=Session.active;
-        if (s==null) ended("Scannez le QR d’inscription ou saisissez le code du support. Pour une assistance ponctuelle, entrez les 9 chiffres.");
+        if (s==null) ended("Sans compte, obtenez un code à communiquer au support ou saisissez celui que vous avez reçu.");
         else attach(s);
     }
-    void directoryStatus(String message) {status.setText(message);}
+    private void guestPrompt() {
+        if (guest!=null || Session.active!=null || directory.linked()) return;
+        EditText org=new EditText(this);
+        org.setSingleLine();
+        org.setHint("Organisation (facultatif)");
+        org.setFilters(new InputFilter[]{new InputFilter.LengthFilter(63)});
+        org.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Assistance ponctuelle")
+            .setMessage("Laissez le champ vide si votre support ne précise pas d’organisation. Le code expire dans 5 minutes. Aucun partage sans votre accord.")
+            .setView(org).setNegativeButton("Annuler",null).setPositiveButton("Obtenir mon code",(d,w)->{
+                String slug=org.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                if (!slug.matches("[a-z0-9-]{0,63}")) {status.setText("Organisation incorrecte.");return;}
+                if (Session.active!=null || guest!=null || directory.linked()) return;
+                guest=new Guest(this,slug);
+                joining();
+                guest.start();
+            }).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+    void guestCode(String tenant,String number) {
+        status.setText(tenant+" · Code invité\n"+number+"\nValable 5 minutes. Communiquez-le uniquement à votre support. Gardez cette fenêtre ouverte.");
+    }
+    void guestEnded(String reason) {guest=null;ended(reason);}
+    void guestJoined() {guest=null;joining();}
+    void directoryStatus(String message) {if (guest==null) status.setText(message);}
     void directoryState(boolean linked,boolean busy,boolean background) {
-        boolean idle=Session.active==null;
+        boolean idle=Session.active==null && guest==null;
+        learn.setVisibility(idle?View.VISIBLE:View.GONE);
         unlink.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         unlink.setEnabled(!busy);
         availability.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         availability.setText(background?"Désactiver les demandes en arrière-plan":"Activer les demandes en arrière-plan");
-        for (View input:new View[]{code,verify,scan}) {
+        for (View input:new View[]{code,verify,scan,guestButton}) {
             input.setVisibility(idle && !linked?View.VISIBLE:View.GONE);
             input.setEnabled(!busy);
         }
@@ -294,6 +332,7 @@ public final class SupportActivity extends Activity {
     }
     @Override protected void onStop() {
         super.onStop();
+        if (guest!=null) guest.cancel("Code annulé à la fermeture de la fenêtre.");
         Session s=Session.active;
         if (s!=null && s.screen.get()==this && s.registered() && directory.listening() &&
                 !s.sharing && s.identity!=null && pending==null) directory.incoming(s);
@@ -334,7 +373,7 @@ public final class SupportActivity extends Activity {
         String label=allow?target.getSelectedItem().toString():"";
         new AlertDialog.Builder(this).setTitle("Autoriser "+s.identity+" ?")
             .setMessage("Votre écran sera visible pendant 20 minutes au maximum. Ne saisissez aucun mot de passe. "+
-                (allow?"Le support pourra appuyer et faire glisser sans nouvelle confirmation dans "+label+". Les autres applications resteront visibles. Arrêtez à tout moment depuis la notification.":"Affichage seul, sans gestes."))
+                (allow?"Le support pourra appuyer et faire glisser sans nouvelle confirmation dans "+label+". Les autres applications resteront visibles. Arrêtez à tout moment depuis la notification.":"Affichage seul, sans gestes. Le support pourra indiquer une zone de votre écran."))
             .setNegativeButton("Annuler",null).setPositiveButton("Continuer",(dialog,which)->{
                 if (s!=Session.active || s.sharing) return;
                 pending=s;
@@ -381,6 +420,8 @@ public final class SupportActivity extends Activity {
         // The form (codes, account and consent) is always protected. Only
         // expose a neutral screen once its first frame has been rendered.
         Session active=Session.active;
+        guideButton.setVisibility(active!=null && active.guide && !active.touch &&
+            getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)?View.VISIBLE:View.GONE);
         status.setText("");
         code.setText("");
         page.setVisibility(View.GONE);
@@ -420,6 +461,7 @@ public final class SupportActivity extends Activity {
             if (!s.sharing && !(s.registered() && directory.listening())) s.end("Annulé");
             else if (!s.sharing && s.identity!=null) directory.incoming(s);
         }
+        if (guest!=null) guest.cancel("Assistance annulée.");
         super.onDestroy();
     }
 }

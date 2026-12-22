@@ -15,6 +15,9 @@
     </queries>
     <application android:allowBackup="false" android:usesCleartextTraffic="false"
         android:label="WeRemote Assistance" android:icon="@drawable/mark" android:theme="@style/Assist">
+        <activity android:name=".AboutActivity" android:exported="false"/>
+        <activity android:name=".GuideActivity" android:exported="false" android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"/>
         <activity android:name=".ScanActivity" android:exported="false"
             android:theme="@style/zxing_CaptureTheme" android:screenOrientation="fullSensor"/>
         <activity android:name=".SupportActivity" android:exported="true" android:launchMode="singleTop"
