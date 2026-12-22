@@ -11,8 +11,8 @@ public class ChannelTest {
         String token=Channel.normalize("abcd-efgh jklm-npqr-stuv-wxyz");
         assertTrue(Channel.valid(token));
         assertFalse(Channel.valid(token.substring(1)));
-        assertEquals("772d40c62fd22e2f708f60c20995bd125ab6817aff056aa133c79d56a94a29d2",Channel.proof(token));
-        byte[] record=Base64.getDecoder().decode("ParRlS7yASmJZCfBBR1DEQrOk+TRqkI=");
+        assertEquals("b9dfb20ae0ac428292538705ad8101945889c0aaf2e45eadf3b82cebc0cf2524",Channel.proof(token));
+        byte[] record=Base64.getDecoder().decode("2rEYqdBC1vHW2HOBIax/+ricdFHz+2c=");
         Channel in=new Channel(token,"00000000000000000000000000000000","gestures");
         assertArrayEquals("example".getBytes(),in.next(Cipher.DECRYPT_MODE,record));
         assertThrows(GeneralSecurityException.class,()->in.next(Cipher.DECRYPT_MODE,record));

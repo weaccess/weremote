@@ -20,7 +20,7 @@ final class Channel {
     }
     static boolean valid(String s) { return s.matches("[A-HJ-NP-Z2-9]{24}"); }
     static String proof(String code) throws GeneralSecurityException {
-        byte[] bytes=MessageDigest.getInstance("SHA-256").digest(ascii("WeRemote Android v1 "+code));
+        byte[] bytes=MessageDigest.getInstance("SHA-256").digest(ascii("WeRemote Android v2 "+code));
         StringBuilder out=new StringBuilder();
         for(byte b:bytes) out.append(String.format(Locale.ROOT,"%02x",b&255));
         return out.toString();
@@ -31,7 +31,7 @@ final class Channel {
         Mac hkdf=Mac.getInstance("HmacSHA256");
         hkdf.init(new SecretKeySpec(ascii(id),"HmacSHA256"));
         hkdf.init(new SecretKeySpec(hkdf.doFinal(ascii(code)),"HmacSHA256"));
-        hkdf.update(ascii("WeRemote Android v1 "+direction));
+        hkdf.update(ascii("WeRemote Android v2 "+direction));
         key=new SecretKeySpec(hkdf.doFinal(new byte[]{1}),"AES");
     }
     byte[] next(int mode,byte[] data) throws GeneralSecurityException {

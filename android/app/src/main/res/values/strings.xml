@@ -6,5 +6,5 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
     <string name="gestures">WeRemote · Gestes assistés</string>
-    <string name="disclosure">Permet de proposer des appuis et glissements pendant une assistance que vous démarrez. Chaque geste doit être accepté sur ce téléphone. Le service vérifie les changements de fenêtre pour annuler les gestes en attente. Il ne consulte pas le texte de vos applications. Le partage vidéo nécessite votre accord séparé. Arrêtez la session avant toute opération sensible.</string>
+    <string name="disclosure">Avec votre accord, le support pourra appuyer et faire glisser dans la seule application choisie, sans validation supplémentaire pendant cette session. WeRemote vérifie le nom de l’application active pour suspendre les gestes ailleurs. Il ne lit pas le texte de vos applications. L’écran entier reste visible. Arrêtez le partage depuis la notification avant toute opération sensible.</string>
 </resources>

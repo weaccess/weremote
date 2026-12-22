@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.concurrent.TimeUnit;
@@ -23,8 +24,15 @@ final class Session extends WebSocketListener {
     WeakReference<SupportActivity> screen;
     private String secret;
     private final WebSocket ws;
-    private Channel frames, gestures;
-    volatile long latest;
+    private Channel frames, gestures, feedback;
+    private final long[] sent=new long[256];
+    private volatile long latest, ackAt, roundTrip=-1;
+    volatile boolean slow;
+    volatile VideoStream stream;
+    boolean hevc;
+    int width,height,rotation;
+    String target="", targetLabel="";
+    volatile long controllableAfter=Long.MAX_VALUE;
     volatile boolean sharing, touch;
     String identity;
     private final Runnable timeout=()->end("Délai expiré. Demandez un nouveau code.");
@@ -51,6 +59,8 @@ final class Session extends WebSocketListener {
                 String id=peer.getString("id");
                 frames=new Channel(secret,id,"frames");
                 gestures=new Channel(secret,id,"gestures");
+                feedback=new Channel(secret,id,"feedback");
+                hevc=peer.getBoolean("hevc");
                 secret=null;
                 identity=peer.getString("organization")+" · "+peer.getString("operator");
                 SupportActivity owner=screen.get();
@@ -61,14 +71,34 @@ final class Session extends WebSocketListener {
     }
     @Override public void onMessage(WebSocket socket,ByteString data) {
         try {
-            if (active!=this || !sharing || !touch || data.size()!=40) throw new IllegalStateException();
+            if (active!=this || !sharing) throw new IllegalStateException();
+            if (data.size()==25) {
+                ByteBuffer message=ByteBuffer.wrap(feedback.next(Cipher.DECRYPT_MODE,data.toByteArray()));
+                long frame=message.getLong();
+                int state=message.get()&255;
+                if (frame<1 || frame>latest || state>2) throw new IllegalStateException();
+                if (state==2) {
+                    if (hevc && stream!=null) stream.fallback();
+                    return;
+                }
+                long now=SystemClock.elapsedRealtime();
+                if (latest-frame<sent.length) {
+                    roundTrip=Math.max(0,now-sent[(int)frame&255]);
+                    ackAt=now;
+                    slow=state==1;
+                }
+                return;
+            }
+            if (!touch || data.size()!=40) throw new IllegalStateException();
             ByteBuffer input=ByteBuffer.wrap(gestures.next(Cipher.DECRYPT_MODE,data.toByteArray()));
             long frame=input.getLong();
             int[] points={input.getInt(),input.getInt(),input.getInt(),input.getInt()};
             for (int p:points) if (p<0 || p>10000) throw new IllegalArgumentException();
             ui.post(()->{
-                if (active==this && touch && frame>0 && frame<=latest && latest-frame<=8 && TouchService.current!=null)
-                    TouchService.current.propose(this,points);
+                if (active!=this || !sharing || !touch || frame<=0 || frame>latest || latest-frame>=sent.length) return;
+                long stamp=sent[(int)frame&255];
+                if (TouchService.current!=null && stamp>=controllableAfter && SystemClock.elapsedRealtime()-stamp<1500)
+                    TouchService.current.apply(this,points);
             });
         } catch(Exception e) { ui.post(()->end("Commande refusée.")); }
     }
@@ -81,16 +111,24 @@ final class Session extends WebSocketListener {
     void start() {
         ui.removeCallbacks(timeout);
         ui.postDelayed(timeout,20*60*1000);
+        ackAt=SystemClock.elapsedRealtime();
         sharing=true;
         if (!ws.send(touch?"touch":"view")) { end("Connexion indisponible."); return; }
         SupportActivity owner=screen.get();
         if (owner!=null) owner.running();
     }
-    boolean writable() { return active==this && sharing && ws.queueSize()<256*1024; }
-    void send(byte[] jpeg) throws Exception {
-        if (!writable() || jpeg.length>520000) return;
-        byte[] bytes=ByteBuffer.allocate(1+jpeg.length).put((byte)(touch?1:0)).put(jpeg).array();
-        byte[] sealed=frames.next(Cipher.ENCRYPT_MODE,bytes);
+    long queued() {return ws.queueSize();}
+    long delay(long now) {
+        long since=now-ackAt;
+        return since>600?since:roundTrip;
+    }
+    boolean controllable() {
+        return touch && sharing && SystemClock.elapsedRealtime()>=controllableAfter;
+    }
+    void send(byte[] packet,long now) throws Exception {
+        if (active!=this || !sharing) return;
+        byte[] sealed=frames.next(Cipher.ENCRYPT_MODE,packet);
+        sent[(int)frames.count()&255]=now;
         latest=frames.count();
         if (!ws.send(ByteString.of(sealed))) ui.post(()->end("Envoi interrompu."));
     }

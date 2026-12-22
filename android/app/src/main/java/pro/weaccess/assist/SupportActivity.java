@@ -6,6 +6,10 @@ import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ApplicationInfo;
+import java.util.ArrayList;
+import java.util.List;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.media.projection.MediaProjectionConfig;
@@ -27,6 +31,8 @@ public final class SupportActivity extends Activity {
     private EditText code;
     private Button verify,share,stop,settings;
     private CheckBox touch;
+    private Spinner target;
+    private final ArrayList<String> packages=new ArrayList<>();
     private Session pending;
     int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
     private <T extends View> T add(T v) {
@@ -80,7 +86,9 @@ public final class SupportActivity extends Activity {
         verify=button("Vérifier le code",blue,this::join);
         touch=add(new CheckBox(this));
         touch.setFilterTouchesWhenObscured(true);
-        touch.setText("Autoriser les gestes avec confirmation à chaque fois");
+        touch.setText("Autoriser les gestes dans une application pour cette session");
+        target=add(new Spinner(this));
+        target.setFilterTouchesWhenObscured(true);
         touch.setOnCheckedChangeListener((b,on)->options());
         help=text(getString(R.string.disclosure),14,false);
         settings=button("Ouvrir les réglages d’accessibilité",0xff405577,()->{
@@ -112,8 +120,31 @@ public final class SupportActivity extends Activity {
             status.setText("Vérification en cours…");
         } catch(Exception e) { ended("Connexion impossible."); }
     }
+    private void loadTargets() {
+        PackageManager pm=getPackageManager();
+        List<ResolveInfo> apps=new ArrayList<>(pm.queryIntentActivities(
+            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0));
+        apps.sort(new ResolveInfo.DisplayNameComparator(pm));
+        packages.clear();
+        packages.add("");
+        List<String> names=new ArrayList<>();
+        names.add("Choisir une application à dépanner");
+        for (ResolveInfo app:apps) {
+            String name=app.activityInfo.packageName;
+            if (packages.contains(name) || name.equals(getPackageName()) || !TouchService.ordinary(name) ||
+                    (app.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM)!=0) continue;
+            packages.add(name);
+            names.add(app.loadLabel(pm)+" · "+name);
+        }
+        if (packages.size()==1) names.set(0,"Aucune application compatible · Décochez les gestes");
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        target.setAdapter(adapter);
+    }
     private void options() {
         boolean on=touch.isChecked() && touch.getVisibility()==View.VISIBLE;
+        if (on && target.getAdapter()==null) loadTargets();
+        target.setVisibility(on?View.VISIBLE:View.GONE);
         help.setVisibility(on?View.VISIBLE:View.GONE);
         settings.setVisibility(on && TouchService.current==null?View.VISIBLE:View.GONE);
     }
@@ -138,13 +169,22 @@ public final class SupportActivity extends Activity {
             return;
         }
         boolean allow=touch.isChecked();
+        if (allow && target.getSelectedItemPosition()<=0) {
+            Toast.makeText(this,"Choisissez une application ou décochez les gestes.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        String choice=allow?packages.get(target.getSelectedItemPosition()):"";
+        String label=allow?target.getSelectedItem().toString():"";
         new AlertDialog.Builder(this).setTitle("Autoriser "+s.identity+" ?")
             .setMessage("Votre écran sera visible pendant 20 minutes au maximum. Ne saisissez aucun mot de passe. "+
-                (allow?"Le support pourra proposer des gestes. Validez chacun sur ce téléphone.":"Affichage seul, sans gestes."))
+                (allow?"Le support pourra appuyer et faire glisser sans nouvelle confirmation dans "+label+". Les autres applications resteront visibles. Arrêtez à tout moment depuis la notification.":"Affichage seul, sans gestes."))
             .setNegativeButton("Annuler",null).setPositiveButton("Continuer",(dialog,which)->{
                 if (s!=Session.active || s.sharing) return;
                 pending=s;
+                s.target=choice;
+                s.targetLabel=label;
                 s.touch=allow;
+                if (!allow && TouchService.current!=null) TouchService.current.finishSession();
                 MediaProjectionManager manager=getSystemService(MediaProjectionManager.class);
                 try {
                     Intent request=Build.VERSION.SDK_INT>=34 && allow ?
@@ -181,6 +221,8 @@ public final class SupportActivity extends Activity {
         code.setVisibility(View.VISIBLE);
         verify.setVisibility(View.VISIBLE);
         touch.setChecked(false);
+        target.setAdapter(null);
+        packages.clear();
         touch.setVisibility(View.GONE);
         share.setVisibility(View.GONE);
         stop.setVisibility(View.GONE);

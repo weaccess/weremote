@@ -22,7 +22,7 @@ jobs:
           curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
           echo '20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip' | sha256sum -c
           unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot --console=plain
+          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot :app:assemblePilotAndroidTest --console=plain
           cp app/build/outputs/apk/pilot/app-pilot.apk WeRemote-Assistance.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose --print-certs WeRemote-Assistance.apk
@@ -32,6 +32,12 @@ jobs:
         with:
           name: weremote-android-pilot
           path: android/WeRemote-Assistance.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weremote-android-instrumentation
+          path: android/app/build/outputs/apk/androidTest/pilot/*.apk
           if-no-files-found: error
           retention-days: 7
       - name: Check Android lint
@@ -45,6 +51,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: weremote-android-pilot
+      - uses: actions/download-artifact@v4
+        with:
+          name: weremote-android-instrumentation
       - name: Launch on Android 8.0
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
@@ -78,3 +87,6 @@ jobs:
           adb shell cat /sdcard/screen.xml > /tmp/screen.xml
           grep -q 'Assistance ponctuelle' /tmp/screen.xml || (head -c 1000 /tmp/screen.xml; exit 1)
           grep -q 'Vérifier le code' /tmp/screen.xml
+          adb install app-pilot-androidTest.apk
+          adb shell am instrument -w pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/probe.log
+          grep -q 'OK (1 test)' /tmp/probe.log
