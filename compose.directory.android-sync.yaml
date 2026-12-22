@@ -1,0 +1,36 @@
+services:
+  android-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile.android-sync
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [android-outbound]
+    environment:
+      ANDROID_CERT_SHA256: ${DIRECTORY_ANDROID_AUTO_CERT:?Missing Android signing certificate fingerprint}
+      ANDROID_MIN_CODE: ${DIRECTORY_ANDROID_VERSION_CODE:-0}
+      ANDROID_MIN_SHA256: ${DIRECTORY_ANDROID_SHA256:-}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    volumes:
+      - android-publications:/published
+    healthcheck:
+      test: ["CMD", "python3", "/app/integrations/android/sync_release.py", "--health"]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 3
+  weremote:
+    depends_on:
+      android-sync:
+        condition: service_healthy
+    environment:
+      DIRECTORY_ANDROID_AUTO_CERT: ${DIRECTORY_ANDROID_AUTO_CERT:?Missing Android signing certificate fingerprint}
+    volumes:
+      - android-publications:/published:ro
+networks:
+  android-outbound:
+volumes:
+  android-publications:

@@ -38,6 +38,7 @@ type directory struct {
 	db              *sql.DB
 	pilot           *controlSlot
 	accounts        *authService
+	feed            *androidFeed
 	androidAPK      []byte
 	androidManifest json.RawMessage
 }

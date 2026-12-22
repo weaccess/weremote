@@ -73,6 +73,8 @@ func (d directory) androidDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	// Some scanners preview the link and Android can hand a download to a
 	// separate process. Allow a few GETs (including resume), and free HEADs.
+	// Bind the token and the returned bytes to the same version during a refresh.
+	d = d.androidSnapshot()
 	var admin string
 	var first bool
 	err := d.db.QueryRowContext(r.Context(), `UPDATE android_downloads d

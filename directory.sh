@@ -20,16 +20,47 @@ fi
 [ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }
 compose(){
   # Apply overrides after the base file.
-  if grep -q '^DIRECTORY_ANDROID_SHA256=.' .env.directory; then set -- -f compose.directory.android.yaml "$@"; fi
+  if [ -n "${DIRECTORY_ANDROID_AUTO_CERT:-}" ] || grep -q '^DIRECTORY_ANDROID_AUTO_CERT=.' .env.directory; then
+    set -- -f compose.directory.android-sync.yaml "$@"
+  elif grep -q '^DIRECTORY_ANDROID_SHA256=.' .env.directory; then
+    set -- -f compose.directory.android.yaml "$@"
+  fi
   if grep -q '^DIRECTORY_DB_HOST=' .env.directory; then set -- -f compose.directory.external-db.yaml "$@"; fi
   if grep -q '^DIRECTORY_TLS_DIR=' .env.directory; then set -- -f compose.directory.pem.yaml "$@"; fi
   if [ -n "${WEREMOTE_BUILD_CA:-}" ]; then set -- -f compose.ca.yaml "$@"; fi
   docker compose --env-file .env.directory -f compose.directory.yaml "$@"
 }
+if [ "${1:-}" = android-enable ]; then
+  pin="${2:-}"
+  if [ "${#pin}" -ne 64 ] || ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{64}$'; then
+    echo "Usage: ./directory.sh android-enable <sha256 du certificat en minuscules>" >&2
+    exit 1
+  fi
+  if ! grep -qx 'DIRECTORY_HOST=directory[.]remote[.]weaccess[.]pro' .env.directory ||
+     ! grep -q '^DIRECTORY_RELAY_HOST=.' .env.directory || grep '^DIRECTORY_PORT=.' .env.directory | grep -qv '^DIRECTORY_PORT=443$'; then
+    echo "Cette diffusion requiert directory.remote.weaccess.pro sur le port partagé 443." >&2
+    exit 1
+  fi
+  if grep -E '^DIRECTORY_ANDROID_(AUTO_CERT|CERT_SHA256)=.' .env.directory | grep -qv "=$pin$"; then
+    echo "Le certificat diffère de la configuration existante. Activation refusée." >&2
+    exit 1
+  fi
+  export DIRECTORY_ANDROID_AUTO_CERT="$pin"
+  # Fetch before updating any settings or replacing a running controller.
+  if ! compose up -d --build --wait --wait-timeout 120 android-sync; then
+    compose logs --tail 20 android-sync >&2 || true
+    echo "Activation interrompue avant le redéploiement de la console." >&2
+    exit 1
+  fi
+  if ! grep -q '^DIRECTORY_ANDROID_AUTO_CERT=.' .env.directory; then
+    printf '\nDIRECTORY_ANDROID_AUTO_CERT=%s\n' "$pin" >>.env.directory
+  fi
+  set -- start
+fi
 case "${1:-}" in
   start)
     # Stop before Compose replaces the running controller if a new APK is missing.
-    if grep -q '^DIRECTORY_ANDROID_CERT_SHA256=.' .env.directory; then
+    if grep -q '^DIRECTORY_ANDROID_CERT_SHA256=.' .env.directory && ! grep -q '^DIRECTORY_ANDROID_AUTO_CERT=.' .env.directory; then
       python3 integrations/android/receive_release.py --check || {
         echo "Vérifier l’APK signé avant de redémarrer. Voir docs/android.md." >&2
         exit 1
@@ -43,5 +74,6 @@ case "${1:-}" in
     compose up -d --wait --build ;;
   stop) compose down ;;
   status) compose ps ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop" >&2; exit 1 ;;
+  android-status) compose logs --tail 20 android-sync ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | android-enable sha256 | android-status" >&2; exit 1 ;;
 esac

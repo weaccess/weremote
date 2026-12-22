@@ -2,7 +2,7 @@
 
 Le workflow [Android assistance](https://github.com/weaccess/weremote/actions/workflows/android.yml) signe l’APK de diffusion `pro.weaccess.assist` après compilation, contrôles et réussite des essais du pilote sur Android 8 et 15. Il utilise un runner GitHub distinct. La machine de l’éditeur peut être éteinte. Le pilote conserve son certificat temporaire. Le bundle Google Play reste réservé à la [clé d’import Play](google-play/README.md).
 
-Le déploiement sur le VPS reste manuel. **Le dépôt est public.** Toute personne connectée à GitHub ayant accès au dépôt pourra télécharger l’APK signé pendant sept jours. La configuration ne change ni les autorisations de l’application ni les contrôles de Play Protect.
+L’APK signé et `SHA256SUMS` sont publiés sur [GitHub Releases](https://github.com/weaccess/weremote/releases) sous un tag `android-vX.Y.Z`. **Le téléchargement est public, sans compte GitHub.** Les artefacts de compilation restent disponibles sept jours. La publication sur GitHub Releases est durable. Une nouvelle compilation du même numéro vérifie les fichiers existants sans les écraser. Le [VPS peut les récupérer automatiquement](#récupération-automatique-sur-le-vps). La publication ne change ni les autorisations de l’application ni les contrôles de Play Protect.
 
 ## Avant la première activation
 
@@ -15,7 +15,7 @@ Depuis la racine du dépôt vérifié, mettre le code à jour et s’authentifie
 ```sh
 git switch main
 git pull --ff-only
-gh auth login --hostname github.com --web --git-protocol https
+gh auth login --hostname github.com --web
 gh auth status --hostname github.com
 ```
 
@@ -52,7 +52,7 @@ gh workflow run android.yml --repo weaccess/weremote --ref main
 gh run list --repo weaccess/weremote --workflow android.yml --branch main --limit 3
 ```
 
-Dans Actions, vérifier la révision, le succès des essais et celui de **Sign release APK**. Le job est ignoré sur `ci/android`, les forks et tant que la variable d’activation est absente. La signature contrôle le SHA-256 transmis par la compilation, le paquet, le serveur, la version et le certificat. Pour une nouvelle livraison, augmenter `versionCode` et `versionName`. Le contrôleur doit intégrer la [même compilation](android.md#fonctionnement-et-vérifications) avant tout déploiement.
+Dans Actions, vérifier la révision, le succès des essais et celui de **Sign release APK**. Le job est ignoré sur `ci/android`, les forks et tant que la variable d’activation est absente. La signature contrôle le SHA-256 transmis par la compilation, le paquet, le serveur, la version et le certificat. Pour une nouvelle livraison, augmenter `versionCode` et `versionName`. Vérifier ensuite le succès de **Publish signed Android release**. Pour télécharger directement l’artefact avec GitHub CLI, utiliser les commandes suivantes.
 
 ```sh
 read -r -p "Numéro d’exécution GitHub validé : " RUN_ID
@@ -61,7 +61,43 @@ gh run download "$RUN_ID" --repo weaccess/weremote \
 (cd ".android-release/$RUN_ID" && sha256sum -c SHA256SUMS)
 ```
 
-## Transférer au VPS sur décision de l’administrateur
+## Récupération automatique sur le VPS
+
+**Après activation, chaque version Android stable publiée est proposée à tous les administrateurs de la console.** Prévoir une fenêtre sans intervention pour le premier redéploiement du contrôleur. Les mises à jour suivantes de l’APK s’effectuent à chaud. Aucune installation automatique n’est effectuée sur les téléphones.
+
+### Activer une seule fois
+
+1. Vérifier la sauvegarde du serveur, de `.env.directory` et du volume PostgreSQL. Cette diffusion cible le [port HTTPS partagé](port-partage.md) avec `directory.remote.weaccess.pro` sur TCP 443. Elle nécessite Docker Compose et un accès HTTPS sortant vers GitHub. Aucun jeton GitHub, mot de passe de signature ou accès SSH entrant depuis GitHub n’est requis.
+2. Sur le poste de signature, retrouver l’empreinte publique du certificat avec la commande ci-dessous. La comparer à celle de la compilation validée. Utiliser les 64 caractères hexadécimaux en minuscules. Ne pas utiliser l’empreinte de l’APK, qui change à chaque version.
+
+```sh
+python3 -c 'import json,pathlib; print(json.loads((pathlib.Path.home()/".weremote-signing/weremote-android.json").read_text())["certificate"])'
+```
+
+3. Sur le VPS, saisir cette empreinte à l’invite.
+
+```sh
+cd /srv/weremote
+git pull --ff-only
+read -r -p "SHA-256 du certificat Android : " CERT
+./directory.sh android-enable "$CERT"
+./directory.sh status
+./directory.sh android-status
+```
+
+La commande vérifie l’hôte et le certificat déjà configuré, puis démarre `android-sync`. La première synchronisation doit réussir avant l’ajout de `DIRECTORY_ANDROID_AUTO_CERT` à `.env.directory` et le redéploiement de la console. Si cette première étape échoue, consulter les journaux affichés et reprendre la commande d’activation. Après activation, `./directory.sh android-status` affiche les derniers journaux. Les démarrages suivants utilisent `./directory.sh start`.
+
+4. Dans **Administration → Déploiement → Android**, contrôler la version, la disparition de l’avertissement du pilote et l’empreinte du fichier. Essayer le téléchargement et le QR code. Depuis le pilote, une dernière inscription de la version de diffusion reste nécessaire.
+
+### Contrôles et exploitation
+
+- Le service examine les 50 publications les plus récentes toutes les 15 minutes. Il retient la version numérique la plus élevée parmi les tags `android-vX.Y.Z` publiés, hors brouillons et préversions. Après une erreur, il réessaie au bout de deux minutes.
+- Il vérifie la taille, les empreintes, la signature APK, le certificat enregistré, l’identité `pro.weaccess.assist`, le serveur, la version, le niveau minimal Android et le code DEX. Toute nouvelle version doit augmenter `versionCode` et changer `versionName`. Une version déjà publiée ne peut pas être remplacée sous le même numéro.
+- Le volume Docker `android-publications` est indépendant de la base. Seul le synchroniseur y écrit. Le contrôleur relit les métadonnées toutes les 15 secondes et conserve le dernier APK valide en mémoire si l’actualisation échoue. Le QR code précédent est invalidé. En cas d’indisponibilité de GitHub, la copie locale permet un redémarrage. Conserver ce volume lors des opérations de maintenance.
+- Si une version locale de même numéro présente une autre empreinte, conserver la diffusion existante et publier une version supérieure. La synchronisation ne modifie ni le code du contrôleur ni ses paramètres de sécurité. Déployer d’abord le contrôleur si une évolution de protocole le nécessite.
+- Pour revenir au canal manuel, attendre la fin des interventions, lancer `./directory.sh stop`, retirer uniquement `DIRECTORY_ANDROID_AUTO_CERT` de `.env.directory`, vérifier les paramètres de l’APK manuel puis lancer `./directory.sh start`. Sans APK manuel configuré, le pilote sera proposé. Éviter toute rétrogradation sur les appareils.
+
+## Transfert manuel sans synchronisation automatique
 
 Mettre à jour la copie du dépôt sur le VPS et sur le poste de publication. Comparer les révisions. Conserver l’historique de confiance `~/.weremote-signing/weremote-android.json` sur ce poste. La clé privée peut rester dans la sauvegarde hors ligne.
 

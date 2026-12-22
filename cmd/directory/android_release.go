@@ -64,6 +64,7 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 }
 
 func (d directory) androidMetadata() json.RawMessage {
+	d = d.androidSnapshot()
 	if d.androidManifest != nil {
 		return d.androidManifest
 	}
@@ -77,6 +78,7 @@ func (d directory) androidPackage(w http.ResponseWriter, r *http.Request, _ stri
 	}
 	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
 	w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-Assistance.apk"`)
+	d = d.androidSnapshot()
 	if d.androidAPK != nil {
 		http.ServeContent(w, r, "WeRemote-Assistance.apk", time.Time{}, bytes.NewReader(d.androidAPK))
 		return

@@ -85,7 +85,12 @@ func main() {
 		}
 		names = d.shared.names()
 	}
-	if err := d.configureAndroidRelease("/android", os.Getenv("DIRECTORY_ANDROID_SHA256")); err != nil {
+	if pin := os.Getenv("DIRECTORY_ANDROID_AUTO_CERT"); pin != "" {
+		err = d.configureAndroidFeed("/published", pin)
+	} else {
+		err = d.configureAndroidRelease("/android", os.Getenv("DIRECTORY_ANDROID_SHA256"))
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 	if host != "" && os.Getenv("DIRECTORY_USE_PEM") != "true" {

@@ -376,7 +376,13 @@ async function refresh() {
   $('apkUpdate').hidden=!data.android?.release;
   $('apkVersion').textContent=data.android?.version || '';
   $('apkHost').textContent=data.android?.host || '';
-  $('apkDigest').textContent=data.android?.sha256 || '';
+  const nextDigest=data.android?.sha256 || '';
+  if (apkRequest && $('apkDigest').textContent!==nextDigest) {
+    clearApkQR();
+    apkRequest=null;
+    if (nextDigest && deployment.open && !$('androidPanel').hidden && !$('deploymentHome').hidden) loadApkQR();
+  }
+  $('apkDigest').textContent=nextDigest;
   $('digest').textContent=data.windows.sha256;
   $('installerDigest').textContent=data.windows.installerSha256;
   for (const d of devices) Object.assign(d,{lockAllowed:data.account.owner && data.account.recent,owner:data.account.owner});
