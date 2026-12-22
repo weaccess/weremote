@@ -160,9 +160,10 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       <button id="dismiss" class="icoBtn" aria-label="${t('Fermer la fiche')}">${icon('close')}</button></div></div>
       ${$('monitor').innerHTML}
       <h2>${esc(title(d))}</h2><div class="summary">${path}</div>
+      ${d.linked && !d.lockedAccess?'<div class="info">'+icon('shield')+t('Déverrouillage activé')+'</div>':''}
       ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?t('Code unique'):t('Se connecter'))+' '+icon('up')+'</button>':''}
       ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
-      ${d.lockedAccess?'<div class="info">'+icon('shield')+(d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
+      ${d.lockedAccess?'<div class="info">'+icon('shield')+(!d.linked?t('Déverrouillage indisponible sur ce poste.'):!d.owner?t('Accès réservé au propriétaire.'):d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
       ${join && d.control && d.password && (!d.lockedAccess || d.lockAllowed)?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}

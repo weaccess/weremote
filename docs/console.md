@@ -22,7 +22,7 @@ Les techniciens voient uniquement les postes de leur site et, le cas échéant, 
 
 ## Exécutable Windows
 
-**Déploiement** propose aussi [WeRemote-x64.msi avec service Windows](windows-service.md). Cette version pilote permet de tester l’accès à une session verrouillée après activation locale et inscription dédiée par le propriétaire. Le lecteur indique le délai de première image dans les statistiques de connexion.
+**Déploiement** propose aussi [WeRemote-x64.msi avec service Windows](windows-service.md). Cette version pilote permet de tester l’accès à une session verrouillée après activation locale sur la fiche existante. Après déverrouillage, le lecteur reprend automatiquement le bureau du même utilisateur. Le lecteur indique le délai de première image dans les statistiques de connexion.
 
 **Déploiement** et **Ajouter un poste** permettent de récupérer le même exécutable autonome Windows x64, compilé depuis la branche `weremote`. Il ne contient aucun secret d’inscription. La console affiche et vérifie son SHA-256 avant téléchargement. Ce pilote n’est pas signé Authenticode. Vérifier la provenance du fichier avant de l’exécuter et respecter les politiques de sécurité du poste.
 

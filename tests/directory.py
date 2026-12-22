@@ -356,42 +356,69 @@ def check(folder, compose, env):
     print('PASS: verified owner receives a creation notice after signup despite a transient SMTP failure')
     assert auth('setup',token_value=join)[0]==403
     assert auth('team/invite',teammate)[0]==403
-    # A separate grant and purpose-bound invitation are required for locked sessions.
-    lock_form=b'{"lockedAccess":true,"alias":"Lock"}'
+    def fingerprint(client):
+        return hashlib.sha256(ssl.PEM_cert_to_DER_cert((folder/(str(client)+'.crt')).read_text())).hexdigest()
+
+    def pair(parent, grant):
+        common={'X-WeRemote-Capability':'control-v2','X-WeRemote-Logon':'1-123456'}
+        panel={**common,'X-WeRemote-Instance':'17-42','X-WeRemote-Link':fingerprint(3),
+               'X-WeRemote-Grant':grant,'X-WeRemote-Desktop':'locked'}
+        service={**common,'X-WeRemote-Parent':fingerprint(parent),'X-WeRemote-Access':'paired-v2'}
+        return panel,service
+
+    def heartbeat(client,headers):
+        return call('POST','/v1/availability',client=client,extra=headers)
+    def lockbeat(headers,client=3):
+        return call('POST','/v1/lock-availability',client=client,extra=headers)
+
     assert call('GET','/api/installer')[0]==401
-    assert call('POST','/api/invitations',teammate,body=lock_form)[0]==403
-    lock_headers={'X-WeRemote-Access':'locked-v1','X-WeRemote-Capability':'control-v2'}
-    assert call('POST','/v1/enroll-lock',invite(a),4,b'LOCK',lock_headers)[0]==403
-    lock_token=call('POST','/api/invitations',a,body=lock_form)[1]['code']
-    assert enroll(lock_token,4)==403
-    assert call('POST','/v1/enroll-lock',lock_token,4,b'LOCK',lock_headers)[0]==201
-    locked,=devices(a)
-    assert locked['lockedAccess'] and devices(teammate)==[] and devices(b)==[]
-    lock_path='/api/devices/'+locked['id']
+    assert call('POST','/api/invitations',a,body=b'{"lockedAccess":true}')[0]==400
+    assert call('POST','/v1/enroll-lock',invite(a),4,b'LOCK')[0]==404
+    assert enroll(invite(a),4)==201
+    lock_path='/api/devices/'+devices(a)[0]['id']
     lock_pw=b'Lock-Test-Secret-001'
-    assert call('POST','/v1/password',client=4,body=lock_pw)[0]==409
-    status,headers=call('POST','/v1/password',client=4,body=lock_pw,extra=lock_headers)
-    assert status==204 and headers['X-WeRemote-Access']=='locked-v1'
-    lock_headers['X-WeRemote-Grant']=headers['X-WeRemote-Grant']
-    assert call('POST','/v1/availability',client=4)[0]==403
-    assert call('POST','/v1/availability',client=4,extra=lock_headers)[0]==204
+    status,headers=call('POST','/v1/password',client=4,body=lock_pw)
+    assert status==204
+    panel,service=pair(4,headers['X-WeRemote-Grant'])
+    assert lockbeat(service)[0]==403
+    assert heartbeat(4,panel)[0]==204
+    assert lockbeat(service,2)[0]==403
+    assert lockbeat({**service,'X-WeRemote-Logon':'1-99'})[0]==403
+    assert lockbeat({**service,'X-WeRemote-Parent':fingerprint(2)})[0]==403
+    assert lockbeat(service)[0]==204
+    locked,=devices(a)
+    assert locked['id']==lock_path.split('/')[-1] and locked['lockedAccess'] and locked['password']
+    assert len(devices(teammate))==1 and not devices(teammate)[0].get('password') and devices(b)==[]
     for route in ['/requests','/control']:
         assert call('POST',lock_path+route,a)[0]==409
+    def open_lock(operator):
+        return call('POST',lock_path+'/password',operator,body=lock_pw,extra={'X-WeRemote-Desktop':'locked'})[0]
     for token in [teammate,b]:
-        assert call('POST',lock_path+'/password',token,body=lock_pw)[0]==409
-    sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
-    assert call('POST','/api/invitations',a,body=lock_form)[0]==403
+        assert open_lock(token)==409
     assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
+    sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    assert open_lock(a)==409
     sql("UPDATE console_sessions SET created=now() WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
-    assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==200
-    status,headers=call('POST','/v1/availability',client=4,extra=lock_headers)
-    assert status==204 and headers['X-WeRemote-State']=='approved' and headers['X-WeRemote-Access']=='locked-v1'
-    assert headers['X-WeRemote-Grant']==lock_headers['X-WeRemote-Grant']
-    assert call('POST',lock_path+'/revoke',teammate)[0]==404
+    assert open_lock(a)==200
+    status,headers=lockbeat(service)
+    assert status==204 and headers['X-WeRemote-State']=='approved' and headers['X-WeRemote-Grant']==fingerprint(3)
+    assert 'X-WeRemote-Request' not in heartbeat(4,panel)[1]
+    # Simulate the short transfer window with a different process or logon.
+    for field in ['X-WeRemote-Instance','X-WeRemote-Logon','X-WeRemote-Link']:
+        sql("UPDATE devices SET lock_phase='switching',control_used=true WHERE tenant='alpha'")
+        changed={**panel,'X-WeRemote-Desktop':'open',field:'3-8' if field!='X-WeRemote-Link' else fingerprint(1)}
+        assert 'X-WeRemote-Request' not in heartbeat(4,changed)[1]
+        assert devices(a)[0]['decision']=='expired'
+        assert heartbeat(4,panel)[0]==204 and lockbeat(service)[0]==204
+        sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
+        assert open_lock(a)==200
+    sql("UPDATE devices SET lock_phase='switching',decision_until=now() WHERE tenant='alpha'")
+    assert 'X-WeRemote-Request' not in heartbeat(4,{**panel,'X-WeRemote-Desktop':'open'})[1]
+    assert devices(a)[0]['decision']=='expired'
     assert call('POST',lock_path+'/revoke',a)[0]==204
-    assert call('POST','/v1/availability',client=4,extra=lock_headers)[0]==403
+    assert lockbeat(service)[0]==403 and heartbeat(4,panel)[0]==403
     sql("DELETE FROM devices WHERE tenant='alpha'")
-    print('PASS: locked-session invitation, mTLS binding, owner restriction and revocation')
+    print('PASS: single enrollment, bound service, owner restriction, stale or mismatched handoff, revocation')
     member=call('GET','/api/team',a)[1][0]
     assert auth('team/disable',b,id=member['id'])[0]==404
     assert auth('team/disable',a,id=member['id'])[0]==204
@@ -627,7 +654,7 @@ def check(folder, compose, env):
     print('PASS: password opt-in, tenant checks, wrong password and rate limiting')
     with sync_playwright() as pw:
         other_admin=signup('alpha','backup',join_token(a,'alpha','backup'))
-        if os.getenv('WEREMOTE_CONTROL_TEST')=='password':
+        if os.getenv('WEREMOTE_CONTROL_TEST') in ('password','lock'):
             standby=signup('alpha','second',join_token(a,'alpha','second'))
         launch={}
         if os.getenv('WEREMOTE_SHARED_TEST'):
@@ -739,13 +766,7 @@ def check(folder, compose, env):
         page.click('#close')
         page.click('#invite')
         assert not page.input_value('#newAlias') and not page.text_content('#code')
-        page.check('#lockedAccess')
-        page.click('#generateCode')
-        page.wait_for_selector('#lockInstructions:visible')
-        assert page.is_hidden('#portableInstructions') and enroll(page.inner_text('#code'),4)==403
-        page.click('#close')
-        page.click('#invite')
-        assert not page.is_checked('#lockedAccess')
+        assert page.locator('#lockedAccess').count()==0
         page.click('#deviceForm [data-close]')
         print('PASS: client revision filter and site-specific invitation form')
         page.click('.password')
@@ -773,16 +794,25 @@ def check(folder, compose, env):
             from websockets.exceptions import ConnectionClosed, InvalidStatus
             import threading
 
-            fixed = os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
+            switching=os.getenv('WEREMOTE_CONTROL_TEST')=='lock'
+            fixed = switching or os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
             if fixed:
                 assert call('POST', '/v1/unavailable', client=winner)[0] == 204
                 new_grant = password_config(secret)[1]['X-WeRemote-Grant']
                 assert new_grant != grant
                 cap = {**cap, 'X-WeRemote-Grant': new_grant}
-            assert call('POST', '/v1/availability', client=winner, extra=cap)[0] == 204
+                if switching:
+                    cap,service=pair(winner,new_grant)
+            assert heartbeat(winner,cap)[0]==204
+            if switching: assert lockbeat(service)[0]==204
             page.reload()
             page.wait_for_selector('#directory:visible')
-            page.wait_for_selector('.connect')
+            if switching:
+                page.click('.machine')
+                assert page.locator('.connect').count()==0
+                page.wait_for_selector('.password')
+            else:
+                page.wait_for_selector('.connect')
             page.evaluate("""() => {
                 window.messages = []
                 window.receiveTool = data => inputChannel.dispatchEvent(new MessageEvent('message', {data}))
@@ -808,7 +838,7 @@ def check(folder, compose, env):
                 page.click('.connect')
             page.wait_for_selector('#consent:visible')
             assert page.is_hidden('#pin')
-            _, headers = call('POST', '/v1/availability', client=winner, extra=cap)
+            _, headers = lockbeat(service) if switching else heartbeat(winner,cap)
             assert headers['X-WeRemote-Mode'] == 'control'
             rid = headers['X-WeRemote-Request']
             path = '/api/devices/' + alpha[0]['id'] + '/control/' + rid
@@ -823,7 +853,7 @@ def check(folder, compose, env):
                     assert e.response.status_code == 403
 
             if fixed:
-                assert headers['X-WeRemote-Grant'] == new_grant
+                assert headers['X-WeRemote-Grant'] == (fingerprint(3) if switching else new_grant)
                 assert headers['X-WeRemote-State'] == 'approved'
                 assert page.is_hidden('#unlock')
             else:
@@ -836,157 +866,182 @@ def check(folder, compose, env):
             page.wait_for_selector('#viewer:visible')
             assert devices(a)[0]['decision']=='approved'
             forbidden(other)
-            with connect(url, sock=socket.create_connection(("127.0.0.1",public)), ssl=clients[winner], proxy=None, compression=None, close_timeout=1,
-                         additional_headers={'X-WeRemote-Display':'3840x2160'}) as ws:
-                forbidden(winner)
-                assert call('GET', path, new_b)[0] == 404
-                assert call('GET', path, a)[0] == 404
-                offer = ws.recv(timeout=9)
-                assert 'candidate:' not in offer
-                assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
-                probe_dir = Path(os.environ.get("WEREMOTE_TEST_BUILD", ROOT / '.build'))
-                with subprocess.Popen(['./probe'], cwd=probe_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
-                    try:
-                        probe.stdin.write(offer.encode())
-                        probe.stdin.close()
-                        answer = probe.stdout.read(int(probe.stdout.readline())).decode()
-                        host = next(line.split() for line in answer.splitlines() if line.startswith('a=candidate:'))
-                        assert host[4] == '127.0.0.1'
-                        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                            udp.connect((host[4], int(host[5])))
-                            udp.settimeout(0.25)
-                            ended = threading.Event()
+            def display_stream(client):
+                with connect(url, sock=socket.create_connection(("127.0.0.1",public)), ssl=clients[client], proxy=None, compression=None, close_timeout=1,
+                             additional_headers={'X-WeRemote-Display':'3840x2160'}) as ws:
+                    forbidden(winner)
+                    forbidden(3)
+                    assert call('GET', path, new_b)[0] == 404
+                    assert call('GET', path, a)[0] == 404
+                    offer = ws.recv(timeout=9)
+                    assert 'candidate:' not in offer
+                    assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
+                    probe_dir = Path(os.environ.get("WEREMOTE_TEST_BUILD", ROOT / '.build'))
+                    with subprocess.Popen(['./probe'], cwd=probe_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
+                        try:
+                            probe.stdin.write(offer.encode())
+                            probe.stdin.close()
+                            answer = probe.stdout.read(int(probe.stdout.readline())).decode()
+                            host = next(line.split() for line in answer.splitlines() if line.startswith('a=candidate:'))
+                            assert host[4] == '127.0.0.1'
+                            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                                udp.connect((host[4], int(host[5])))
+                                udp.settimeout(0.25)
+                                ended = threading.Event()
 
-                            def receive():
-                                try:
-                                    for data in ws:
-                                        udp.send(data)
-                                except ConnectionClosed:
-                                    pass
-                                finally:
-                                    ended.set()
-
-                            def send():
-                                while not ended.is_set():
+                                def receive():
                                     try:
-                                        ws.send(udp.recv(2048))
-                                    except TimeoutError:
+                                        for data in ws:
+                                            udp.send(data)
+                                    except ConnectionClosed:
                                         pass
-                                    except (OSError, ConnectionClosed):
-                                        break
+                                    finally:
+                                        ended.set()
 
-                            ws.send(answer)
-                            threading.Thread(target=receive, daemon=True).start()
-                            threading.Thread(target=send, daemon=True).start()
-                            for _ in range(120):
-                                if page.evaluate("document.querySelector('video').videoWidth > 0"):
-                                    break
-                                page.wait_for_timeout(100)
-                            else:
-                                raise AssertionError(page.text_content('#viewerStatus'))
-                            page.wait_for_timeout(500)
-                            page.wait_for_function("document.querySelector('#streamInfo').textContent.includes('Première image')")
-                            latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
-                            assert latency and int(latency[1])>0
-                            print('First frame with test source (ms):', latency[1])
-                            events=call('GET','/api/history',a)[1]
-                            assert len(events)==1 and events[0]['active'] and not events[0]['ended']
-                            assert call('GET','/api/history?device='+alpha[0]['id'],new_b)==(200,[])
-                            page.click('#pinBarButton')
-                            page.click('video')
-                            page.keyboard.press('a')
-                            page.keyboard.press('Control+c')
-                            assert not page.evaluate('messages.some(([,b])=>b==="wr:copy")')
-                            assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
-                            assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:list")')
-                            if fixed:
-                                page.evaluate("receiveTool('wr:info:0,0,3840x2160*,1920x1080')")
-                                page.keyboard.press('Control+v')
-                                assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
-                                assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
-                                assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
-                                print('PASS: password session forwards keys without sharing clipboard text')
-                            else:
-                                page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
-                                assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
-                                page.click('#sound')
-                                assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
-                                page.click('#sound')
-                                assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
-                                page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
-                                page.evaluate("receiveTool('wr:text:non sollicité')")
-                                assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
-                                page.click('#clipboardButton')
-                                page.click('#toHost')
-                                page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
-                                assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
-                                page.click('#fromHost')
-                                assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
-                                page.wait_for_selector('#clipResult:has-text("sur ce poste")')
-                                assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
-                                page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
-                                page.click('#toHost')
-                                page.wait_for_selector('#clipResult:has-text("trop long")')
-                                assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
-                                page.click('#clipboardButton')
-                                page.evaluate("receiveTool('wr:shortcuts')")
-                                page.click('video')
-                                page.keyboard.press('Control+c')
-                                page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
-                                assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
-                                page.evaluate("navigator.clipboard.writeText('Coller café')")
-                                page.keyboard.press('Control+v')
-                                page.wait_for_timeout(300)
-                                assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
-                                assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
-                                print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
-                            assert page.input_value('#scale')=='auto'
-                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
-                            page.set_viewport_size({'width':500,'height':650})
-                            page.wait_for_timeout(150)
-                            assert 0 < page.evaluate("document.querySelector('video').getBoundingClientRect().width") <= 500
-                            page.set_viewport_size({'width':1280,'height':720})
-                            page.wait_for_timeout(150)
-                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
-                            print('PASS: automatic real pixels, shrinking and restoring on resize')
-                            page.click('[data-display-id="1"]')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
-                            page.click('#qualityButton')
-                            page.select_option('#scale','actual')
-                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
-                            page.select_option('#scale','150')
-                            assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
-                            page.select_option('#scale','fit')
-                            page.click('#qualityButton')
-                            page.click('#expand')
-                            page.wait_for_selector('#viewer:fullscreen')
-                            page.wait_for_timeout(200)
-                            assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
-                            if os.getenv('WEREMOTE_LONG_TEST'):
-                                for seconds in [5]*13:
-                                    assert not ended.wait(seconds)
-                                    state = call('POST','/v1/availability',client=winner,extra=cap)[1]
-                                    assert state['X-WeRemote-State']=='approved'
-                                frames = page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames")
+                                def send():
+                                    while not ended.is_set():
+                                        try:
+                                            ws.send(udp.recv(2048))
+                                        except TimeoutError:
+                                            pass
+                                        except (OSError, ConnectionClosed):
+                                            break
+
+                                ws.send(answer)
+                                threading.Thread(target=receive, daemon=True).start()
+                                threading.Thread(target=send, daemon=True).start()
+                                for _ in range(120):
+                                    if page.evaluate("document.querySelector('video').videoWidth > 0"):
+                                        break
+                                    page.wait_for_timeout(100)
+                                else:
+                                    raise AssertionError(page.text_content('#viewerStatus'))
                                 page.wait_for_timeout(500)
-                                assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
-                                assert page.inner_text('#requestTime')==''
-                                print('PASS: live video frames and renewed lease beyond 60 seconds')
-                            if fixed:
-                                assert auth('logout',a)[0]==204
-                                assert call('GET','/api/devices',a)[0]==401
-                            else:
-                                page.click('#leave')
-                            assert ended.wait(3)
-                            page.wait_for_selector('#viewer',state='hidden')
-                            assert page.evaluate("document.getElementById('audio').srcObject === null")
-                            assert not page.locator('[data-display-id]').count()
-                            print('PASS: monitor controls, scale, fullscreen and cleanup')
-                            print('PASS: native TailRTC video, pointer and key events,',
-                                  'password session stopped on logout' if fixed else 'code session stopped in viewer')
-                    finally:
-                        probe.terminate()
+                                page.wait_for_function("document.querySelector('#streamInfo').textContent.includes('Première image')")
+                                latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
+                                assert latency and int(latency[1])>0
+                                print('First frame with test source (ms):', latency[1])
+                                if switching and client==3:
+                                    assert devices(a)[0]['lockPhase']=='screen'
+                                    page.click('#expand')
+                                    page.wait_for_function('document.fullscreenElement!==null')
+                                    return
+                                if switching:
+                                    assert page.evaluate('document.fullscreenElement!==null')
+                                    page.click('#expand')
+                                    page.wait_for_function('document.fullscreenElement===null')
+                                    print('PASS: desktop resumed in same full-screen viewer after lock stream')
+                                events=call('GET','/api/history',a)[1]
+                                assert len(events)==1 and events[0]['active'] and not events[0]['ended']
+                                assert call('GET','/api/history?device='+alpha[0]['id'],new_b)==(200,[])
+                                page.click('#pinBarButton')
+                                page.click('video')
+                                page.keyboard.press('a')
+                                page.keyboard.press('Control+c')
+                                assert not page.evaluate('messages.some(([,b])=>b==="wr:copy")')
+                                assert page.evaluate('[1,2,3,5,6].every(t => messages.some(([label,b]) => b===t))')
+                                assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                                assert page.evaluate('messages.some(([,b]) => b === "wr:list")')
+                                if fixed:
+                                    page.evaluate("receiveTool('wr:info:0,0,3840x2160*,1920x1080')")
+                                    page.keyboard.press('Control+v')
+                                    assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                                    assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
+                                    assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                                    print('PASS: password session forwards keys without sharing clipboard text')
+                                else:
+                                    page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
+                                    assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
+                                    page.click('#sound')
+                                    assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
+                                    page.click('#sound')
+                                    assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
+                                    page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
+                                    page.evaluate("receiveTool('wr:text:non sollicité')")
+                                    assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
+                                    page.click('#clipboardButton')
+                                    page.click('#toHost')
+                                    page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
+                                    assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                                    page.click('#fromHost')
+                                    assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
+                                    page.wait_for_selector('#clipResult:has-text("sur ce poste")')
+                                    assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
+                                    page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
+                                    page.click('#toHost')
+                                    page.wait_for_selector('#clipResult:has-text("trop long")')
+                                    assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
+                                    page.click('#clipboardButton')
+                                    page.evaluate("receiveTool('wr:shortcuts')")
+                                    page.click('video')
+                                    page.keyboard.press('Control+c')
+                                    page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
+                                    assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
+                                    page.evaluate("navigator.clipboard.writeText('Coller café')")
+                                    page.keyboard.press('Control+v')
+                                    page.wait_for_timeout(300)
+                                    assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
+                                    assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                                    print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
+                                assert page.input_value('#scale')=='auto'
+                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
+                                page.set_viewport_size({'width':500,'height':650})
+                                page.wait_for_timeout(150)
+                                assert 0 < page.evaluate("document.querySelector('video').getBoundingClientRect().width") <= 500
+                                page.set_viewport_size({'width':1280,'height':720})
+                                page.wait_for_timeout(150)
+                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
+                                print('PASS: automatic real pixels, shrinking and restoring on resize')
+                                page.click('[data-display-id="1"]')
+                                assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
+                                page.click('#qualityButton')
+                                page.select_option('#scale','actual')
+                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
+                                page.select_option('#scale','150')
+                                assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
+                                page.select_option('#scale','fit')
+                                page.click('#qualityButton')
+                                page.click('#expand')
+                                page.wait_for_selector('#viewer:fullscreen')
+                                page.wait_for_timeout(200)
+                                assert page.evaluate("document.querySelector('#stage').clientHeight === innerHeight")
+                                if os.getenv('WEREMOTE_LONG_TEST'):
+                                    for seconds in [5]*13:
+                                        assert not ended.wait(seconds)
+                                        state = call('POST','/v1/availability',client=winner,extra=cap)[1]
+                                        assert state['X-WeRemote-State']=='approved'
+                                    frames = page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames")
+                                    page.wait_for_timeout(500)
+                                    assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
+                                    assert page.inner_text('#requestTime')==''
+                                    print('PASS: live video frames and renewed lease beyond 60 seconds')
+                                if fixed:
+                                    assert auth('logout',a)[0]==204
+                                    assert call('GET','/api/devices',a)[0]==401
+                                else:
+                                    page.click('#leave')
+                                assert ended.wait(3)
+                                page.wait_for_selector('#viewer',state='hidden')
+                                assert page.evaluate("document.getElementById('audio').srcObject === null")
+                                assert not page.locator('[data-display-id]').count()
+                                print('PASS: monitor controls, scale, fullscreen and cleanup')
+                                print('PASS: native TailRTC video, pointer and key events,',
+                                      'password session stopped on logout' if fixed else 'code session stopped in viewer')
+                        finally:
+                            probe.terminate()
+            if switching:
+                display_stream(3)
+                for _ in range(30):
+                    if devices(a)[0]['lockPhase']=='switching': break
+                    page.wait_for_timeout(50)
+                assert devices(a)[0]['lockPhase']=='switching'
+                cap={**cap,'X-WeRemote-Desktop':'open'}
+                status,resumed=heartbeat(winner,cap)
+                assert status==204 and resumed['X-WeRemote-Request']==rid and resumed['X-WeRemote-Grant']==new_grant
+                assert lockbeat(service)[0]==403
+                forbidden(3)
+                assert devices(a)[0]['lockPhase']=='desktop'
+            display_stream(winner)
             if fixed:
                 a=standby
                 page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])

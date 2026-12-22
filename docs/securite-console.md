@@ -22,7 +22,7 @@ Revue du contrôleur Go, des routes Web, de PostgreSQL, du flux d’inscription,
 | Port partagé | Essai local sous Chromium avec certificats PEM de test et trois noms sur TCP 443. Refus de la console et du relais depuis une IP non autorisée, présence de l’agent préservée. Vérification du nom TLS et de l’hôte HTTP, de la présence via l’ancien nom, de la vidéo TailRTC, du presse-papiers et des commandes via TURN/TLS. |
 | Notifications | Activation d’un compte secondaire et avis au propriétaire de son organisation vérifiés dans la boîte de test. |
 | Dépendances (revue initiale) | Tests Go avec détecteur de courses, go vet et go mod verify réussis. govulncheck v1.11.0 ne signale aucune vulnérabilité connue dans les chemins analysés du contrôleur et le binaire Linux extrait du conteneur de test (Go 1.26.12). |
-| Service Windows pilote | [Vérification de l’installation et du retrait](https://github.com/weaccess/weremote/actions/runs/51050909817). Activation locale avec élévation, invitation dédiée et autorisation par le propriétaire connecté récemment avec second facteur. Vérification du refus entre organisations, du retrait et de la séparation des invitations. L’écran sécurisé et les transitions de bureau nécessitent encore un essai physique. |
+| Service Windows pilote | [Vérification de l’installation et du retrait](https://github.com/weaccess/weremote/actions/runs/51069885169). Activation locale avec élévation, clé de service associée à la fiche et autorisation par le propriétaire connecté récemment avec second facteur. La reprise reste limitée au même opérateur, à la même session et au même panneau. L’écran sécurisé et les transitions de bureau nécessitent encore un essai physique. |
 | Client distribué | SHA-256 des fichiers EXE et MSI égaux au manifeste de la version 2.4.0. Contrôle de la révision WeRemote lors de l’import et de l’architecture x64 lors des tests. La table de signature du fichier PE est vide. Le manifeste et le fichier sont servis par la même origine. |
 
 Les réponses de validation Turnstile ont été simulées pour contrôler le traitement du nom, de l’action, du statut HTTP et des erreurs. Le test après redémarrage vérifie le plafond persistant et la conservation des événements.
@@ -55,7 +55,10 @@ go mod verify
 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/directory
 WEREMOTE_CONTROL_TEST=1 python3 tests/directory.py
 WEREMOTE_CONTROL_TEST=password python3 tests/directory.py
+WEREMOTE_SHARED_TEST=1 WEREMOTE_CONTROL_TEST=lock python3 tests/directory.py
 DIRECTORY_TURN_PORT=0 WEREMOTE_SHARED_TEST=1 WEREMOTE_CONTROL_TEST=1 python3 tests/directory.py
 ```
+
+Le scénario `lock` utilise deux certificats et deux flux vidéo TailRTC successifs sous Chromium. Il vérifie la reprise en plein écran, la saisie et l’unicité de l’historique après redémarrage du contrôleur. Les changements de session Windows sont simulés par les messages du panneau et du service. Compléter ce test par l’[essai physique](windows-service.md#essai-sur-win10-test).
 
 Les tests Compose créent leur propre projet et leur propre volume. Ils requièrent Go, Docker Compose, OpenSSL, Python, websockets 16, Chromium, Playwright et les [prérequis du moteur natif](laboratoires.md#démarrer-sans-docker). Le test du port partagé utilise aussi `certutil` (paquet Debian `libnss3-tools`) dans un profil temporaire. Utiliser `WEREMOTE_SHARED_TEST=443` pour imposer le port 443 de la boucle locale si celui-ci est libre et accessible à Docker. Les données des boîtes locales temporaires sont supprimées à la fin du test. N’utiliser aucune adresse réelle dans ces tests.

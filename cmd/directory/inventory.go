@@ -26,18 +26,13 @@ func (row *details) normalize() bool {
 	return true
 }
 
-type invitation struct {
-	details
-	LockedAccess bool `json:"lockedAccess"`
-}
-
 // Older consoles request an unassigned code with an empty POST.
-func invitationDetails(w http.ResponseWriter, r *http.Request) (*invitation, bool) {
+func invitationDetails(w http.ResponseWriter, r *http.Request) (*details, bool) {
 	input := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 	input.DisallowUnknownFields()
-	var row *invitation
+	var row *details
 	if err := input.Decode(&row); err == io.EOF {
-		return &invitation{}, true
+		return &details{}, true
 	} else if err != nil || row == nil || input.Decode(new(any)) != io.EOF || !row.normalize() {
 		return nil, false
 	}

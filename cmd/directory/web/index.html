@@ -314,21 +314,16 @@
   <label>Site<input id="newSite" maxlength="64" list="newSites"></label>
   <label>Groupe<input id="newGroup" maxlength="64" list="newGroups"></label>
   <datalist id="newSites"></datalist><datalist id="newGroups"></datalist>
-  <label id="lockOption" hidden><span><input id="lockedAccess" type="checkbox"> Écran verrouillé · MSI uniquement</span></label>
-  <small id="lockHelp" hidden>Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.</small>
   <div id="inviteError" role="alert" hidden>Impossible de créer le code. Vérifiez les champs et réessayez.</div>
   <div class="spread"><button type="button" class="btn" data-close>Annuler</button><button id="generateCode" class="btn primary">Générer le code</button></div>
  </form>
  <div id="deviceCode" hidden>
  <h2>Enregistrer un poste</h2>
  <div class="slot" id="assigned" hidden></div>
- <p id="lockInstructions" hidden>Dans le client installé, cliquez sur Déverr. à distance. Validez la demande Windows, puis saisissez ce code et un mot de passe WeRemote dédié.</p>
- <div id="portableInstructions">
  <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
  <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
 
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
- </div>
  <output id="code"></output><p id="expiry"></p>
  <div class="bar"><button class="btn" id="close">Fermer</button><button class="btn primary" id="copy">Copier le code</button></div>
  </div>

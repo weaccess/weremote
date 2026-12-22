@@ -10,7 +10,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
 - **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
 - **Prise en main** — accord local avec code unique ou mot de passe permanent activé sur le poste. Sélection d’écran, zoom, son et presse-papiers texte sur autorisation.
-- **Client Windows** — version portable ou [MSI avec service pour les sessions verrouillées](docs/windows-service.md), filtre par révision et [mise à jour manuelle depuis la console](docs/mises-a-jour.md).
+- **Client Windows** — version portable ou [MSI avec service Windows](docs/windows-service.md). Avec le MSI, une seule fiche par poste et reprise automatique du bureau après déverrouillage. [Mise à jour manuelle depuis la console](docs/mises-a-jour.md).
 - **Vidéo** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
 
 ## Déploiement

@@ -62,8 +62,22 @@ function displayRequest() {
       : unlock ? t('Saisissez les six caractères communiqués par la personne devant le poste. Une seule tentative.')
       : active ? t('Session active · Arrêt possible des deux côtés.') : t('Pour vous reconnecter, lancez une nouvelle demande.');
     if (!active) tracked.viewer?.close();
-    if (device.decision === 'approved' && !tracked.viewer) {
-      tracked.viewer = openViewer(tracked, () => cancelRequest(device));
+    if (device.decision === 'approved' && !tracked.stopping) {
+      if (device.lockPhase==='switching') {
+        $('viewerStatus').textContent=t('Déverrouillage · Reprise du bureau…');
+        return;
+      }
+      // Only a controller-authorized transfer can replace the existing
+      // transport. A normal network error never restarts a session.
+      if (device.lockPhase==='desktop' && tracked.phase==='screen') {
+        tracked.viewer?.close(true);
+        tracked.viewer=null;
+        tracked.started=performance.now();
+      }
+      if (!tracked.viewer) {
+        tracked.phase=device.lockPhase;
+        tracked.viewer=openViewer(tracked,()=>cancelRequest(device));
+      }
     }
   }
   $('cancelRequest').textContent = active ? t('Annuler') : t('Fermer');
@@ -93,7 +107,8 @@ async function requestConsent(d, button, control=false, secret=undefined) {
   if (button) button.disabled = true;
   const started = performance.now();
   const path = secret!==undefined ? '/password' : control ? '/control' : '/requests';
-  const result = await api('devices/' + d.id + path,'POST',{},secret);
+  const headers=d.lockedAccess?{'X-WeRemote-Desktop':'locked'}:{};
+  const result = await api('devices/' + d.id + path,'POST',headers,secret);
   secret=undefined;
   if (button) button.disabled = false;
   requesting = false;
@@ -134,7 +149,7 @@ $('unlock').onsubmit=async e=>{
 };
 $('passcode').oninput=()=>$('passcode').setCustomValidity('');
 async function cancelRequest(d) {
-  if (tracked?.id === d.request) tracked.viewer?.close();
+  if (tracked?.id === d.request) {tracked.stopping=true;tracked.viewer?.close();}
   if (await api('devices/' + d.id + '/requests/' + d.request + '/cancel', 'POST')) await refresh();
 }
 $('cancelRequest').onclick = () => {
@@ -244,10 +259,7 @@ async function refresh() {
   $('directory').hidden = $('logout').hidden = false;
   $('digest').textContent=data.windows.sha256;
   $('installerDigest').textContent=data.windows.installerSha256;
-  $('lockOption').hidden=!data.account.owner;
-  $('lockedAccess').disabled=!data.account.owner || !data.account.recent;
-  $('lockHelp').hidden=!data.account.owner || data.account.recent;
-  for (const d of devices) d.lockAllowed=data.account.owner && data.account.recent;
+  for (const d of devices) Object.assign(d,{lockAllowed:data.account.owner && data.account.recent,owner:data.account.owner});
   $('source').href='https://github.com/weaccess/tailremote/tree/'+data.windows.revision;
   $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();
@@ -271,13 +283,10 @@ $('deviceForm').onsubmit = async e => {
   const fields={alias:$('newAlias').value.trim(),site:$('newSite').value.trim(),group:$('newGroup').value.trim()};
   $('generateCode').disabled = true;
   $('inviteError').hidden = true;
-  const lockedAccess=$('lockedAccess').checked;
-  const data = await api('invitations','POST',{'Content-Type':'application/json'},JSON.stringify({...fields,lockedAccess}));
+  const data = await api('invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
   if (n!==invitationNumber || !$('invitation').open) return;
   $('generateCode').disabled = false;
   if (!data) { $('inviteError').hidden=false; return; }
-  $('lockInstructions').hidden=!lockedAccess;
-  $('portableInstructions').hidden=lockedAccess;
   $('target').textContent = $('org').textContent;
   $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
   $('assigned').hidden = !$('assigned').textContent;
@@ -306,7 +315,7 @@ let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;
   if ($('directory').hidden || polling || requesting || $('access').open) return;
-  if (tracked ? (!tracked.viewer && tracked.active || ticks%4===0) : ticks%20===0) {
+  if (tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) : ticks%20===0) {
     polling = true;
     try { await refresh(); } finally { polling = false; }
   }

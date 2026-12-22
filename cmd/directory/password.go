@@ -34,8 +34,8 @@ func (d directory) configurePassword(w http.ResponseWriter, r *http.Request) {
 	// Authenticate before spending CPU on hashing, then serialize against availability.
 	var id string
 	fp := digest(r.TLS.PeerCertificates[0].Raw)
-	err = tx.QueryRowContext(r.Context(), `SELECT id FROM devices WHERE fingerprint=$1 AND locked_access=$2
-      AND revoked IS NULL AND expires>now() AND (ready_until IS NULL OR ready_until<=now()) FOR UPDATE`, fp, lockClient(r)).Scan(&id)
+	err = tx.QueryRowContext(r.Context(), `SELECT id FROM devices WHERE fingerprint=$1 AND NOT locked_access
+      AND revoked IS NULL AND expires>now() AND (ready_until IS NULL OR ready_until<=now()) FOR UPDATE`, fp).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -53,12 +53,9 @@ func (d directory) configurePassword(w http.ResponseWriter, r *http.Request) {
 		grant = randomHex(16)
 	}
 	_, err = tx.ExecContext(r.Context(), `UPDATE devices SET password_hash=$2,password_grant=nullif($3,''),
-      password_ready=false,password_session=false,password_next=NULL WHERE fingerprint=$1`, fp, hash, grant)
+      service_fp=NULL,lock_until=NULL,password_ready=false,password_session=false,password_next=NULL WHERE fingerprint=$1`, fp, hash, grant)
 	if internal(w, err) || internal(w, tx.Commit()) {
 		return
-	}
-	if lockClient(r) {
-		w.Header().Set("X-WeRemote-Access", "locked-v1")
 	}
 	if grant != "" {
 		w.Header().Set("X-WeRemote-Grant", grant)
@@ -79,10 +76,10 @@ func (d directory) checkPassword(w http.ResponseWriter, r *http.Request, tenant 
 	var hash []byte
 	var grant string
 	err = d.db.QueryRowContext(r.Context(), `UPDATE devices SET password_next=clock_timestamp()+interval '5 seconds'
-      WHERE tenant=$1 AND id=$2 AND (NOT locked_access OR $3) AND password_ready AND control_capable AND password_hash IS NOT NULL
+      WHERE tenant=$1 AND id=$2 AND NOT locked_access AND screen_locked=$4 AND (NOT screen_locked OR ($3 AND lock_until>now())) AND password_ready AND control_capable AND password_hash IS NOT NULL
       AND password_grant IS NOT NULL AND revoked IS NULL AND expires>now() AND ready_until>now()
       AND (password_next IS NULL OR password_next<=clock_timestamp())
-      RETURNING password_hash,password_grant`, tenant, r.PathValue("id"), canOpenLock(r)).Scan(&hash, &grant)
+      RETURNING password_hash,password_grant`, tenant, r.PathValue("id"), canOpenLock(r), r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&hash, &grant)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return ""

@@ -2,7 +2,7 @@
 
 La [fusion dans la branche WeRemote](https://github.com/weaccess/tailremote/commit/42763b65ba335f774fbb293c595c84e0604de547) conserve le démarrage du client portable, son identité locale et les commandes de la console. Le contrôleur utilise les mêmes routes et le même schéma de base de données.
 
-Cette note décrit la fusion initiale. La [révision suivante du client Windows](https://github.com/weaccess/tailremote/commit/e0192826e5d128135045e7b421f95e3fb98fea3a) ajoute le [pilote du service](windows-service.md). Elle utilise une invitation dédiée et deux colonnes supplémentaires dans l’annuaire.
+Cette note décrit la fusion initiale. La [révision suivante du client Windows](https://github.com/weaccess/tailremote/commit/e0192826e5d128135045e7b421f95e3fb98fea3a) ajoute le [pilote du service](windows-service.md). Cette première version utilisait une invitation dédiée. La [version à fiche unique](https://github.com/weaccess/tailremote/commit/a74a5c2353209e3445864f07128cb233055f40f8) remplace ce mécanisme par une association locale.
 
 ## Périmètre vérifié
 

@@ -372,9 +372,6 @@ body:has(#login:not([hidden])){background:var(--nav)}
 #deployment a{color:var(--link);font-size:13px}
 #digest,#installerDigest{font-size:12px;display:block;overflow-wrap:anywhere}
 #installerDigest{margin-bottom:20px}
-#lockOption span{display:flex;gap:8px;align-items:center}
-#lockedAccess{accent-color:var(--accent);width:17px;height:17px;margin:0}
-#lockHelp{color:var(--muted);line-height:1.45}
 output{display:block;overflow-wrap:anywhere;user-select:all;background:var(--tint);padding:14px;border-radius:10px;font:16px/1.45 monospace;margin:14px 0}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #error{background:var(--bg);border-bottom:1px solid var(--line);padding:12px 24px;text-align:center;margin-left:var(--side)}

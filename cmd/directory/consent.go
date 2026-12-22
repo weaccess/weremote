@@ -56,16 +56,16 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 	}
 	var until time.Time
 	err = tx.QueryRowContext(ctx, `
- UPDATE devices SET console_session=$7,request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
+ UPDATE devices SET lock_phase=CASE WHEN screen_locked THEN 'screen' ELSE '' END,console_session=$7,request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
  AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND NOT a.disabled AND a.tenant=devices.tenant
  AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))))
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
- AND (NOT locked_access OR ($6<>'' AND $9))
+ AND NOT locked_access AND screen_locked=$10 AND (NOT screen_locked OR ($6<>'' AND $9 AND lock_until>clock_timestamp()))
  AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, canOpenLock(r)).Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, canOpenLock(r), r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -78,7 +78,7 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 
 func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string) {
 	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET decision='cancelled',pin_hash=NULL
- WHERE tenant=$1 AND id=$2 AND request_id=$3 AND decision IN ('pending','confirming','approved')
+ WHERE tenant=$1 AND id=$2 AND request_id=$3 AND (lock_phase='' OR console_session=$5) AND decision IN ('pending','confirming','approved')
  AND decision_until>now() AND revoked IS NULL AND ($4<>'technician' OR console_session=$5)`, tenant, r.PathValue("id"), r.PathValue("request"), current(r).Role, sessionHash(r))
 	if internal(w, err) {
 		return
@@ -100,19 +100,42 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	if !requestID.MatchString(grant) {
 		grant = ""
 	}
-	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
- password_ready=coalesce($2 AND password_grant=$3 AND password_hash IS NOT NULL,false),
+	capable := r.Header.Get("X-WeRemote-Capability") == "control-v2"
+	service, logon, instance := serviceLink(r, capable, grant)
+	locked := r.Header.Get("X-WeRemote-Desktop") == "locked"
+	var phase string
+	// Serialize the two heartbeats. Only an authenticated, still running
+	// user panel can take over, once, after the screen socket has closed.
+	err := d.db.QueryRowContext(r.Context(), `WITH previous AS (
+ SELECT fingerprint,
+   coalesce($2 AND password_grant=$3 AND password_hash IS NOT NULL,false) AS opted,
+   coalesce(service_fp=$5::bytea AND lock_logon=$6 AND lock_instance=$7,false) AS same_panel,
+   lock_phase='switching' AND NOT $8 AND decision='approved' AND decision_until>now()
+       AND ready_until>now() AS resume
+ FROM devices WHERE fingerprint=$1 AND NOT locked_access AND revoked IS NULL AND expires>now() FOR UPDATE
+ )
+ UPDATE devices d SET
+ password_ready=p.opted,screen_locked=$8,
+ service_fp=CASE WHEN p.opted THEN $5 END,lock_logon=$6,lock_instance=$7,
+ lock_until=CASE WHEN $8 AND p.opted AND p.same_panel AND ready_until>now() THEN lock_until END,
  client_revision=$4,last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
  decision=CASE WHEN decision IN ('pending','confirming','approved') AND
  (ready_until<=now() OR decision_until<=now() OR
-    (password_session AND (NOT $2 OR password_grant IS DISTINCT FROM $3))) THEN 'expired' ELSE decision END,
- decision_until=CASE WHEN decision='approved' AND control_used AND ready_until>now()
+    (password_session AND NOT p.opted) OR
+    (lock_phase<>'' AND NOT p.same_panel) OR
+    (lock_phase IN ('','desktop') AND $8) OR
+    (lock_phase='screen' AND NOT $8 AND NOT control_used))
+ THEN 'expired' ELSE decision END,
+ lock_phase=CASE WHEN p.resume AND p.same_panel AND p.opted THEN 'desktop' ELSE lock_phase END,
+ control_used=CASE WHEN p.resume THEN false ELSE control_used END,
+ decision_until=CASE WHEN p.resume THEN now()+interval '15 seconds'
+    WHEN decision='approved' AND control_used AND ready_until>now() AND lock_phase<>'switching'
     AND decision_until>now() THEN now()+interval '30 seconds' ELSE decision_until END,
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
- WHERE fingerprint=$1 AND locked_access=$5 AND revoked IS NULL AND expires>now()
- RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,
+ FROM previous p WHERE d.fingerprint=p.fingerprint
+ RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,lock_phase,
  CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END`,
-		digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2", grant, clientRevision(r), lockClient(r)).Scan(&org, &id, &state, &control, &authorized)
+		digest(r.TLS.PeerCertificates[0].Raw), capable, grant, clientRevision(r), service, logon, instance, locked).Scan(&org, &id, &state, &control, &phase, &authorized)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
@@ -120,8 +143,9 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	if internal(w, err) {
 		return
 	}
-	if lockClient(r) {
-		w.Header().Set("X-WeRemote-Access", "locked-v1")
+	if locked || phase == "screen" || phase == "switching" {
+		deviceReply(w, org, "", "", false)
+		return
 	}
 	if authorized != "" {
 		w.Header().Set("X-WeRemote-Grant", authorized)
@@ -143,7 +167,7 @@ func deviceReply(w http.ResponseWriter, org, id, state string, control bool) {
 }
 
 func (d directory) unavailable(w http.ResponseWriter, r *http.Request) {
-	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,password_ready=false,last_seen=NULL,pin_hash=NULL,
+	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,lock_until=NULL,service_fp=NULL,password_ready=false,last_seen=NULL,pin_hash=NULL,
  decision=CASE WHEN decision IN ('pending','confirming','approved') THEN 'cancelled' ELSE decision END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw))
 	if internal(w, err) {

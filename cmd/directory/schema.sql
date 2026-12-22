@@ -201,3 +201,14 @@ CREATE INDEX IF NOT EXISTS event_expiry ON security_events(occurred);
 -- A normal invitation can never be promoted to a locked-session identity.
 ALTER TABLE invitations ADD COLUMN IF NOT EXISTS locked_access boolean NOT NULL DEFAULT false;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS locked_access boolean NOT NULL DEFAULT false;
+
+-- One user enrollment owns the lease. The service only has a second
+-- fingerprint, and cannot create, renew or change the device password.
+ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS service_fp bytea,
+  ADD COLUMN IF NOT EXISTS lock_logon text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS lock_instance text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS screen_locked boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS lock_until timestamptz,
+  ADD COLUMN IF NOT EXISTS lock_phase text NOT NULL DEFAULT ''
+    CHECK (lock_phase IN ('','screen','switching','desktop'));

@@ -126,7 +126,7 @@ export function openViewer(request, stop) {
       $('streamInfo').textContent=lines.join('\n');
     } catch { /* Stats can disappear while closing a session. */ }
   }
-  function close() {
+  function close(keepPanel=false) {
     if (signal.aborted) return;
     life.abort();
     clearTimeout(timer);
@@ -134,6 +134,7 @@ export function openViewer(request, stop) {
     clearInterval(statsTimer);
     pc?.close();
     video.srcObject=null;
+    if (keepPanel) return;
     if (document.fullscreenElement===panel) document.exitFullscreen().catch(()=>{});
     panel.hidden=true;
   }
@@ -144,7 +145,7 @@ export function openViewer(request, stop) {
     $('expand').querySelector('.btnLabel').textContent=document.fullscreenElement===panel?t('Quitter'):t('Plein écran');
     video.focus({preventScroll:true});
   },{signal});
-  $('expand').querySelector('.btnLabel').textContent=t('Plein écran');
+  $('expand').querySelector('.btnLabel').textContent=document.fullscreenElement===panel?t('Quitter'):t('Plein écran');
   $('expand').addEventListener('click',()=>{
     (document.fullscreenElement ? document.exitFullscreen() : panel.requestFullscreen()).catch(()=>{});
   },{signal});

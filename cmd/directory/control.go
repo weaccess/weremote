@@ -56,10 +56,12 @@ type control struct {
 	used               atomic.Bool
 }
 
-const permitted = ` request_id=$1 AND fingerprint=$2 AND viewer_hash IS NOT NULL
+const permitted = ` request_id=$1 AND NOT locked_access AND viewer_hash IS NOT NULL
+ AND ((lock_phase='screen' AND screen_locked AND lock_until>clock_timestamp() AND service_fp=$2)
+   OR (lock_phase IN ('','desktop') AND NOT screen_locked AND fingerprint=$2))
  AND EXISTS (SELECT 1 FROM console_sessions s JOIN admins a ON a.id=s.admin_id
  WHERE s.token_hash=devices.console_session AND NOT a.disabled AND a.tenant=devices.tenant
- AND (NOT devices.locked_access OR (a.owner AND devices.password_session AND devices.password_ready))
+ AND (devices.lock_phase='' OR (a.owner AND devices.password_session AND devices.password_ready))
  AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))) AND s.expires>clock_timestamp())
  AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
  AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
@@ -89,8 +91,10 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	c := &control{id: id, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
+	var phase string
+	var negotiated atomic.Bool
 	err := d.db.QueryRowContext(ctx, `UPDATE devices SET control_used=true WHERE `+permitted+`
- AND NOT control_used RETURNING tenant,id,viewer_hash,console_session`, id, fp).Scan(&c.tenant, &c.device, &c.viewer, &c.session)
+ AND NOT control_used RETURNING tenant,id,viewer_hash,console_session,lock_phase`, id, fp).Scan(&c.tenant, &c.device, &c.viewer, &c.session, &phase)
 	if err != nil {
 		w.WriteHeader(403)
 		return
@@ -98,7 +102,17 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		defer stop()
-		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND fingerprint=$2 AND decision='approved'`, id, fp)
+		// This defer runs after the old relay and history entry have closed.
+		// An abrupt disconnect alone can never authorize the user desktop.
+		if phase == "screen" && negotiated.Load() {
+			d.db.ExecContext(end, `UPDATE devices SET lock_phase='switching',decision_until=least(decision_until,now()+interval '5 seconds')
+             WHERE request_id=$1 AND service_fp=$2 AND lock_phase='screen' AND decision='approved'
+             AND password_ready AND password_session AND control_used AND ready_until>now()
+             AND decision_until>now() AND revoked IS NULL AND expires>now()`, id, fp)
+			return
+		}
+		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND lock_phase=$3
+          AND CASE WHEN lock_phase='screen' THEN service_fp ELSE fingerprint END=$2 AND decision='approved'`, id, fp, phase)
 	}()
 	var relay *gateway.Relay
 	var ice gateway.ICE
@@ -123,7 +137,8 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 	defer d.pilot.active.Store(nil)
 	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
  SELECT d.tenant,d.id,d.request_id,coalesce(a.email,a.login) FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
- JOIN admins a ON s.admin_id=a.id WHERE d.tenant=$1 AND d.id=$2 AND d.request_id=$3`, c.tenant, c.device, id); err != nil {
+ JOIN admins a ON s.admin_id=a.id WHERE d.tenant=$1 AND d.id=$2 AND d.request_id=$3
+ ON CONFLICT(tenant,device,request) DO UPDATE SET ended=NULL`, c.tenant, c.device, id); err != nil {
 		w.WriteHeader(500)
 		return
 	}
@@ -169,6 +184,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 			if err != nil || relay.Bind(port) != nil {
 				return
 			}
+			negotiated.Store(true)
 			c.answer <- answer
 			select {
 			case <-ctx.Done():
