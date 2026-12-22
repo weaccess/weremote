@@ -75,7 +75,7 @@ def inspect(path, pin, version):
         raise ValueError("version Android différente du tag")
     with zipfile.ZipFile(path) as apk:
         dex = dex_hashes(apk)
-        if not has_endpoints(apk.read("classes.dex"), HOST):
+        if not has_endpoints(apk.read("classes.dex"), HOST, code):
             raise ValueError("serveur Android incorrect")
     return dict(release=True, version=actual, versionCode=code, minSdk=26, host=HOST,
                 certificate=pin, sha256=sha256(path.read_bytes()), releaseDex=dex)
@@ -98,6 +98,12 @@ def check_manual_floor(meta):
     floor = int(os.getenv("ANDROID_MIN_CODE") or "0")
     old_sha = os.getenv("ANDROID_MIN_SHA256", "")
     code = meta["versionCode"]
+    # On a self-hosted installation, an old volume must not pass the
+    # readiness check until it has an APK that can select the right server.
+    target = os.getenv("ANDROID_DIRECTORY_HOST", HOST)
+    web = urlsplit(os.getenv("ANDROID_WEB_ORIGIN", "https://remote.weaccess.pro"))
+    if code < 9 and (target != HOST or web.port not in (None, 443)):
+        raise ValueError("cet annuaire nécessite WeRemote Android 0.8.0 ou ultérieur")
     if code < floor or (code == floor and old_sha and meta["sha256"] != old_sha):
         raise ValueError("version antérieure ou différente de la diffusion manuelle")
 

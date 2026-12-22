@@ -10,6 +10,8 @@ services:
     networks: [android-outbound]
     environment:
       ANDROID_CERT_SHA256: ${DIRECTORY_ANDROID_AUTO_CERT:?Missing Android signing certificate fingerprint}
+      ANDROID_DIRECTORY_HOST: ${DIRECTORY_HOST:?Missing directory host}
+      ANDROID_WEB_ORIGIN: ${DIRECTORY_ORIGIN:?Missing HTTPS console origin}
       ANDROID_MIN_CODE: ${DIRECTORY_ANDROID_VERSION_CODE:-0}
       ANDROID_MIN_SHA256: ${DIRECTORY_ANDROID_SHA256:-}
     tmpfs:

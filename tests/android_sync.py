@@ -99,6 +99,20 @@ class AndroidSync(unittest.TestCase):
                 self.update()
         self.assertFalse((self.folder/"current.json").exists())
 
+    def test_custom_directory_rejects_old_cache(self):
+        self.publish("0.7.0", 8)
+        cached = self.update()
+        for config in ({"ANDROID_DIRECTORY_HOST": "directory.client.test"},
+                       {"ANDROID_WEB_ORIGIN": "https://console.client.test:8443"}):
+            with patch.dict(sync.os.environ, config):
+                with self.assertRaises(ValueError):
+                    sync.check_manual_floor(cached)
+                with self.assertRaises(ValueError):
+                    self.update()
+        self.publish("0.8.0", 9)
+        with patch.dict(sync.os.environ, ANDROID_DIRECTORY_HOST="directory.client.test"):
+            self.assertEqual(self.update()["versionCode"], 9)
+
     def test_return_from_manual_publication(self):
         self.publish("0.7.0", 8)
         self.update()

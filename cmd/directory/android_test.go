@@ -25,7 +25,7 @@ func TestAndroidDistribution(t *testing.T) {
 		MinSDK                          int
 		Revision, SHA256, Version, Host string
 	}
-	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.7.0" ||
+	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.8.0" ||
 		build.Host == "" || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("invalid Android manifest")
 	}
@@ -52,7 +52,7 @@ func TestAndroidDistribution(t *testing.T) {
 		if err != nil || bytes.Contains(data, []byte("/v1/guest/")) {
 			t.Fatalf("unexpected Android code in %s", entry.Name)
 		}
-		found = found || bytes.Contains(data, []byte("wss://"+build.Host+"/v1/android/assist"))
+		found = found || bytes.Contains(data, []byte("wss://"+build.Host+"/v1/android/assist")) && bytes.Contains(data, []byte("WR1|android|"))
 	}
 	if !found {
 		t.Fatal("missing Android assistance endpoint")

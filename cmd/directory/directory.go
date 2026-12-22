@@ -35,6 +35,7 @@ var assets embed.FS
 type directory struct {
 	limits          sessionLimits
 	shared          *sharedPort
+	privateAgent    string
 	db              *sql.DB
 	pilot           *controlSlot
 	accounts        *authService
@@ -151,6 +152,21 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	}
 }
 
+// Keep the one-time Windows code outside the URL. If a chat client creates
+// a link preview it can only send a request to the server root.
+func (d directory) windowsInvitation(code string) map[string]any {
+	result := map[string]any{"code": code}
+	server := d.privateAgent
+	if d.shared != nil {
+		server = d.shared.agentAuthority()
+	}
+	if server != "" {
+		result["server"] = server
+		result["invitation"] = "WR1|windows|" + code + "|https://" + server
+	}
+	return result
+}
+
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
 	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
@@ -237,7 +253,9 @@ func (d directory) admin() http.Handler {
 		if internal(w, err) || internal(w, tx.Commit()) {
 			return
 		}
-		reply(w, map[string]any{"code": code, "expires": until})
+		result := d.windowsInvitation(code)
+		result["expires"] = until
+		reply(w, result)
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), android_key=NULL,android_peer=NULL,service_fp=NULL,lock_until=NULL,ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)

@@ -36,9 +36,9 @@ if [ "${1:-}" = android-enable ]; then
     echo "Usage: ./directory.sh android-enable <sha256 du certificat en minuscules>" >&2
     exit 1
   fi
-  if ! grep -qx 'DIRECTORY_HOST=directory[.]remote[.]weaccess[.]pro' .env.directory ||
-     ! grep -q '^DIRECTORY_RELAY_HOST=.' .env.directory || grep '^DIRECTORY_PORT=.' .env.directory | grep -qv '^DIRECTORY_PORT=443$'; then
-    echo "Cette diffusion requiert directory.remote.weaccess.pro sur le port partagé 443." >&2
+  if ! grep -q '^DIRECTORY_HOST=.' .env.directory || ! grep -q '^DIRECTORY_ORIGIN=https://' .env.directory ||
+     ! grep -q '^DIRECTORY_RELAY_HOST=.' .env.directory; then
+    echo "Configurer les noms DNS de la console HTTPS, du relais et de l’annuaire sur le port partagé." >&2
     exit 1
   fi
   if grep -E '^DIRECTORY_ANDROID_(AUTO_CERT|CERT_SHA256)=.' .env.directory | grep -qv "=$pin$"; then

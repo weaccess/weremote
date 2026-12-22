@@ -498,6 +498,11 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
  #apkTile{grid-column:1;width:173px;justify-self:center}
  .apkValidity{justify-content:center}
 }
+#invitationServer{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}
+#invitationHost,#supportHost{display:block;overflow-wrap:anywhere;user-select:all;margin-top:4px}
+#legacyInvitation{margin-block:12px}
+#legacyInvitation summary{cursor:pointer;font-weight:600}
+#copyInvitation{margin-bottom:12px}
 #phoneQR{display:block;max-width:100%;height:auto;margin:8px auto;border-radius:10px;image-rendering:pixelated}
 #phoneTenant{display:block;text-align:center;color:var(--link)}
 .phoneIllustration{height:100px;display:grid;place-items:center;background:var(--tint);border-radius:14px;color:var(--link);font-size:52px}

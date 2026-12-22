@@ -47,15 +47,15 @@ final class Session extends WebSocketListener {
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).pingInterval(5,TimeUnit.SECONDS).build();
 
-    Session(SupportActivity owner,String code) throws Exception {
-        this(owner,code,client,null);
+    Session(SupportActivity owner,String code,String server) throws Exception {
+        this(owner,code,client,null,server);
     }
     boolean registered() {return expectedTenant!=null;}
-    Session(Context owner,String code,WebSocket.Factory transport,String tenant) throws Exception {
+    Session(Context owner,String code,WebSocket.Factory transport,String tenant,String server) throws Exception {
         expectedTenant=tenant;
         app=owner.getApplicationContext();
         screen=new WeakReference<>(owner instanceof SupportActivity?(SupportActivity)owner:null);
-        Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
+        Request.Builder request=new Request.Builder().url(Enrollment.socket(server))
             .header("Authorization","Bearer "+Channel.proof(code));
         if (Channel.shortCode(code)) {
             // A short code locates the invitation only. Never use it as a media key.

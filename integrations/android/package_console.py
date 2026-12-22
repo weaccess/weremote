@@ -40,7 +40,7 @@ with zipfile.ZipFile(io.BytesIO(apk)) as app:
     expected = (version.encode("ascii"), b"pro.weaccess.assist.pilot", b"WeRemote Android v2 ")
     if not all(value + bytes(1) in dex for value in expected):
         parser.error("unexpected pilot version, package or protocol")
-    if not has_endpoints(dex, args.host):
+    if not has_endpoints(dex, args.host, version_code):
         parser.error("unexpected Android directory endpoint")
 release = args.unsigned.read_bytes()
 if args.unsigned_digest != "sha256:" + hashlib.sha256(release).hexdigest():
@@ -51,7 +51,7 @@ with zipfile.ZipFile(io.BytesIO(unsigned)) as app:
     release_dex = dex_hashes(app)
     dex = app.read("classes.dex")
     expected = (version.encode("ascii"), b"pro.weaccess.assist")
-    if not has_endpoints(dex, args.host) or not all(value + bytes(1) in dex for value in expected):
+    if not has_endpoints(dex, args.host, version_code) or not all(value + bytes(1) in dex for value in expected):
         parser.error("unexpected release version, package or host")
 play = args.bundle.read_bytes()
 if args.bundle_digest != "sha256:" + hashlib.sha256(play).hexdigest():

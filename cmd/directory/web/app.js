@@ -375,7 +375,7 @@ async function refresh() {
   $('pilotWarning').hidden=!!data.android?.release;
   $('apkUpdate').hidden=!data.android?.release;
   $('apkVersion').textContent=data.android?.version || '';
-  $('apkHost').textContent=data.android?.host || '';
+  $('apkHost').textContent=$('supportHost').textContent=data.android?.host || '';
   const nextDigest=data.android?.sha256 || '';
   if (apkRequest && $('apkDigest').textContent!==nextDigest) {
     clearApkQR();
@@ -393,7 +393,7 @@ async function refresh() {
 const licenses=licensePanel(refresh);
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
 account.start();
-let invitationNumber=0,pendingPhone;
+let invitationNumber=0,pendingPhone,fullInvitation='';
 $('platform').onchange=()=>{
   $('invitePlatform').textContent=$('platform').value==='android'?'ANDROID':'WINDOWS X64';
 };
@@ -426,6 +426,15 @@ $('deviceForm').onsubmit = async e => {
   if (n!==invitationNumber || !$('invitation').open) return;
   $('generateCode').disabled = false;
   if (!data) { $('inviteError').hidden=false; return; }
+  fullInvitation=data.invitation || '';
+  $('invitationServer').hidden=!data.server;
+  $('invitationHost').textContent=data.server || '';
+  const singleWindowsCode=!phone && !!fullInvitation;
+  $('legacyInvitation').hidden=!singleWindowsCode;
+  $('legacyToken').textContent=singleWindowsCode?data.code:'';
+  $('copyLegacy').textContent=t('Copier le code seul');
+  $('copyInvitation').hidden=!phone || !fullInvitation;
+  $('copyInvitation').textContent=t('Copier l’invitation complète');
   $('windowsInstructions').hidden=phone;
   $('phoneInstructions').hidden=!phone;
   if(phone) {
@@ -436,13 +445,23 @@ $('deviceForm').onsubmit = async e => {
   $('target').textContent = $('org').textContent;
   $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
   $('assigned').hidden = !$('assigned').textContent;
-  $('code').textContent = data.code;
+  $('code').textContent = singleWindowsCode?fullInvitation:data.code;
   $('expiry').textContent = t('Usage unique · valable jusqu’au ') + format(data.expires);
-  $('copy').textContent = t('Copier le code');
+  $('copy').textContent = t(singleWindowsCode?'Copier le code d’enrôlement':'Copier le code');
+  $('copy').classList.toggle('primary',!phone);
   $('deviceForm').hidden = true;
   $('deviceCode').hidden = false;
-  $('copy').focus();
+  $(phone && fullInvitation?'copyInvitation':'copy').focus();
   timer = setTimeout(() => $('invitation').close(), 600000);
+};
+$('copyInvitation').onclick = async () => {
+  if (!fullInvitation) return;
+  try { await navigator.clipboard.writeText(fullInvitation); $('copyInvitation').textContent=t('Copié'); }
+  catch { $('copyInvitation').textContent=t('Saisissez le serveur et le code'); }
+};
+$('copyLegacy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('legacyToken').textContent); $('copyLegacy').textContent=t('Copié'); }
+  catch { $('copyLegacy').textContent=t('Sélectionnez le code'); }
 };
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('code').textContent); $('copy').textContent = t('Copié'); }
@@ -452,6 +471,8 @@ $('close').onclick = () => $('invitation').close();
 function clearInvitation() {
   clearTimeout(timer);
   removeQR($('phoneQR'));
+  $('legacyInvitation').open=false;
+  fullInvitation=$('invitationHost').textContent=$('legacyToken').textContent='';
   $('phoneTenant').textContent='';
   $('code').textContent = $('assigned').textContent = '';
 }

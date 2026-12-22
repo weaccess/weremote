@@ -23,7 +23,7 @@ Pour [réinscrire un PC Windows](windows-service.md#rouvrir-le-client-ou-réinsc
 ## Ajouter un poste
 
 1. Vérifier l’organisation affichée puis choisir **Ajouter un poste**. Renseigner les champs facultatifs **Alias**, **Site** et **Groupe**. Le filtre de site préremplit le site. Les suggestions de groupe suivent le site saisi. Changer de site efface le groupe pour éviter une affectation involontaire. Les nouveaux noms sont acceptés.
-2. Cliquer sur **Générer le code** et vérifier le récapitulatif. Transmettre le code au poste par un canal de confiance. Il reste valable dix minutes, même si on ferme la fenêtre.
+2. Cliquer sur **Générer le code** et vérifier le récapitulatif. Sur le port HTTPS partagé, [le QR Android et le code Windows](port-partage.md#clients-communs-au-cloud-et-aux-installations-sur-site) indiquent le serveur à utiliser. Transmettre uniquement par un canal de confiance. Le code est valable dix minutes au maximum.
 3. [Inscrire le poste](consentement.md). Le contrôleur applique les valeurs de l’invitation dès la première inscription réussie. Le nom Windows reste visible. Une invitation inutilisée ne crée aucune fiche.
 
 Les techniciens voient uniquement les postes de leur site et, le cas échéant, de leur groupe. Un poste sans site reste réservé aux administrateurs de son organisation. Vérifier l’orthographe des nouveaux noms avant d’envoyer le code.

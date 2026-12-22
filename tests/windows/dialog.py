@@ -124,9 +124,31 @@ def dialog(register):
                 activate(13)
                 assert startup() is None
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
-            fill(6101, sys.argv[2])
-            fill(6102, 'a' * 64)
-            click(6103)
+            assert not item(6130)
+            def server():
+                value = c.create_unicode_buffer(272)
+                user.SendMessageW(item(6101), 0x0D, len(value), c.addressof(value))
+                return value.value
+            fill(6102, 'WR1|windows|'+'a'*64+'|https://bad.test@evil.test')
+            assert server() == 'directory.remote.weaccess.pro'
+            fill(6102, 'WR1|windows|'+'a'*64+'|https://directory.customer.test:8443')
+            assert server() == 'directory.customer.test:8443' and not user.IsWindowEnabled(item(6101))
+            def confirm_server():
+                popup = user.FindWindowExW(None, None, '#32770', 'WeRemote · Vérifier le serveur')
+                pid = w.DWORD()
+                if popup:
+                    user.GetWindowThreadProcessId(popup, c.byref(pid))
+                return popup if pid.value == proc.pid else None
+            for answer in (7, 6):
+                if answer == 6:
+                    fill(6102, "")
+                    assert user.IsWindowEnabled(item(6101))
+                    fill(6101, sys.argv[2])
+                    fill(6102, 'a' * 64)
+                assert user.PostMessageW(item(6103), 0xF5, 0, 0)
+                wait(confirm_server, 'server confirmation')
+                user.SendMessageW(user.GetDlgItem(confirm_server(), answer), 0xF5, 0, 0)
+                wait(lambda: not confirm_server(), 'server decision')
             wait(lambda: visible(6122), 'enrollment')
             for control in (6122, 6124):
                 assert user.SendMessageW(item(control), 0xD2, 0, 0)

@@ -15,6 +15,14 @@ import (
 	"time"
 )
 
+// From Android 0.8 the build host is a default only. Older APKs cannot
+// select a directory and must never be offered to an unrelated installation.
+const androidSelectableServer = 9
+
+func (s *sharedPort) acceptsAndroid(host string, code int) bool {
+	return s != nil && (code >= androidSelectableServer || s.agentAuthority() == host)
+}
+
 // apksigner verifies the signature offline. The controller pins that exact
 // signed file and checks that its executable matches the reviewed release.
 func (d *directory) configureAndroidRelease(dir, pin string) error {
@@ -30,8 +38,7 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 	if err := json.Unmarshal(androidBuild, &build); err != nil {
 		return err
 	}
-	if !tokenRE.MatchString(pin) || pin == build.SHA256 || d.shared == nil ||
-		d.shared.agent != build.Host || d.shared.port != "443" {
+	if !tokenRE.MatchString(pin) || pin == build.SHA256 || !d.shared.acceptsAndroid(build.Host, build.VersionCode) {
 		return errors.New("invalid DIRECTORY_ANDROID_SHA256 or incompatible Android host")
 	}
 	name := "WeRemote-Assistance-" + build.Version + ".apk"
@@ -65,10 +72,20 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 
 func (d directory) androidMetadata() json.RawMessage {
 	d = d.androidSnapshot()
-	if d.androidManifest != nil {
-		return d.androidManifest
+	raw := d.androidManifest
+	if raw == nil {
+		raw = androidBuild
 	}
-	return androidBuild
+	if d.shared == nil {
+		return raw
+	}
+	var build map[string]json.RawMessage
+	if json.Unmarshal(raw, &build) != nil {
+		return nil
+	}
+	build["host"], _ = json.Marshal(d.shared.agentAuthority())
+	result, _ := json.Marshal(build)
+	return result
 }
 
 func (d directory) androidPackage(w http.ResponseWriter, r *http.Request, _ string) {

@@ -25,6 +25,14 @@ import (
 
 const phoneAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+// This is an offline payload. The application validates the platform and
+// authority, then asks before sending the one-time proof over TLS.
+func (s *sharedPort) enrollmentQR(code string) (string, []byte, error) {
+	value := "WR1|android|" + s.agentAuthority() + "|" + code
+	image, err := phoneQR(value)
+	return value, image, err
+}
+
 func phoneQR(value string) ([]byte, error) {
 	code, err := qr.Encode(value, qr.M, qr.Auto)
 	if err != nil {
@@ -71,7 +79,7 @@ func (d directory) phoneInvitation(w http.ResponseWriter, r *http.Request, tenan
 	}
 	raw := string(b[:])
 	code := "WR-" + raw[:4] + "-" + raw[4:8] + "-" + raw[8:12] + "-" + raw[12:]
-	pngData, err := phoneQR(code)
+	invitation, pngData, err := d.shared.enrollmentQR(code)
 	if internal(w, err) {
 		return
 	}
@@ -94,7 +102,7 @@ func (d directory) phoneInvitation(w http.ResponseWriter, r *http.Request, tenan
 		return
 	}
 	d.audit(p.ID, "phone_invite", peerIP(r))
-	reply(w, map[string]any{"code": code, "qr": pngData, "device": deviceID, "expires": expires})
+	reply(w, map[string]any{"code": code, "server": d.shared.agentAuthority(), "invitation": invitation, "qr": pngData, "device": deviceID, "expires": expires})
 }
 
 // A domain-separated fingerprint prevents the certificate from also acting

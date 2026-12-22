@@ -55,6 +55,7 @@ public class AvailabilityTest {
             waitFor(first::isDestroyed);
             assertTrue(notification(app,24));
             WebSocket.Factory fake=(request,listener)->new WebSocket() {
+                {assertEquals("https://directory.local.test:8443/v1/android/assist",request.url().toString());}
                 public Request request(){return request;}
                 public long queueSize(){return 0;}
                 public boolean send(String data){return true;}
@@ -62,7 +63,7 @@ public class AvailabilityTest {
                 public boolean close(int code,String reason){return true;}
                 public void cancel(){}
             };
-            Session s=new Session(app,"ABCDEFGHJKLMNPQRSTUVWXYZ",fake,"Demo");
+            Session s=new Session(app,"ABCDEFGHJKLMNPQRSTUVWXYZ",fake,"Demo","directory.local.test:8443");
             s.onMessage(null,"{\"id\":\"00000000000000000000000000000000\",\"operator\":\"sophie@support.example\",\"organization\":\"Demo\",\"hevc\":false}");
             waitFor(()->notification(app,25));
             org.junit.Assert.assertEquals("Technicien · sophie@support.example\nOrganisation · Demo",s.identity);

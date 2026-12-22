@@ -1,6 +1,15 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Serveur HTTPS": "HTTPS server",
+  "Copier l’invitation complète": "Copy full invitation",
+  "Saisissez le serveur et le code": "Enter the server and code manually",
+  "Scannez ce QR code dans WeRemote Assistance. Vérifiez le serveur, puis l’organisation sur le téléphone. Pour une saisie manuelle, entrez le serveur et le code.": "Scan this QR code in WeRemote Assistance. Check the server, then the organization on the phone. For manual entry, enter the server and code.",
+  ". Collez le code dans le champ « Invitation ». Vérifiez le serveur détecté avant de confirmer.": ". Paste the code into the “Invitation” field. Verify the detected server before confirming.",
+  "Ancien client Windows · saisie manuelle": "Older Windows client · manual entry",
+  "Copier le code seul": "Copy code only",
+  "Renseignez le serveur ci-dessus et utilisez ce code seul.": "Enter the server above and use only this code.",
+  "Copier le code d’enrôlement": "Copy enrollment code",
   "Les adresses e-mail jetables ne sont pas acceptées. Utilisez une adresse durable.": "Disposable email addresses are not accepted. Use a permanent email address.",
   "Licence et sessions": "License and sessions",
   "Sessions de l’organisation": "Organization sessions",
@@ -58,7 +67,6 @@ const en = {
   "Serveur": "Server",
   "Android 8.0 ou ultérieur": "Android 8.0 or later",
   "QR code d’inscription Android": "Android registration QR code",
-  "Dans WeRemote Assistance, scannez ce QR code ou entrez le code ci-dessous. Vérifiez l’organisation sur le téléphone avant de confirmer.": "Scan this QR code or enter the code below in WeRemote Assistance. Check the organization on the phone before confirming.",
   "Téléphone indisponible. Actualisez la fiche et réessayez.": "Phone unavailable. Refresh the device and try again.",
   "Demande envoyée. Sur le téléphone, ouvrez la notification ou WeRemote pour répondre.": "Request sent. Open the notification or WeRemote on the phone to respond.",
   "Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.": "Open WeRemote Assistance on the phone to make it available.",
@@ -251,7 +259,6 @@ const en = {
   "Enregistrer un poste": "Enroll a device",
   "Sur le poste à rattacher à": "On the device you want to add to",
   ", lancez": ", run",
-  ". Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».": ". Check the HTTPS server and paste this code into the “Invitation” field.",
   "Cliquez sur": "Click",
   "Inscrire ce poste": "Inscrire ce poste (Enroll this device)",
   "puis activez l’interrupteur": "then turn on",

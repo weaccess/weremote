@@ -28,13 +28,15 @@ public class UpgradeTest {
         String encoded=Base64.getEncoder().encodeToString(cert.getEncoded());
         if (before) {
             assertFalse(PhoneDirectory.get(app).linked());
-            assertTrue(prefs.edit().putBoolean("linked",true).putBoolean("background",true)
+            assertEquals(BuildConfig.DIRECTORY_HOST,PhoneDirectory.get(app).server());
+            assertTrue(prefs.edit().putString("server","directory.local.test:8443").putBoolean("linked",true).putBoolean("background",true)
                 .putInt("testVersion",version).putString("testCertificate",encoded).commit());
             return;
         }
         try {
             assertEquals("after",stage);
             assertTrue(PhoneDirectory.get(app).linked());
+            assertEquals("directory.local.test:8443",PhoneDirectory.get(app).server());
             assertTrue(PhoneDirectory.get(app).background());
             assertTrue(version>prefs.getInt("testVersion",Integer.MAX_VALUE));
             assertEquals(prefs.getString("testCertificate",null),encoded);

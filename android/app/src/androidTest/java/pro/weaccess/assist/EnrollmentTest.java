@@ -18,15 +18,17 @@ import static org.junit.Assert.*;
 public class EnrollmentTest {
     @Test public void codeAndCameraPayload() throws Exception {
         String code="WR-ABCD-EFGH-JKLM-NPQR";
-        BitMatrix qr=new QRCodeWriter().encode(code,BarcodeFormat.QR_CODE,320,320);
+        BitMatrix qr=new QRCodeWriter().encode("WR1|android|directory.local.test:8443|"+code,BarcodeFormat.QR_CODE,320,320);
         int[] pixels=new int[320*320];
         for (int i=0;i<pixels.length;i++) pixels[i]=qr.get(i%320,i/320)?0xff000000:0xffffffff;
         String raw=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(
             new RGBLuminanceSource(320,320,pixels)))).getText();
-        assertTrue(DirectoryClient.enrollment(Channel.normalize(raw)));
+        Enrollment parsed=new Enrollment(raw,BuildConfig.DIRECTORY_HOST);
+        assertEquals("directory.local.test:8443",parsed.server);
+        assertTrue(DirectoryClient.enrollment(parsed.code));
         assertFalse(DirectoryClient.enrollment("https://example.test/"));
         assertFalse(DirectoryClient.enrollment("WR0000000000000000"));
-        assertEquals(DirectoryClient.proof(Channel.normalize(code)),DirectoryClient.proof(Channel.normalize(raw)));
+        assertEquals(DirectoryClient.proof(Channel.normalize(code)),DirectoryClient.proof(parsed.code));
         KeyPair a=DirectoryClient.offer(),b=DirectoryClient.offer();
         String left=DirectoryClient.sessionCode(a,Base64.getEncoder().encodeToString(b.getPublic().getEncoded()));
         assertEquals(left,DirectoryClient.sessionCode(b,Base64.getEncoder().encodeToString(a.getPublic().getEncoded())));

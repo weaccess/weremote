@@ -24,7 +24,7 @@ final class PhoneDirectory {
     private AvailabilityService service;
     private DirectoryClient client;
     private KeyPair key;
-    private boolean busy;
+    private boolean busy, enrolling;
     private int generation;
     private final Runnable tick=this::poll;
 
@@ -33,6 +33,9 @@ final class PhoneDirectory {
         prefs=app.getSharedPreferences("directory",Context.MODE_PRIVATE);
     }
     boolean linked() {return prefs.getBoolean("linked",false);}
+    // A linked 0.7 installation predates the server field. Never apply the
+    // currently scanned host to an existing identity.
+    String server() {return prefs.getString("server",BuildConfig.DIRECTORY_HOST);}
     boolean background() {return linked() && prefs.getBoolean("background",false);}
     boolean listening() {return service!=null && background();}
     void render() {
@@ -122,6 +125,9 @@ final class PhoneDirectory {
                 busy=false;
                 render();
                 if (polling && (epoch!=generation || (owner==null && !listening()))) {schedule(0);return;}
+                boolean wasEnrolling=enrolling;
+                enrolling=false;
+                if (wasEnrolling && failure>=400 && failure<500) {reset("Inscription refusée. Demandez une nouvelle invitation.");return;}
                 if (failure==410 && linked()) {reset("Téléphone retiré ou inscription expirée.");return;}
                 if (failure!=0) {
                     status(failure==429?"Trop de tentatives. Patientez une minute.":
@@ -135,33 +141,43 @@ final class PhoneDirectory {
             });
         });
     }
-    private DirectoryClient transport(boolean create) throws Exception {
-        if (client==null) client=new DirectoryClient(create);
+    private DirectoryClient transport(String host,boolean create) throws Exception {
+        if (client!=null && !client.server.equals(host)) {
+            if (!create || linked()) throw new IllegalStateException();
+            client.http.connectionPool().evictAll();
+            client=null;
+        }
+        if (client==null) {
+            // A cancelled preview must not share a client identity with a different directory.
+            if (create && !linked()) DirectoryClient.forget();
+            client=new DirectoryClient(host,create);
+        }
         return client;
     }
-    void preview(String code) {
-        if (linked()) return;
+    void preview(Enrollment invitation) {
+        if (linked() || busy || owner==null || Session.active!=null) return;
         status("Vérification de l’organisation…");
-        execute(()->transport(true).preview(DirectoryClient.proof(code)),data->{
+        execute(()->transport(invitation.server,true).preview(DirectoryClient.proof(invitation.code)),data->{
             if (owner==null) return;
             String organization=data.getString("organization");
             String operator=data.getString("operator");
             status("Vérifiez votre interlocuteur avant de confirmer.");
             new AlertDialog.Builder(owner)
                 .setTitle("Inscrire ce téléphone dans "+organization+" ?")
-                .setMessage("Invitation de "+operator+"\n"+data.optString("alias")+
+                .setMessage("Serveur · "+invitation.server+"\nInvitation de "+operator+"\n"+data.optString("alias")+
                     "\n\nL’organisation verra le modèle et la disponibilité de ce téléphone. "+
                     "Chaque partage exigera votre accord. Vous pouvez retirer le téléphone à tout moment.")
                 .setNegativeButton("Annuler",null)
-                .setPositiveButton("Inscrire",(d,w)->enroll(code)).show();
+                .setPositiveButton("Inscrire",(d,w)->enroll(invitation)).show();
         },false);
     }
-    private void enroll(String code) {
-        if (busy || linked() || owner==null) return;
+    private void enroll(Enrollment invitation) {
+        if (busy || linked() || owner==null || Session.active!=null || client==null || !client.server.equals(invitation.server)) return;
         status("Inscription en cours…");
         // Recover via the certificate if the server commits but the response is lost.
-        prefs.edit().putBoolean("linked",true).apply();
-        execute(()->transport(true).enroll(DirectoryClient.proof(code)),data->{
+        enrolling=true;
+        prefs.edit().putString("server",invitation.server).putBoolean("linked",true).apply();
+        execute(()->transport(invitation.server,false).enroll(DirectoryClient.proof(invitation.code)),data->{
             status("Inscrit dans "+data.getString("organization"));
             schedule(0);
         },false);
@@ -175,7 +191,7 @@ final class PhoneDirectory {
         final KeyPair[] offer={key};
         execute(()->{
             if (offer[0]==null) offer[0]=DirectoryClient.offer();
-            return transport(false).ready(offer[0]);
+            return transport(server(),false).ready(offer[0]);
         },data->{
             String tenant=data.getString("organization");
             key=offer[0];
@@ -183,7 +199,7 @@ final class PhoneDirectory {
             if (!peer.isEmpty()) {
                 String token=DirectoryClient.sessionCode(key,peer);
                 key=null;
-                Session s=new Session(app,token,client.http,tenant);
+                Session s=new Session(app,token,client.http,tenant,client.server);
                 if (owner!=null) owner.attach(s);
                 return;
             }
@@ -199,13 +215,13 @@ final class PhoneDirectory {
     void remove() {
         if (!linked() || busy || Session.active!=null) return;
         suspend();
-        execute(()->{transport(false).unlink();return new JSONObject();},
+        execute(()->{transport(server(),false).unlink();return new JSONObject();},
             data->reset("Téléphone retiré."),false);
     }
     private void reset(String message) {
         suspend();
         background(false);
-        prefs.edit().remove("linked").remove("background").apply();
+        prefs.edit().remove("linked").remove("background").remove("server").apply();
         DirectoryClient previous=client;
         client=null;
         io.execute(()->{
