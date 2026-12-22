@@ -4,6 +4,8 @@
 
 ## Mettre à jour la console et le téléphone
 
+**Pour conserver l’inscription lors des futures mises à jour**, suivre la [procédure de diffusion signée](#signer-la-version-de-diffusion) avant de redémarrer la console. Les commandes ci-dessous déploient le pilote par défaut.
+
 La version 0.4.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
@@ -17,6 +19,8 @@ Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port s
 
 ## Installer l’application par QR code
 
+En cas d’alerte, **suspendre l’installation** et [vérifier le message de Play Protect](#si-google-play-protect-bloque-linstallation). Conserver le client déjà installé tant que le nouveau paquet n’a pas été validé.
+
 1. Dans [la console](https://remote.weaccess.pro), ouvrir **Administration → Déploiement → Android** avec un compte propriétaire ou administrateur.
 2. Avec **l’appareil photo du téléphone**, scanner le QR code à côté de la version de WeRemote Assistance. Vérifier le domaine HTTPS de l’annuaire (`directory.remote.weaccess.pro` chez WeAccess) et ouvrir le lien. Le navigateur télécharge `WeRemote-Assistance.apk` sans ADB ni connexion à la console. **Nouveau QR code** remplace immédiatement le lien précédent de cette session.
 3. Ouvrir le fichier depuis **Téléchargements** et confirmer l’installation. Si Android demande l’autorisation d’installer des applications inconnues, vérifier la provenance et les règles du parc. Accorder cette permission uniquement au navigateur utilisé le temps de l’installation, puis la retirer.
@@ -24,7 +28,7 @@ Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port s
 
 Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinateur avec vérification SHA-256. Déplier **Serveur et empreinte** pour comparer l’empreinte au fichier reçu sur le téléphone. Si l’appareil photo ne lit pas les QR codes, transférer le fichier par un canal de confiance.
 
-**Pour les tests internes**, si un pilote précédent était inscrit, retirer sa fiche avant de le désinstaller et d’installer le pilote 0.4.0. La désinstallation efface la clé de l’appareil. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
+**Pour les tests internes**, la signature de développement change à chaque compilation du pilote et une désinstallation efface la clé de l’appareil. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
 
 ## Inscrire un téléphone
 
@@ -78,56 +82,114 @@ La ligne au-dessus de l’écran affiche le codec utilisé, le type d’encodeur
 
 MediaCodec reçoit directement la surface capturée. La cible est de 30 images/s pendant le mouvement, avec un grand côté allant jusqu’à 1 920 pixels sur encodeur matériel, dans la limite de 1 920 × 1 080 pixels au total. Le profil de repli et les encodeurs logiciels sont limités à 1 280 pixels sur le grand côté. L’encodeur demande une image clé supplémentaire environ 1,2 seconde après son démarrage si la liaison le permet. La cadence réelle dépend de l’encodeur et du contenu. Le débit démarre à 3,2 Mbit/s et évolue entre 350 kbit/s et 4 Mbit/s selon la file d’envoi, le délai de retour des images décodées et la charge du décodeur. Si l’encodeur refuse les changements, la console signale un débit fixe. La cible affichée peut différer du débit mesuré. Comparer un défilement en Wi-Fi et sur réseau mobile.
 
+## Si Google Play Protect bloque l’installation
+
+**Suspendre l’installation et conserver Play Protect activé.** Noter le message exact, la version d’Android, le modèle et la provenance du fichier. Garder l’application déjà installée et ses données. Ne pas demander au client de réduire les protections du téléphone.
+
+| Message affiché | Vérification à effectuer |
+| --- | --- |
+| « Appli bloquée pour protéger votre appareil » avec mention de données sensibles | Sur certains marchés, la protection contre la fraude bloque les applications téléchargées par navigateur lorsqu’elles déclarent un service d’accessibilité. WeRemote utilise ce service pour les gestes autorisés. La lecture seule conserve la même déclaration dans le manifeste. |
+| « Application dangereuse bloquée » | Suspendre la diffusion du fichier concerné. Comparer son SHA-256 à celui de la version approuvée, vérifier le certificat et examiner le motif de sécurité indiqué par Google. |
+| « Analyse d’appli recommandée » | L’application est inconnue de Google. Si les règles de l’organisation le permettent, utiliser l’analyse proposée par Play Protect et attendre le résultat. |
+| Installation interdite par l’administrateur | Consulter la politique du parc et l’administrateur de l’appareil. |
+
+L’empreinte du fichier téléchargé figure dans **Administration → Déploiement → Android → Serveur et empreinte**. Pour le fichier récupéré sur le téléphone, calculer `sha256sum WeRemote-Assistance.apk` ou `Get-FileHash .\WeRemote-Assistance.apk -Algorithm SHA256` sous PowerShell. Une empreinte identique permet de confirmer que le fichier correspond au paquet attendu. Cela ne garantit pas son acceptation par Play Protect.
+
+Consulter les [consignes de Google sur les avertissements Play Protect](https://developers.google.com/android/play-protect/warning-dev-guidance?hl=fr). Si l’examen de la version exacte conclut à une erreur de classement, l’éditeur peut [demander un réexamen à Google](https://support.google.com/googleplay/android-developer/contact/protectappeals). Ne jamais joindre de clé privée, code d’inscription ou lien de téléchargement de la console.
+
+### Identifier le fichier signalé
+
+Références du **pilote 0.4.0 intégré à la console** lors de la [livraison initiale](https://github.com/weaccess/weremote/blob/886000be4f36f632b5d6da7d24c301d970abde31/cmd/directory/web/android.json). Les utiliser uniquement si le SHA-256 du fichier signalé correspond exactement.
+
+| Élément | Valeur |
+| --- | --- |
+| Paquet | `pro.weaccess.assist.pilot` |
+| Version | `0.4.0` · `versionCode 5` |
+| SHA-256 de l’APK | `80519e57ee4cd50274c654467e1fd11c4290c46bc79cfabb07007815e0bdbf9e` |
+| SHA-256 du certificat de test | `d7c25b7d9d821869d860433e63f24dc91d4bd63e2390f7e2c2eccc455c684b73` |
+
+Pour l’examen, préciser que le [service d’accessibilité](../android/app/src/main/java/pro/weaccess/assist/TouchService.java) applique des gestes demandés par un opérateur dans l’application choisie par le client. Il vérifie le nom de l’application active et n’a pas accès à l’arborescence des fenêtres. La capture par MediaProjection, autorisée séparément, peut montrer l’écran entier. Le [manifeste](../android/app/src/main/AndroidManifest.xml) prévoit l’affichage des notifications de WeRemote. Il ne demande ni écoute des notifications des autres applications ni accès aux SMS.
+
+## Préparer un test fermé sur Google Play
+
+Pour les téléphones des clients, privilégier un test contrôlé auprès d’un groupe invité avant d’élargir la diffusion. Le dépôt ne publie rien automatiquement sur Google Play. Une publication requiert le compte développeur de l’éditeur, ses déclarations de conformité et l’examen de Google.
+
+1. **Décider de la signature avant la première inscription durable.** Le paquet est `pro.weaccess.assist`. Pour distribuer aussi des APK signés localement, [créer ou reprendre la clé de l’éditeur](#signer-la-version-de-diffusion) et configurer [Play App Signing](https://developer.android.com/studio/publish/app-signing) avec la même clé de signature d’application via la procédure officielle de transfert chiffré. Si la clé de signature a été générée par Google, conserver les distributions signées par Google pour les appareils de cette série. Une clé d’import séparée sert à envoyer les bundles à Google. Le certificat utilisé pour les mises à jour est celui de signature de l’application.
+2. **Récupérer le bundle** de la [compilation Android validée](https://github.com/weaccess/weremote/actions/workflows/android.yml). L’archive `weremote-android-play-unsigned` contient `app-release.aab` et reste disponible sept jours. Contrôler sa révision et son empreinte avec les résultats de la compilation. Le format AAB est destiné à Play Console. Il ne s’installe pas sur le téléphone.
+3. **Signer le bundle avec la clé d’import** depuis le poste de confiance. Utiliser Android Studio ou `jarsigner` selon les [instructions Android](https://developer.android.com/build/building-cmdline#bundle_build_gradle). Conserver la clé d’import, la clé de signature de l’application et leurs mots de passe hors du dépôt. Vérifier la signature du bundle et l’empreinte du certificat d’import avant l’envoi.
+4. **Préparer le dossier de vérification** avec la politique de confidentialité, les données collectées et leur suppression, les autorisations, les services de premier plan, un accès de démonstration isolé et une vidéo du parcours de consentement. Déclarer l’usage de [l’API d’accessibilité](https://support.google.com/googleplay/android-developer/answer/10964491?hl=fr) pour l’assistance à distance. Montrer la lecture seule, l’information sur le partage de l’écran entier, le choix local de l’application autorisée pour les gestes, le refus et l’arrêt. Vérifier le traitement des écrans sensibles.
+5. **Créer un [test fermé](https://support.google.com/googleplay/android-developer/answer/9845334?hl=fr)** dans Play Console après avoir traité le motif de blocage. Tester ensuite deux livraisons successives avec des `versionCode` croissants et contrôler la conservation de la fiche du téléphone. Une distribution par Google Play ne garantit pas la levée d’une alerte.
+
 ## Signer la version de diffusion
 
-L’[archive de diffusion](../android/distribution/unsigned.json) provient de la même [compilation 0.4.0](https://github.com/weaccess/weremote/actions/runs/51099392894) que le pilote. Elle contient un APK non signé et non débogable. La clé de signature de l’éditeur est indépendante des clés créées par chaque téléphone. Elle reste sur un poste de signature de confiance, hors du dépôt, du VPS et de la CI.
+**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.4.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
 
-Sur un poste Linux de confiance avec une copie vérifiée du dépôt, installer Python 3, le JDK et les outils Android. Si l’organisation possède déjà une clé pour `pro.weaccess.assist`, la réutiliser. Sinon, **une seule fois**, créer la clé et sauvegarder le fichier et son mot de passe séparément, dans des emplacements protégés. Les mots de passe sont demandés de manière interactive.
+### Préparer le poste de signature
 
-```sh
-sudo apt install default-jdk-headless apksigner python3
-umask 077
-mkdir -p "$HOME/.weremote-signing"
-keytool -genkeypair -storetype PKCS12 -keyalg RSA -keysize 3072 \
-  -validity 10000 -alias weremote -dname "CN=WeAccess" \
-  -keystore "$HOME/.weremote-signing/android.p12"
-```
-
-À chaque version, depuis la racine du dépôt, contrôler la révision Git et les empreintes des archives avec les résultats de la CI. Puis signer hors ligne.
+Sur un ordinateur de confiance sous Debian, Ubuntu ou WSL, utiliser une copie vérifiée du dépôt. La clé privée de l’éditeur reste sur cet ordinateur, hors du dépôt, du VPS et de la CI. Elle est distincte de la clé créée par chaque téléphone. Pour la première utilisation, installer les outils suivants.
 
 ```sh
-python3 integrations/android/sign_release.py "$HOME/.weremote-signing/android.p12"
+sudo apt update
+sudo apt install git python3 default-jdk-headless apksigner aapt openssh-client
 ```
 
-Le [script](../integrations/android/sign_release.py) vérifie l’archive, l’identifiant, l’hôte et le code compilé avant la signature. Il lance ensuite `apksigner verify`. Conserver l’empreinte du **certificat de signature** pour comparaison aux futures versions. La dernière ligne `DIRECTORY_ANDROID_SHA256=…` contient l’empreinte du **fichier APK**, différente à chaque livraison.
+Le VPS a besoin de Python 3, du dépôt dans `/srv/weremote` et du fichier `.env.directory` déjà configuré. Le compte SSH doit pouvoir écrire dans ce répertoire. Vérifier l’empreinte de l’hôte SSH par un canal indépendant. Dans les exemples ci-dessous, adapter le nom d’hôte et le port.
 
-Sur le VPS, créer le répertoire de diffusion. Depuis le poste de signature, transférer uniquement le fichier `.android-release/WeRemote-Assistance-0.4.0.apk` vers ce répertoire via un canal authentifié. Ne jamais envoyer le fichier PKCS12.
+### Publier une version
+
+**1. Sur le VPS**, mettre le dépôt à jour. Laisser le contrôleur actuel tourner pendant la préparation de l’APK.
 
 ```sh
 cd /srv/weremote
-install -d -m 755 .android-release
+git pull --ff-only
+git rev-parse HEAD
 ```
 
-Après transfert, vérifier les droits pour l’UID 10001 du conteneur et comparer la somme avec celle du poste de signature. Ajouter ou remplacer l’unique ligne `DIRECTORY_ANDROID_SHA256=…` dans `.env.directory`, sans espace ni guillemets, puis redémarrer.
+**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.4.0](https://github.com/weaccess/weremote/actions/runs/51099392894).
+
+Si l’organisation n’a **jamais** signé la version de diffusion, initialiser la clé une seule fois. Saisir le mot de passe aux invites.
+
+```sh
+python3 integrations/android/sign_release.py --init --deploy codex@vps.exemple.fr --port 32133
+```
+
+**Sauvegarder immédiatement** le dossier `~/.weremote-signing/` dans un emplacement protégé, puis le mot de passe séparément. Le fichier `android.p12` contient la clé privée. Le fichier `weremote-android.json` conserve l’empreinte du certificat, le serveur, le numéro de version et l’empreinte de l’APK. Actualiser la sauvegarde après chaque publication. En cas de perte du poste, restaurer le dossier avant de signer à nouveau. Une nouvelle clé imposerait une nouvelle installation.
+
+**Pour chaque nouvelle version ou pour reprendre un transfert interrompu**, relancer sans `--init`.
+
+```sh
+python3 integrations/android/sign_release.py --deploy codex@vps.exemple.fr --port 32133
+```
+
+Si une clé existe déjà ailleurs, préciser son chemin après `sign_release.py` et, si nécessaire, `--alias nom`. Pour reprendre une diffusion autrefois configurée à la main avec `DIRECTORY_ANDROID_SHA256`, enregistrer d’abord la version actuellement diffusée avec cette clé. Le SHA-256 doit correspondre exactement à l’APK configuré. En cas d’écart, conserver l’ancienne diffusion et vérifier les fichiers de signature.
+
+Le [script de signature](../integrations/android/sign_release.py) contrôle l’archive, l’identifiant du paquet, le serveur, le code compilé et le `versionCode`. Il vérifie ensuite la signature avec `apksigner`. Un changement de certificat ou un nouvel APK sans augmentation du `versionCode` bloque la publication. Le fichier signé est conservé dans `.android-release/`. Sans `--deploy`, la signature reste locale.
+
+Avec `--deploy`, SSH transmet uniquement l’APK signé et ses métadonnées publiques. Le [script de réception](../integrations/android/receive_release.py) contrôle le transfert et la cohérence avec la version attendue, puis met à jour `.env.directory`. Il conserve une seconde copie de l’empreinte du certificat vérifiée sur le poste de signature. Le SHA-256 du **fichier** change à chaque version. Le SHA-256 du **certificat** reste fixe.
+
+**3. Sur le VPS**, après confirmation du transfert et en dehors des interventions, redémarrer la console.
 
 ```sh
 cd /srv/weremote
-chmod 755 .android-release
-chmod 644 .android-release/WeRemote-Assistance-0.4.0.apk
-sha256sum .android-release/WeRemote-Assistance-0.4.0.apk
-nano .env.directory
 ./directory.sh start
 ./directory.sh status
 ```
 
-Avec cette variable, Compose monte le répertoire en lecture seule. Le contrôleur refuse de démarrer si le fichier attendu manque, si le SHA-256 diffère, si le code compilé ne correspond pas à la version ou si le serveur configuré est incompatible. Sans la variable, la console sert le pilote. Vérifier la disparition de l’avertissement de test, télécharger le fichier et comparer de nouveau son empreinte. Pour les mises à jour, conserver le même identifiant et la même clé, augmenter le `versionCode`, puis installer sur la version précédente sans la désinstaller. Vérifier que la fiche reste identique. Pour un retour arrière du serveur, conserver le contrôleur précédent, son APK signé et son empreinte ensemble.
+Le démarrage vérifie l’APK attendu avant de remplacer le contrôleur. Compose monte le dossier en lecture seule. Sans configuration Android, la console sert le pilote. Dans **Administration → Déploiement → Android**, vérifier la disparition de l’avertissement de test et comparer le SHA-256 affiché à celui du poste de signature.
+
+**4. Sur le téléphone**, suivre le cas correspondant.
+
+- **Depuis le pilote**, installer la version de diffusion approuvée. Les deux applications ont des identifiants distincts. Une fois la nouvelle installation vérifiée, retirer l’ancienne inscription, désinstaller uniquement le pilote puis inscrire la version de diffusion une dernière fois.
+- **Depuis une version de diffusion**, ouvrir le nouvel APK, choisir **Mettre à jour** puis rouvrir WeRemote. Vérifier que la même fiche revient en ligne. En cas de refus, conserver l’application et ses données, puis contrôler la signature et le numéro de version.
+
+Pour chaque nouvelle livraison, augmenter `versionCode` et modifier `versionName` dans [build.gradle](../android/app/build.gradle). Conserver ensemble le contrôleur précédent, son APK signé et sa configuration pour pouvoir restaurer le serveur. L’inscription peut toujours expirer, être révoquée ou être effacée par une désinstallation ou un effacement des données.
 
 ## Limites et validation avant diffusion
 
 - Le contrôleur accepte une intervention active à la fois, Windows et Android confondus, toutes organisations confondues. Une session Android dure au maximum 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture du lecteur dans la console entraînent un arrêt. Refaire une demande depuis la fiche.
 - Le navigateur doit prendre en charge H.264 via WebCodecs. Un réseau lent peut retarder le flux WSS sur TCP. Les gestes associés à une image trop ancienne sont ignorés.
 - L’APK est en français. La console suit la langue du navigateur en français ou en anglais. Le service d’accessibilité dépend de la version Android, du constructeur, du mode d’installation et des règles du parc.
-- La CI sur **émulateurs Android 8 et 15** vérifie le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
+- Le [test de mise à jour](https://github.com/weaccess/weremote/actions/runs/51102351484) sur **émulateurs Android 8 et 15** installe deux versions de test successives par `adb install -r` et vérifie l’inscription simulée, la préférence de disponibilité, le certificat et une signature avec la clé du téléphone après la mise à jour. La CI vérifie aussi le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
 - Garder la console sur des réseaux d’administration restreints, appliquer les correctifs du système et tester la restauration de la base. Faire revoir les autorisations, les données personnelles et le canal de distribution. Examiner les [conditions Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) avant une publication. Android 8 est une cible de compatibilité ancienne. Privilégier des appareils encore maintenus.
 
 ## Fonctionnement et vérifications
