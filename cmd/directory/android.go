@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 // Only the hash of the out-of-band code reaches the controller. An invitation
 // belongs to one open administrator socket and can be claimed exactly once.
 type androidInvite struct {
+	call    *phoneCall
 	admin   string
 	expires time.Time
 	joined  chan *websocket.Conn
@@ -38,10 +40,17 @@ func (s *controlSlot) invite(proof string, i *androidInvite) bool {
 }
 
 func (s *controlSlot) removeInvite(proof string, expected *androidInvite) *androidInvite {
+	return s.takeInvite(proof, expected, nil)
+}
+
+func (s *controlSlot) takeInvite(proof string, expected *androidInvite, fp []byte) *androidInvite {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.invites[proof]
 	if i == nil || (expected != nil && i != expected) {
+		return nil
+	}
+	if expected == nil && i.call != nil && !bytes.Equal(i.call.fingerprint, fp) {
 		return nil
 	}
 	delete(s.invites, proof)
@@ -62,7 +71,7 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(429)
 		return
 	}
-	i := d.pilot.removeInvite(proof, nil)
+	i := d.pilot.takeInvite(proof, nil, phoneFingerprint(r))
 	if i == nil {
 		w.WriteHeader(403)
 		return
@@ -142,21 +151,34 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	defer browser.CloseNow()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	browser.SetReadLimit(65)
+	browser.SetReadLimit(512)
 	deadline, stop := context.WithTimeout(ctx, 5*time.Second)
 	kind, data, err := browser.Read(deadline)
 	stop()
-	if err != nil || kind != websocket.MessageText || len(data) != 65 || (data[0] != '4' && data[0] != '5') || !tokenRE.Match(data[1:]) {
+	if err != nil || kind != websocket.MessageText || len(data) < 65 || (data[0] != '4' && data[0] != '5') || !tokenRE.Match(data[1:65]) {
 		return
 	}
 	hevc := data[0] == '5'
-	proof := string(data[1:])
+	proof := string(data[1:65])
 	id := randomHex(16)
 	state := func(name string) bool {
 		msg, _ := json.Marshal(map[string]string{"state": name, "id": id})
 		return androidWrite(ctx, browser, websocket.MessageText, msg)
 	}
-	i := &androidInvite{p.ID, time.Now().Add(5 * time.Minute), make(chan *websocket.Conn), ctx.Done()}
+	token := sessionHash(r)
+	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan *websocket.Conn), done: ctx.Done()}
+	if len(data) > 65 {
+		if data[65] != '.' {
+			return
+		}
+		i.call = d.startPhone(ctx, p, token, id, string(data[66:]))
+		if i.call == nil {
+			state("unavailable")
+			return
+		}
+		defer i.call.end(d)
+		i.expires = time.Now().Add(45 * time.Second)
+	}
 	if !d.pilot.invite(proof, i) {
 		state("busy")
 		return
@@ -166,11 +188,13 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	if !state("waiting") {
 		return
 	}
-	token := sessionHash(r)
 	valid := func() bool {
 		check, end := context.WithTimeout(ctx, 3*time.Second)
 		defer end()
 		var ok bool
+		if i.call != nil && !i.call.valid(check, d) {
+			return false
+		}
 		return d.db.QueryRowContext(check, `SELECT EXISTS(SELECT 1`+validSession+` AND a.id=$2 AND a.tenant=$3 AND a.role<>'technician')`, token, p.ID, p.Tenant).Scan(&ok) == nil && ok
 	}
 	messages := make(chan androidMessage)
@@ -211,6 +235,9 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			if !valid() {
 				return
 			}
+			if i.call != nil && !i.call.transition(ctx, d, p.Login, false) {
+				return
+			}
 			identity, _ := json.Marshal(map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "hevc": hevc})
 			if !androidWrite(ctx, phone, websocket.MessageText, identity) || !state("connected") {
 				return
@@ -229,6 +256,9 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 					return
 				}
 				defer d.pilot.busy.Store(false)
+				if i.call != nil && !i.call.transition(ctx, d, p.Login, true) {
+					return
+				}
 				d.audit(p.ID, "android_"+mode, peerIP(r))
 				defer d.audit(p.ID, "android_end", peerIP(r))
 				defer cancel() // Disconnect both peers before recording the end of the session.

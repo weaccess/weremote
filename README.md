@@ -11,7 +11,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 - **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
 - **Prise en main** — accord local avec code unique ou mot de passe permanent activé sur le poste. Sélection d’écran, zoom, son et presse-papiers texte sur autorisation.
 - **Client Windows** — version portable ou [MSI avec service Windows](docs/windows-service.md). Avec le MSI, une seule fiche par poste et reprise automatique du bureau après déverrouillage. [Mise à jour manuelle depuis la console](docs/mises-a-jour.md).
-- **[Assistance Android 8.0+](docs/android.md)** — pilote sur invitation temporaire depuis la console HTTPS, H.265 ou H.264 à débit adaptatif, gestes autorisés pour une application et une session. APK réservé aux tests internes.
+- **[Assistance Android 8.0+](docs/android.md)** — inscription par QR ou code, assistance ponctuelle, vidéo H.265 ou H.264 adaptative et gestes avec accord local dans une application. [Signature de diffusion](docs/android.md#signer-la-version-de-diffusion) hors ligne.
 - **Vidéo Windows** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
 
 ## Déploiement
@@ -21,7 +21,7 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 | Nom DNS | Usage | Transport |
 | --- | --- | --- |
 | `remote.weaccess.pro` | Console des opérateurs | HTTPS |
-| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat Windows ou invitation Android à usage unique |
+| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat par appareil ou invitation Android ponctuelle |
 | `relay.remote.weaccess.pro` | Relais WebRTC du navigateur | TURN sur TLS, identifiants par session |
 
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).
@@ -30,6 +30,6 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 ## Développement
 
-[Pilote Android](docs/android.md) · [Guide de la console](docs/console.md) · [Branche Windows](https://github.com/weaccess/tailremote/tree/weremote) · [Intégration de TailRemote 2.4.0](docs/tailremote-2.4.0.md) · [Suivi de TailRemote](docs/audit-tailremote.md) · [Tests et laboratoires](docs/laboratoires.md)
+[Guide Android](docs/android.md) · [Guide de la console](docs/console.md) · [Branche Windows](https://github.com/weaccess/tailremote/tree/weremote) · [Intégration de TailRemote 2.4.0](docs/tailremote-2.4.0.md) · [Suivi de TailRemote](docs/audit-tailremote.md) · [Tests et laboratoires](docs/laboratoires.md)
 
 WeRemote intègre des composants de **TailRemote v2.4.0** (AGPL-3.0) et **Pion TURN** (MIT). Voir les [licences et attributions](docs/laboratoires.md#licences-des-composants).

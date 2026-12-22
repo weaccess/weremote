@@ -17,7 +17,7 @@ func TestAndroidDistribution(t *testing.T) {
 		MinSDK                          int
 		Revision, SHA256, Version, Host string
 	}
-	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.2.0" ||
+	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.3.0" ||
 		build.Host == "" || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("invalid Android manifest")
 	}

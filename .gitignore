@@ -14,3 +14,7 @@ android/.gradle/
 android/**/build/
 android/local.properties
 android/*.jks
+.android-release/
+*.p12
+*.keystore
+*.jks

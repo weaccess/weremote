@@ -1,0 +1,11 @@
+services:
+  weremote:
+    environment:
+      DIRECTORY_ANDROID_SHA256: ${DIRECTORY_ANDROID_SHA256:?Missing signed APK digest}
+    volumes:
+      - type: bind
+        source: ./.android-release
+        target: /android
+        read_only: true
+        bind:
+          create_host_path: false

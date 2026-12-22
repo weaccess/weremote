@@ -307,9 +307,12 @@
  </form>
 </dialog>
 <dialog id="invitation">
- <small>TAILREMOTE · WINDOWS X64</small>
+ <small>WEREMOTE · <span id="invitePlatform">WINDOWS X64</span></small>
  <form id="deviceForm" class="stack" autocomplete="off">
   <h2>Ajouter un poste</h2>
+  <label id="platformField" hidden>Type d’appareil
+   <select id="platform"><option value="windows">Windows x64</option><option value="android">Android 8.0+</option></select>
+  </label>
   <div class="muted">Champs facultatifs. Choisissez un site et un groupe existants ou saisissez de nouveaux noms.</div>
   <label>Alias<input id="newAlias" maxlength="64" placeholder="Nom affiché dans l’annuaire" autofocus></label>
   <label>Site<input id="newSite" maxlength="64" list="newSites"></label>
@@ -318,13 +321,26 @@
   <div id="inviteError" role="alert" hidden>Impossible de créer le code. Vérifiez les champs et réessayez.</div>
   <div class="spread"><button type="button" class="btn" data-close>Annuler</button><button id="generateCode" class="btn primary">Générer le code</button></div>
  </form>
+ <div id="phoneComplete" role="status" hidden>
+  <h2>Téléphone Android inscrit</h2>
+  <p id="registeredName"></p>
+  <p id="registeredHint">Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.</p>
+  <div class="bar"><button class="btn" data-close>Fermer</button><button class="btn primary" id="callPhone" disabled>Se connecter</button></div>
+ </div>
  <div id="deviceCode" hidden>
  <h2>Enregistrer un poste</h2>
  <div class="slot" id="assigned" hidden></div>
+ <div id="phoneInstructions" hidden>
+  <p>Dans WeRemote Assistance, scannez ce QR code ou entrez le code ci-dessous. Vérifiez l’organisation sur le téléphone avant de confirmer.</p>
+  <img id="phoneQR" alt="QR code d’inscription Android" width="216" height="216">
+  <strong id="phoneTenant"></strong>
+ </div>
+ <div id="windowsInstructions">
  <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
  <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
 
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
+ </div>
  <output id="code"></output><p id="expiry"></p>
  <div class="bar"><button class="btn" id="close">Fermer</button><button class="btn primary" id="copy">Copier le code</button></div>
  </div>
@@ -359,9 +375,10 @@
  <div class="spread"><h2 id="androidTitle">Assistance Android</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <div class="stack">
   <div class="slot" id="androidIntro">
-   <strong>Android 8.0 ou ultérieur · Pilote</strong> <span id="apkVersion"></span>
-   <p>Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.</p>
+   <strong>Android 8.0 ou ultérieur</strong> <span id="apkVersion"></span>
+   <p id="pilotWarning">Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.</p>
    <button class="btn" id="apk"><span data-i="download"></span>Télécharger l’APK</button>
+   <button class="btn primary" id="registerPhone">Inscrire un téléphone</button>
    <small id="apkHost"></small>
    <small>SHA-256</small><code id="apkDigest"></code>
    <label>Codec vidéo
@@ -372,7 +389,7 @@
    </label>
   </div>
   <p id="androidStatus" role="status"></p>
-  <button class="btn primary" id="androidCreate">Créer un code</button>
+  <button class="btn" id="androidCreate">Assistance ponctuelle sans inscription</button>
   <div id="androidInvite" class="stack" hidden>
    <code id="androidCode"></code>
    <button class="btn" id="androidCopy">Copier le code</button>

@@ -124,7 +124,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
   }
   function action(d){
     if(!d.lockedAccess && d.available && !live(d) && d.control && !inactive(d))
-      return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?t('Code unique'):t('Se connecter'))+'</span><span class="tiny">Code</span>'+icon('up')+'</button>';
+      return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?t('Code unique'):t('Se connecter'))+'</span><span class="tiny">'+(d.android?t('Ouvrir'):'Code')+'</span>'+icon('up')+'</button>';
     return '<button class="action view">'+(live(d)?t('Voir le statut'):t('Voir la fiche'))+'</button>';
   }
   function bindConnect(root,d){
@@ -159,22 +159,23 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     panel.innerHTML=`
       <div class="toprow"><h2 class="section">${t('Détail du poste')}</h2><div class="flex">${favorite(d)}
       <button id="dismiss" class="icoBtn" aria-label="${t('Fermer la fiche')}">${icon('close')}</button></div></div>
-      ${$('monitor').innerHTML}
+      ${d.android?'<div class="phoneIllustration">'+icon('phone')+'</div>':$('monitor').innerHTML}
       <h2>${esc(title(d))}</h2><div class="summary">${path}</div>
       ${d.linked && !d.lockedAccess?'<div class="info">'+icon('shield')+t('Déverrouillage activé')+'</div>':''}
       ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?t('Code unique'):t('Se connecter'))+' '+icon('up')+'</button>':''}
       ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
       ${d.lockedAccess?'<div class="info">'+icon('shield')+(!d.linked?t('Déverrouillage indisponible sur ce poste.'):!d.owner?t('Accès réservé au propriétaire.'):d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
       ${join && d.control && d.password && (!d.lockedAccess || d.lockAllowed)?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
+      ${d.android && !d.available && !inactive(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
-      ${line(t('Client Windows'),clientLabels[d.clientStatus]+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
-      ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
+      ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),clientLabels[d.clientStatus]+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
+      ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
       ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
       <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>
       ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+t('Modifier la fiche')+'</button>':''}
-      ${join && !d.lockedAccess?'<button class="side-button request" '+disabled+'>'+icon('shield')+t('Test d’accord')+'</button>':''}
+      ${join && !d.android && !d.lockedAccess?'<button class="side-button request" '+disabled+'>'+icon('shield')+t('Test d’accord')+'</button>':''}
       ${!inactive(d)?'<button class="side-button danger">'+t('Révoquer le poste')+'</button>':''}`;
     bindFavorite(panel,d);
     bindConnect(panel,d);
@@ -201,7 +202,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     const base=scopes[scope].filter(d=>(!site || d.site===site) && (!group || d.group===group)
       && (!client || d.clientStatus===client)
       && (!access || (d.available && d[access]))
-      && [d.name,d.alias,d.site,d.group,d.id].join(' ').toLocaleLowerCase(locale).includes(query));
+      && [d.name,d.alias,d.site,d.group,d.id,d.android?'Android':'Windows'].join(' ').toLocaleLowerCase(locale).includes(query));
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
@@ -238,7 +239,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       const tr=document.createElement('tr');
       tr.className='row'+(d===current?' selected':'');
       tr.innerHTML=`<td>${favorite(d)}</td>
-        <td><button class="machine"><span class="os">${icon('win')}</span><span class="name"><strong>${esc(title(d))}</strong><small>${esc(d.alias?d.name:'Windows')}</small></span></button></td>
+        <td><button class="machine"><span class="os">${icon(d.android?'phone':'win')}</span><span class="name"><strong>${esc(title(d))}</strong><small>${esc(d.alias?d.name:d.android?'Android':'Windows')}</small></span></button></td>
         <td class="place"><strong>${esc(d.site||t('Non attribué'))}</strong><small>${esc(d.group)}</small></td>
         <td>${badge(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
       tr.onclick=()=>select(d.id);

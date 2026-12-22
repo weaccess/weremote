@@ -35,6 +35,7 @@ func (d directory) cleanupSecurity() {
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		for _, q := range []string{
+			"DELETE FROM android_invitations WHERE expires<=now()",
 			"DELETE FROM security_events WHERE occurred < now()-interval '30 days'",
 			"DELETE FROM password_resets WHERE expires<=now()",
 			"DELETE FROM signin_limits WHERE expires<=now()",

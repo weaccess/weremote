@@ -1,0 +1,77 @@
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestReleasePin(t *testing.T) {
+	dir := t.TempDir()
+	d := directory{shared: &sharedPort{agent: "directory.remote.weaccess.pro", port: "443"}}
+	if d.configureAndroidRelease(dir, "") != nil || d.androidManifest != nil {
+		t.Fatal("unexpected override")
+	}
+	var build struct{ Version, SHA256, ReleaseDex string }
+	if json.Unmarshal(androidBuild, &build) != nil || !tokenRE.MatchString(build.ReleaseDex) {
+		t.Fatal("missing dex hash")
+	}
+	name := filepath.Join(dir, "WeRemote-Assistance-"+build.Version+".apk")
+	pilot, _ := assets.ReadFile("web/WeRemote-Assistance.apk")
+	if err := os.WriteFile(name, pilot, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, pin := range []string{"bad", randomHex(32), build.SHA256} {
+		if d.configureAndroidRelease(dir, pin) == nil {
+			t.Fatal("untrusted package accepted")
+		}
+	}
+	bad := append(pilot, 1)
+	if err := os.WriteFile(name, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if d.configureAndroidRelease(dir, hex.EncodeToString(digest(bad))) == nil {
+		t.Fatal("wrong build pinned")
+	}
+}
+
+func TestOfflineSignedRelease(t *testing.T) {
+	dir := os.Getenv("WEREMOTE_TEST_SIGNED_DIR")
+	if dir == "" {
+		t.Skip("requires a locally signed release")
+	}
+	var build struct{ Version, Host string }
+	if err := json.Unmarshal(androidBuild, &build); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "WeRemote-Assistance-"+build.Version+".apk")
+	apk, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := hex.EncodeToString(digest(apk))
+	d := directory{shared: &sharedPort{agent: "other.example", port: "443"}}
+	if d.configureAndroidRelease(dir, pin) == nil {
+		t.Fatal("wrong host")
+	}
+	d.shared.agent = build.Host
+	if err := d.configureAndroidRelease(dir, pin); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Release bool
+		SHA256  string
+	}
+	if json.Unmarshal(d.androidManifest, &result) != nil || !result.Release || result.SHA256 != pin {
+		t.Fatal("wrong published manifest")
+	}
+	rec := httptest.NewRecorder()
+	d.androidPackage(rec, httptest.NewRequest("GET", "/api/android-package", nil), "")
+	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), apk) {
+		t.Fatal("wrong download")
+	}
+}

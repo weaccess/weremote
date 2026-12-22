@@ -211,7 +211,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.2.0'
+    assert page.text_content('#apkVersion')=='0.3.0'
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
             '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
@@ -324,11 +324,125 @@ def check_android(page, public, tls, call, a):
     print('PASS: Android APK, HEVC fallback, AVC IDR and delta, feedback, app-specific gestures, view-only mode, replay and disconnect')
 
 
+def check_registered_phone(browser,origin,public,clients,call,admin,other):
+    import io
+    import socket
+    import zxingcpp
+    from PIL import Image
+    from websockets.sync.client import connect
+    from websockets.exceptions import ConnectionClosed, InvalidStatus
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    page=browser.new_page(locale='fr-FR')
+    page.set_default_timeout(6000)
+    page.context.add_cookies([dict(name='__Host-weremote',value=admin,url=origin+'/',secure=True,httpOnly=True,sameSite='Strict')])
+    page.goto(origin)
+    page.click('#android')
+    page.click('#registerPhone')
+    assert page.input_value('#platform')=='android'
+    page.fill('#newAlias','Téléphone test')
+    page.fill('#newSite','Lille')
+    page.fill('#newGroup','Support')
+    page.click('#generateCode')
+    page.wait_for_selector('#phoneQR:visible')
+    raw=page.text_content('#code')
+    assert re.fullmatch('WR(-[A-HJ-NP-Z2-9]{4}){4}',raw)
+    qr=zxingcpp.read_barcode(Image.open(io.BytesIO(page.locator('#phoneQR').screenshot())))
+    assert qr and qr.text==raw
+    key=hashlib.sha256(('WeRemote Android enroll v1 '+raw.replace('-','')).encode()).hexdigest()
+    assert call('POST','/v1/android/preview',key,0)[0]==401
+    assert call('POST','/v1/enroll',key,5,b'windows')[0]==403
+    assert call('POST','/v1/android/preview',key,5)[1]['organization']=='phones'
+    assert not call('GET','/api/devices',admin)[1]['devices']
+    assert call('POST','/v1/android/enroll',key,5,b'Android-Pixel')[0]==200
+    assert call('POST','/v1/android/enroll',key,6,b'Android-replay')[0]==403
+    assert call('POST','/v1/presence',client=5)[0]==403
+    record=call('GET','/api/devices',admin)[1]['devices'][0]
+    assert record['state']=='offline' and record['android'] and record['alias']=='Téléphone test'
+    assert record['site']=='Lille' and record['group']=='Support'
+    device=record['id']
+    assert all(row['id']!=device for row in call('GET','/api/devices',other)[1]['devices'])
+    assert call('POST','/api/devices/'+device+'/revoke',other)[0]==404
+    private=ec.generate_private_key(ec.SECP256R1())
+    pub=private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+    def ready():
+        return call('POST','/v1/android/ready',client=5,body=pub)
+    assert call('POST','/v1/android/ready',client=6,body=pub)[0]==410
+    assert call('POST','/v1/android/ready',client=5,body=b'invalid')[0]==400
+    assert ready()[0]==200
+    assert call('POST','/api/devices/'+device+'/requests',admin)[0]==409
+    page.wait_for_selector('#phoneComplete:visible')
+    assert page.text_content('#code')=='' and page.get_attribute('#phoneQR','src') is None
+    assert 'Téléphone test' in page.text_content('#registeredName')
+    page.click('#callPhone')
+    page.wait_for_selector('#androidStatus:has-text("Demande envoyée")')
+    assert page.is_hidden('#androidCode')
+    peer=serialization.load_der_public_key(base64.b64decode(ready()[1]['peer']))
+    digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),peer)).digest()
+    code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
+    proof=hashlib.sha256(b'WeRemote Android v2 '+code).hexdigest()
+    def phone(index):
+        return connect(f'wss://directory.remote.test:{public}/v1/android/assist',
+                       sock=socket.create_connection(('127.0.0.1',public)),ssl=clients[index],
+                       proxy=None,compression=None,close_timeout=1,additional_headers={'Authorization':'Bearer '+proof})
+    for index in (0,6):
+        try:
+            with phone(index):
+                raise AssertionError('missing or wrong certificate accepted')
+        except InvalidStatus as e:
+            assert e.response.status_code==403
+    with phone(5) as ws:
+        invitation=json.loads(ws.recv(timeout=4))
+        assert invitation['organization']=='phones' and invitation['operator']=='admin@phones.example'
+        assert call('GET','/api/history',admin)[1]==[]
+        ws.send('view')
+        prk=hmac.digest(invitation['id'].encode(),code,'sha256')
+        cipher=AESGCM(hmac.digest(prk,b'WeRemote Android v2 frames\x01','sha256'))
+        first=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=blue:size=208x304:rate=30',
+            '-frames:v','1','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency','-f','h264','-'])
+        ws.send(cipher.encrypt((1).to_bytes(12,'big'),struct.pack('>BBBI',0,4,3,1600000)+first,None))
+        page.wait_for_selector('#androidScreen:visible')
+        assert len(ws.recv(timeout=3))==25
+        assert call('GET','/api/history',admin)[1][0]['active']
+        assert call('POST','/api/devices/'+device+'/revoke',admin)[0]==204
+        try:
+            ws.recv(timeout=9)
+            raise AssertionError('revocation did not stop the session')
+        except ConnectionClosed:
+            pass
+    assert ready()[0]==410
+    assert call('GET','/api/devices',admin)[1]['devices'][0]['state']=='revoked'
+    page.close()
+    def invitation_proof():
+        status, invite=call('POST','/api/android-invitations',admin)
+        assert status==200
+        normalized=invite['code'].replace('-','')
+        return hashlib.sha256(('WeRemote Android enroll v1 '+normalized).encode()).hexdigest()
+
+    # Revoked certificate cannot be re-used or consume another invitation.
+    token=invitation_proof()
+    assert call('POST','/v1/android/enroll',token,5,b'Android-old')[0]==409
+    assert call('POST','/v1/android/enroll',token,6,b'Android-new')[0]==200
+    assert call('POST','/v1/android/ready',client=6,body=pub)[0]==200
+    assert call('POST','/v1/android/unlink',client=6)[0]==204
+    assert call('POST','/v1/android/ready',client=6,body=pub)[0]==410
+
+    token=invitation_proof()
+    assert call('POST','/v1/android/preview',token,6)[0]==200
+    assert call('POST','/api/auth/logout',admin,body=b'{}',extra={'Content-Type':'application/json'})[0]==204
+    assert call('POST','/v1/android/preview',token,6)[0]==403
+    assert call('POST','/v1/android/enroll',token,6,b'No-session')[0]==403
+    print('PASS: Android local unlink, revoked certificate, pending invitation invalidated on logout')
+    print('PASS: phone enrollment QR read from Chromium, certificate, tenant and session binding, AVC, history, live revocation')
+
+
 def check(folder, compose, env):
     import socket
     server, _ = certificate(folder, 'server')
     clients = []
-    for i in range(5):
+    for i in range(7):
         ctx = ssl.create_default_context(cafile=str(server))
         if i:
             ctx.load_cert_chain(*certificate(folder, str(i)))
@@ -800,6 +914,7 @@ def check(folder, compose, env):
             standby=signup('alpha','second',join_token(a,'alpha','second'))
         launch={}
         if os.getenv('WEREMOTE_SHARED_TEST'):
+            phones=signup('phones')
             shared=True
             if os.getenv('WEREMOTE_SHARED_TEST') == '443':
                 public = 443
@@ -933,6 +1048,7 @@ def check(folder, compose, env):
         page.wait_for_selector('#directory:visible')
         if shared:
             check_android(page,public,clients[0],call,a)
+            check_registered_phone(browser,origin,public,clients,call,phones,a)
             ready()
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect

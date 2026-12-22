@@ -81,6 +81,9 @@ func main() {
 		}
 		names = d.shared.names()
 	}
+	if err := d.configureAndroidRelease("/android", os.Getenv("DIRECTORY_ANDROID_SHA256")); err != nil {
+		log.Fatal(err)
+	}
 	if host != "" && os.Getenv("DIRECTORY_USE_PEM") != "true" {
 		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(names...), Cache: autocert.DirCache("/data/acme")}
 		config = m.TLSConfig()

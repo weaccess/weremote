@@ -33,10 +33,12 @@ var windowsBuild json.RawMessage
 var assets embed.FS
 
 type directory struct {
-	shared   *sharedPort
-	db       *sql.DB
-	pilot    *controlSlot
-	accounts *authService
+	shared          *sharedPort
+	db              *sql.DB
+	pilot           *controlSlot
+	accounts        *authService
+	androidAPK      []byte
+	androidManifest json.RawMessage
 }
 
 var (
@@ -87,6 +89,8 @@ func clientRevision(r *http.Request) string {
 }
 
 type device struct {
+	Android        bool   `json:"android,omitempty"`
+	AndroidKey     []byte `json:"androidKey,omitempty"`
 	LockedAccess   bool   `json:"lockedAccess,omitempty"`
 	LockPhase      string `json:"lockPhase,omitempty"`
 	Linked         bool   `json:"linked,omitempty"`
@@ -107,9 +111,11 @@ type device struct {
 }
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
-	rows, err := d.db.QueryContext(r.Context(), `SELECT screen_locked,lock_phase,service_fp IS NOT NULL,client_revision, id, hostname, alias, site, team, favorite,
+	rows, err := d.db.QueryContext(r.Context(), `SELECT android, CASE WHEN android AND ready_until>now() AND revoked IS NULL AND expires>now() AND $2<>'technician' THEN android_key END,
+ screen_locked,lock_phase,service_fp IS NOT NULL,client_revision, id, hostname, alias, site, team, favorite,
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
+      WHEN android THEN CASE WHEN ready_until>now() THEN 'online' ELSE 'offline' END
       WHEN last_seen > now()-interval '45 seconds' THEN 'online'
       ELSE 'offline' END, last_seen,expires,
  coalesce(ready_until>now() AND (NOT screen_locked OR ($5 AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
@@ -125,8 +131,12 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
+		if internal(w, rows.Scan(&dev.Android, &dev.AndroidKey, &dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
+		}
+		if dev.Android && current(r).Role == "technician" {
+			dev.Control = false
+			dev.Available = false
 		}
 		devices = append(devices, dev)
 	}
@@ -134,6 +144,9 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		var android json.RawMessage
 		if d.shared != nil && current(r).Role != "technician" {
 			android = androidBuild
+			if d.androidManifest != nil {
+				android = d.androidManifest
+			}
 		}
 		reply(w, map[string]any{"tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
@@ -160,16 +173,9 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
 	mux.HandleFunc("GET /api/history", auth(d.history))
+	mux.HandleFunc("POST /api/android-invitations", auth(d.phoneInvitation))
 	mux.HandleFunc("GET /android/assist", auth(d.androidOperator))
-	mux.HandleFunc("GET /api/android-package", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
-		if d.shared == nil {
-			w.WriteHeader(404)
-			return
-		}
-		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-Assistance.apk"`)
-		http.ServeFileFS(w, r, assets, "web/WeRemote-Assistance.apk")
-	}))
+	mux.HandleFunc("GET /api/android-package", auth(d.androidPackage))
 	mux.HandleFunc("GET /api/installer", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-x64.msi"`)
@@ -228,7 +234,7 @@ func (d directory) admin() http.Handler {
 		reply(w, map[string]any{"code": code, "expires": until})
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
-		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), service_fp=NULL,lock_until=NULL,ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)
+		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), android_key=NULL,android_peer=NULL,service_fp=NULL,lock_until=NULL,ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)
 		if internal(w, err) {
 			return
 		}
@@ -261,6 +267,7 @@ func (d directory) admin() http.Handler {
 
 func (d directory) public() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/android/{action}", d.phone)
 	mux.HandleFunc("POST /v1/enroll", d.enroll)
 	mux.HandleFunc("POST /v1/lock-availability", d.lockAvailability)
 	mux.HandleFunc("POST /v1/presence", d.presence)

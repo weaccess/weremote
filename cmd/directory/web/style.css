@@ -447,3 +447,8 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #androidScreen{align-self:center;max-width:100%;max-height:max(110px,calc(95dvh - 255px));width:auto;height:auto;object-fit:contain;display:block;background:#10131a;touch-action:none}
 #androidScreen.touch{cursor:crosshair}
 #androidEnd{color:var(--link)}
+#phoneQR{display:block;max-width:100%;height:auto;margin:8px auto;border-radius:10px;image-rendering:pixelated}
+#phoneTenant{display:block;text-align:center;color:var(--link)}
+#registerPhone{margin-top:8px}
+.phoneIllustration{height:100px;display:grid;place-items:center;background:var(--tint);border-radius:14px;color:var(--link);font-size:52px}
+#invitation:has(#phoneInstructions:not([hidden])) #code{font-size:18px;text-align:center;user-select:all}

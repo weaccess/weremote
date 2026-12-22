@@ -1,6 +1,18 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Type d’appareil": "Device type",
+  "Inscrire un téléphone": "Register a phone",
+  "Assistance ponctuelle sans inscription": "One-time support without registration",
+  "Android 8.0 ou ultérieur": "Android 8.0 or later",
+  "QR code d’inscription Android": "Android registration QR code",
+  "Dans WeRemote Assistance, scannez ce QR code ou entrez le code ci-dessous. Vérifiez l’organisation sur le téléphone avant de confirmer.": "Scan this QR code or enter the code below in WeRemote Assistance. Check the organization on the phone before confirming.",
+  "Téléphone indisponible. Actualisez la fiche et réessayez.": "Phone unavailable. Refresh the device and try again.",
+  "Demande envoyée. Gardez WeRemote ouvert sur le téléphone.": "Request sent. Keep WeRemote open on the phone.",
+  "Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.": "Open WeRemote Assistance on the phone to make it available.",
+  "Invitation Android à l’inscription": "Android enrollment invitation",
+  "Téléphone Android inscrit": "Android phone registered",
+  "Ouvrir": "Open",
   "Assistance Android": "Android support",
   "Android 8.0 ou ultérieur · Pilote": "Android 8.0 or later · Pilot",
   "Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.": "Testing only. Send the APK to the customer through a trusted channel.",

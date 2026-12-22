@@ -1,16 +1,10 @@
 # Dépanner un téléphone Android depuis WeRemote
 
-Ce pilote vise une intervention ponctuelle en présence du client à partir d’**Android 8.0 (API 26)**. Il ne crée ni compte client ni fiche permanente. Le client voit l’organisation et l’adresse du demandeur avant de partager son écran. Le client peut autoriser une seule fois les gestes pour l’application de son choix. La lecture seule reste le choix par défaut.
+À partir d’**Android 8.0**, vous pouvez inscrire le téléphone dans l’annuaire ou lancer une assistance ponctuelle. L’inscription évite de transmettre un code à chaque intervention. **Le client reste présent et autorise chaque partage.** La lecture seule est activée par défaut.
 
-**Essais internes uniquement.** L’APK porte une signature de développement temporaire. Réserver les premiers essais à des téléphones de test, sans données personnelles. Android 8 est une cible de compatibilité ancienne. Privilégier un appareil qui reçoit encore les correctifs de sécurité.
+## Mettre à jour la console et le téléphone
 
-**Mise à jour 0.2.0** — Désinstaller le pilote 0.1.0 avant d’installer ce nouvel APK. La signature de test change et la console attend le protocole vidéo v2. Les clients Windows ne changent pas.
-
-L’[essai de la version 0.2.0 sur émulateur Android 8.0](https://github.com/weaccess/weremote/actions/runs/51078180430) a vérifié l’installation, le démarrage et la production d’une image clé H.264 avec MediaCodec sur une surface de test. La capture complète, les gestes et l’encodage matériel HEVC sont à vérifier sur téléphone physique.
-
-## Mettre à jour la console
-
-Le pilote requiert [la console HTTPS sur le port partagé](port-partage.md). Avec la configuration WeAccess déjà en place, attendre la fin des interventions puis exécuter sur le VPS
+La version 0.3.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
 cd /srv/weremote
@@ -19,24 +13,39 @@ git pull --ff-only
 ./directory.sh status
 ```
 
-Aucun nouveau port, compte VPS, certificat d’appareil ou service supplémentaire. La console reste soumise à la liste des IP autorisées. Le téléphone doit pouvoir joindre `directory.remote.weaccess.pro` en WebSocket sécurisé sur TCP 443, y compris depuis le réseau mobile. Il ne doit pas être ajouté à la liste des IP de la console.
+Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port supplémentaire à ouvrir. Le téléphone rejoint `directory.remote.weaccess.pro` en HTTPS et WSS sur TCP 443. La liste des IP autorisées de la console reste réservée aux opérateurs. L’application ne requiert aucun compte utilisateur WeRemote sur le téléphone.
 
-## Faire un premier essai
+1. Recharger [remote.weaccess.pro](https://remote.weaccess.pro) dans Chrome ou Edge. Utiliser un compte propriétaire ou administrateur. Les techniciens limités à un site ne peuvent pas lancer d’assistance Android.
+2. Choisir **Administration → Assistance Android → Télécharger l’APK**. La console vérifie le SHA-256 du paquet. Transmettre le fichier au téléphone par un canal de confiance et vérifier son empreinte sur l’appareil de destination.
+3. **Pour les tests internes**, désinstaller l’ancien pilote 0.2.0 avant d’installer le pilote 0.3.0. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
 
-1. Depuis un compte propriétaire ou administrateur, ouvrir **Administration → Assistance Android** sur [remote.weaccess.pro](https://remote.weaccess.pro). Les techniciens limités à un site n’ont pas accès à ces téléphones sans site.
-2. Télécharger **WeRemote-Assistance.apk**. La console vérifie le SHA-256 du paquet. Transmettre le fichier au téléphone de test par un canal de confiance. Vérifier son empreinte après transfert. Respecter les restrictions d’installation du téléphone.
-3. Quand le client est prêt, cliquer sur **Créer un code** et lui transmettre les six groupes de quatre caractères par un canal privé convenu avec lui. Ne jamais conserver le code dans un ticket. L’invitation expire après cinq minutes et disparaît à la première connexion.
-4. Le client ouvre **WeRemote Assistance**, saisit ou colle le code et choisit **Vérifier le code**. Il vérifie l’organisation et l’adresse e-mail. Si elles sont inattendues, il arrête la session. Il dispose de deux minutes pour autoriser le partage.
-5. Pour le premier essai, laisser les gestes décochés. Le client autorise les notifications, masque les notifications privées, ferme ses applications sensibles et appuie sur **Partager mon écran**. Il confirme dans l’application puis dans la fenêtre Android. Il ouvre ensuite l’application à dépanner. L’écran de WeRemote et les fenêtres protégées peuvent apparaître en noir.
-6. Fermer le partage par **Arrêter** dans la notification ou par **Terminer l’assistance** dans la console. L’ancien code doit être inutilisable. Vérifier les événements dans le journal de sécurité.
+## Inscrire un téléphone
+
+1. Dans **Ajouter un poste**, choisir **Android 8.0+**, ou cliquer sur **Inscrire un téléphone** dans **Assistance Android**. Saisir si besoin un alias, un site et un groupe. Cliquer sur **Générer le code**.
+2. Le client ouvre **WeRemote Assistance → Scanner un QR code** et autorise la caméra. Sans caméra, saisir le code de la forme `WR-XXXX-XXXX-XXXX-XXXX` et toucher **Vérifier le code**. Le QR contient uniquement le même code. Le traiter comme un secret, sans capture ni copie dans un ticket.
+3. Le client vérifie l’organisation, l’adresse du demandeur et l’alias, puis choisit **Inscrire**. L’invitation est à usage unique et expire après dix minutes ou à la fermeture de la session Web du demandeur. Fermer uniquement la boîte de dialogue ne révoque pas le code.
+4. La console masque le QR et affiche la fiche. Le téléphone indique **En ligne**. Garder l’application ouverte pendant l’attente. Dans la confirmation ou dans la fiche de l’annuaire, cliquer sur **Se connecter**.
+5. Le téléphone reçoit la demande en général sous cinq secondes. Il doit la recevoir sous 45 secondes. Le client dispose ensuite de deux minutes pour autoriser le partage. **L’inscription seule ne permet ni image ni geste.**
+
+La présence est renouvelée toutes les cinq secondes au premier plan. Une fois l’application fermée hors partage, la disponibilité expire sous vingt secondes, auxquelles peut s’ajouter le délai d’actualisation de la console. Rouvrir l’application suffit pour les interventions suivantes. Aucun service d’attente au démarrage et aucun accès sans accord.
+
+Pour dissocier le téléphone, choisir **Retirer ce téléphone** dans l’application connectée, ou révoquer sa fiche dans la console. La révocation est contrôlée pendant le partage, toutes les cinq secondes. Après une réinstallation, une perte du téléphone ou un changement du pilote vers la version de diffusion, révoquer l’ancienne fiche avant toute nouvelle inscription. L’inscription est valable au maximum un an et dans la limite de la validité du certificat.
+
+## Assistance ponctuelle sans inscription
+
+Sur un téléphone non inscrit, choisir **Assistance Android → Assistance ponctuelle sans inscription** dans la console. Transmettre en privé les six groupes de quatre caractères au client. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
+
+## Partager et arrêter
+
+Le client vérifie l’identité de l’opérateur, masque ses notifications privées et ferme les applications sensibles. Pour un premier essai, laisser les gestes décochés. Il autorise les notifications, appuie sur **Partager mon écran**, confirme dans WeRemote puis dans la fenêtre Android. Les écrans protégés peuvent apparaître en noir. L’arrêt est disponible dans la notification et via **Terminer l’assistance** dans la console.
 
 ### Autoriser les gestes pour une session
 
-1. Recommencer avec un nouveau code. Avant de partager, le client coche **Autoriser les gestes dans une application pour cette session**. Il choisit une application installée par l’utilisateur dans la liste locale. Les applications système sont exclues.
+1. Lancer une nouvelle demande depuis la fiche ou une nouvelle invitation ponctuelle. Avant de partager, le client coche **Autoriser les gestes dans une application pour cette session**. Il choisit une application installée par l’utilisateur dans la liste locale. Les applications système sont exclues.
 2. Si Android le permet, il active **WeRemote · Gestes assistés** dans les réglages d’accessibilité et revient à WeRemote. Si ce service est bloqué, décocher les gestes et guider le client oralement. Respecter les restrictions de l’appareil.
 3. Il vérifie l’adresse du support et l’application retenue puis donne son accord dans WeRemote. Android demande encore ses autorisations de projection et de notification. **L’écran entier reste visible**, y compris lorsque le client change d’application. Le client ouvre lui-même l’application choisie.
 4. Attendre **Contrôle autorisé** dans la console. L’opérateur peut cliquer ou faire glisser sans nouvelle confirmation. Les gestes sont suspendus hors de l’application choisie. Vérifier la suspension en revenant à l’écran d’accueil, puis la reprise en rouvrant l’application.
-5. Pour retirer l’accord, le client appuie sur **Arrêter** dans la notification. Un changement d’application cible exige une nouvelle invitation. Arrêter la session avant toute saisie confidentielle, validation de paiement ou autre opération sensible.
+5. Pour retirer l’accord, le client appuie sur **Arrêter** dans la notification. Un changement d’application cible exige une nouvelle demande. Arrêter la session avant toute saisie confidentielle, validation de paiement ou autre opération sensible.
 
 Le service vérifie le nom du paquet signalé par les événements d’accessibilité et l’ancienneté de l’image affichée. La détection des fenêtres peut varier selon le constructeur, les fenêtres flottantes ou le mode multi-fenêtre. Utiliser une application en plein écran pour le test. Le filtrage ne garantit pas la confidentialité du contenu visible. Les bords de l’écran sont réservés aux commandes locales.
 
@@ -44,30 +53,77 @@ La fin de session demande la désactivation du service d’accessibilité. Véri
 
 ## Vérifier la vidéo
 
-La console privilégie **H.265** en mode automatique si WebCodecs annonce le décodage HEVC et si le téléphone dispose d’un encodeur matériel compatible. En cas d’indisponibilité ou d’erreur de décodage HEVC, le téléphone repasse à **H.264** sans redemander la projection. H.264 privilégie le matériel puis accepte un encodeur logiciel. Pour comparer, sélectionner **H.264** avant de créer un second code.
+La console privilégie **H.265** en mode automatique si WebCodecs annonce le décodage HEVC et si le téléphone dispose d’un encodeur matériel compatible. En cas d’indisponibilité ou d’erreur de décodage HEVC, le téléphone repasse à **H.264** sans redemander la projection. H.264 privilégie le matériel puis accepte un encodeur logiciel. Pour comparer, sélectionner **H.264** avant de lancer une autre demande.
 
 La ligne au-dessus de l’écran affiche le codec utilisé, le type d’encodeur du téléphone, la résolution et le débit cible. Sous Android 8 et 9, le type d’encodeur est estimé d’après son nom. À partir d’Android 10, il est signalé par Android. La disponibilité du H.265 côté navigateur dépend aussi du système, du GPU et de ses pilotes.
 
 MediaCodec reçoit directement la surface capturée. La cible est de 30 images/s pendant le mouvement, avec un grand côté limité à 1 280 pixels. La cadence réelle dépend de l’encodeur et du contenu. Le débit démarre à 1,6 Mbit/s et évolue entre 350 kbit/s et 4 Mbit/s selon la file d’envoi, le délai de retour des images décodées et la charge du décodeur. Si l’encodeur refuse les changements, la console signale un débit fixe. La cible affichée peut différer du débit mesuré. Comparer un défilement en Wi-Fi et sur réseau mobile.
 
-## Limites du pilote
+## Signer la version de diffusion
 
-- Une seule intervention active par contrôleur, Windows et Android confondus. La limite Android est de 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture de la fenêtre d’assistance entraînent un arrêt. Recommencer avec une nouvelle invitation.
+L’[archive de diffusion](../android/distribution/unsigned.json) provient de la même [compilation 0.3.0](https://github.com/weaccess/weremote/actions/runs/51083389560) que le pilote. Elle contient un APK non signé et non débogable. La clé de signature de l’éditeur est indépendante des clés créées par chaque téléphone. Elle reste sur un poste de signature de confiance, hors du dépôt, du VPS et de la CI.
+
+Sur un poste Linux de confiance avec une copie vérifiée du dépôt, installer Python 3, le JDK et les outils Android. Si l’organisation possède déjà une clé pour `pro.weaccess.assist`, la réutiliser. Sinon, **une seule fois**, créer la clé et sauvegarder le fichier et son mot de passe séparément, dans des emplacements protégés. Les mots de passe sont demandés de manière interactive.
+
+```sh
+sudo apt install default-jdk-headless apksigner python3
+umask 077
+mkdir -p "$HOME/.weremote-signing"
+keytool -genkeypair -storetype PKCS12 -keyalg RSA -keysize 3072 \
+  -validity 10000 -alias weremote -dname "CN=WeAccess" \
+  -keystore "$HOME/.weremote-signing/android.p12"
+```
+
+À chaque version, depuis la racine du dépôt, contrôler la révision Git et les empreintes des archives avec les résultats de la CI. Puis signer hors ligne.
+
+```sh
+python3 integrations/android/sign_release.py "$HOME/.weremote-signing/android.p12"
+```
+
+Le [script](../integrations/android/sign_release.py) vérifie l’archive, l’identifiant, l’hôte et le code compilé avant la signature. Il lance ensuite `apksigner verify`. Conserver l’empreinte du **certificat de signature** pour comparaison aux futures versions. La dernière ligne `DIRECTORY_ANDROID_SHA256=…` contient l’empreinte du **fichier APK**, différente à chaque livraison.
+
+Sur le VPS, créer le répertoire de diffusion. Depuis le poste de signature, transférer uniquement le fichier `.android-release/WeRemote-Assistance-0.3.0.apk` vers ce répertoire via un canal authentifié. Ne jamais envoyer le fichier PKCS12.
+
+```sh
+cd /srv/weremote
+install -d -m 755 .android-release
+```
+
+Après transfert, vérifier les droits pour l’UID 10001 du conteneur et comparer la somme avec celle du poste de signature. Ajouter ou remplacer l’unique ligne `DIRECTORY_ANDROID_SHA256=…` dans `.env.directory`, sans espace ni guillemets, puis redémarrer.
+
+```sh
+cd /srv/weremote
+chmod 755 .android-release
+chmod 644 .android-release/WeRemote-Assistance-0.3.0.apk
+sha256sum .android-release/WeRemote-Assistance-0.3.0.apk
+nano .env.directory
+./directory.sh start
+./directory.sh status
+```
+
+Avec cette variable, Compose monte le répertoire en lecture seule. Le contrôleur refuse de démarrer si le fichier attendu manque, si le SHA-256 diffère, si le code compilé ne correspond pas à la version ou si le serveur configuré est incompatible. Sans la variable, la console sert le pilote. Vérifier la disparition de l’avertissement de test, télécharger le fichier et comparer de nouveau son empreinte. Pour les mises à jour, conserver le même identifiant et la même clé, augmenter le `versionCode`, puis installer sur la version précédente sans la désinstaller. Vérifier que la fiche reste identique. Pour un retour arrière du serveur, conserver le contrôleur précédent, son APK signé et son empreinte ensemble.
+
+## Limites et validation avant diffusion
+
+- Le contrôleur accepte une intervention active à la fois, Windows et Android confondus, toutes organisations confondues. Une session Android dure au maximum 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture de la fenêtre d’assistance entraînent un arrêt. Refaire une demande depuis la fiche.
 - Le navigateur doit prendre en charge H.264 via WebCodecs. Un réseau lent peut retarder le flux WSS sur TCP. Les gestes associés à une image trop ancienne sont ignorés.
 - L’APK est en français. La console suit la langue du navigateur en français ou en anglais. Le service d’accessibilité dépend de la version Android, du constructeur, du mode d’installation et des règles du parc.
-- Avant diffusion aux clients, vérifier sur des appareils physiques Android 8 et récents, d’abord en Wi-Fi puis sur réseau mobile. Tester l’accord, le refus, les gestes et leur précision, la notification d’arrêt, la révocation de session, les coupures réseau et les écrans protégés. Examiner la confidentialité et les [conditions Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) pour l’accessibilité. Préparer une clé de signature durable et une distribution maîtrisée. Une compilation signée avec une autre clé exige de désinstaller le pilote précédent.
+- La CI sur **émulateur Android 8** vérifie le décodage QR, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
+- Garder la console sur des réseaux d’administration restreints, appliquer les correctifs du système et tester la restauration de la base. Faire revoir les autorisations, les données personnelles et le canal de distribution. Examiner les [conditions Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) avant une publication. Android 8 est une cible de compatibilité ancienne. Privilégier des appareils encore maintenus.
 
 ## Fonctionnement et vérifications
 
-Le navigateur crée un code aléatoire de 120 bits. Le contrôleur ne reçoit que son empreinte et conserve l’invitation en mémoire. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Seule la route `GET /v1/android/assist` du nom principal des agents accepte le code Android sans certificat client. Les routes Windows conservent leur authentification.
+**Inscription.** Le [contrôleur](../cmd/directory/phones.go) génère 80 bits aléatoires et produit le QR localement. Seule une empreinte de l’invitation est conservée en base, avec l’organisation, la session de l’administrateur et les champs de la fiche. Une transaction inscrit le téléphone et consomme l’invitation. L’APK crée une clé P-256 dans Android Keystore. L’empreinte du certificat est liée à l’organisation, dans un espace distinct des agents Windows. Le code ou QR ne peut pas changer le serveur de destination.
+
+**Session.** Avec une fiche, le navigateur et le téléphone échangent des clés publiques éphémères P-256 via l’annuaire et dérivent le secret de session par ECDH. Le téléphone présente aussi le certificat enregistré. La confiance dans l’annuaire pour l’association des clés est nécessaire. En assistance ponctuelle, le navigateur crée un code aléatoire de 120 bits et transmet son empreinte au contrôleur, qui conserve l’invitation en mémoire. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Seule la route `GET /v1/android/assist` du nom principal des agents accepte le code temporaire sans certificat client.
 
 Le [client Android](../android/app/src/main/java/pro/weaccess/assist/) utilise [MediaProjection](https://developer.android.com/media/grow/media-projection) et un service de premier plan. Le [lecteur](../cmd/directory/web/android.js) et le téléphone dérivent trois clés avec HKDF-SHA-256 à partir du code et de l’identifiant de session. Les images vidéo, retours de décodage et gestes sont chiffrés séparément par AES-256-GCM avec compteurs ordonnés. Le [contrôleur](../cmd/directory/android.go) relaie les messages sans les enregistrer. Il connaît les identités et le mode de partage. Le navigateur doit faire confiance au code Web servi par la console. Les événements du journal comprennent l’opérateur, son IP et le type d’intervention.
 
-Le [workflow Android](../.github/workflows/android.yml) compile avec Java 17, Gradle 8.13 et le SDK 36. Il vérifie les tests unitaires, Android Lint, la signature APK, le niveau minimal et le lancement sous Android 8.0. Pour un autre domaine, reconstruire avec `gradle -p android :app:assemblePilot -PdirectoryHost=directory.exemple.fr`. L’hôte de l’APK fourni est fixé à la compilation. Vérifier la provenance du paquet, le nom d’hôte, la signature et le SHA-256 avant de l’intégrer. Le script [package_console.py](../integrations/android/package_console.py) vérifie l’empreinte de l’archive GitHub Actions et extrait l’APK avec son manifeste pour la console.
+Le [workflow Android](../.github/workflows/android.yml) compile avec Java 17, Gradle 8.13 et le SDK 36. Il vérifie les tests unitaires, Android Lint, la signature APK, le niveau minimal et le lancement sous Android 8.0. Pour un autre domaine, reconstruire avec `gradle -p android :app:assemblePilot :app:assembleRelease -PdirectoryHost=directory.exemple.fr`. L’hôte de l’APK fourni est fixé à la compilation. Vérifier la provenance du paquet, le nom d’hôte, la signature et le SHA-256 avant de l’intégrer. Le script [package_console.py](../integrations/android/package_console.py) vérifie les empreintes des deux archives GitHub Actions et prépare les fichiers de la console et du poste de signature.
 
-L’application s’appuie sur [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio) et la bibliothèque standard [Kotlin](https://github.com/JetBrains/kotlin), sous licence Apache 2.0. Prévoir les licences et mentions de ces dépendances avec toute distribution.
+L’application s’appuie sur [ZXing](https://github.com/zxing/zxing), [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded), [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio) et la bibliothèque standard [Kotlin](https://github.com/JetBrains/kotlin), sous licence Apache 2.0. Prévoir les licences et mentions de ces dépendances avec toute distribution.
 
-Le test suivant utilise PostgreSQL, Chromium, des certificats de laboratoire et un téléphone **simulé**. Il utilise FFmpeg avec libx264 pour tester la première image H.264 et une image prédite. Il contrôle l’invitation, le téléchargement, les deux modes, les retours du décodeur, les gestes, le rejet d’un rejeu et la fermeture. Un échec du décodeur H.265 est simulé pour vérifier la reprise en H.264. Il ne valide pas les gestes sur un appareil physique. Voir les [prérequis du test Compose](securite-console.md).
+Le test suivant utilise PostgreSQL, Chromium, des certificats de laboratoire et un téléphone **simulé**. Il utilise FFmpeg avec libx264 pour tester la première image H.264 et une image prédite. Il lit le QR affiché, contrôle l’inscription par certificat, l’isolation des organisations, la révocation en direct, le téléchargement, les deux modes, les retours du décodeur, les gestes, le rejet d’un rejeu et la fermeture. Un échec du décodeur H.265 est simulé pour vérifier la reprise en H.264. Il ne valide pas les gestes sur un appareil physique. Voir les [prérequis du test Compose](securite-console.md).
 
 ```sh
 python3 -m pip install -r tests/requirements.txt

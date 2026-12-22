@@ -58,7 +58,7 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
 	err = tx.QueryRowContext(ctx, `
  UPDATE devices SET lock_phase=CASE WHEN screen_locked THEN 'screen' ELSE '' END,console_session=$7,request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
- WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND expires>clock_timestamp()
+ WHERE tenant=$1 AND id=$2 AND NOT android AND revoked IS NULL AND expires>clock_timestamp()
  AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND NOT a.disabled AND a.tenant=devices.tenant
  AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))))
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)

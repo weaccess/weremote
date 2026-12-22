@@ -94,6 +94,21 @@ function player(show,feedback,fail) {
   return {push,close:reset};
 }
 
+// Only ephemeral public keys cross the directory. The one-time session
+// secret is derived independently by the browser and the registered phone.
+async function deviceOffer(device){
+  const algorithm={name:'ECDH',namedCurve:'P-256'};
+  const key=await crypto.subtle.generateKey(algorithm,false,['deriveBits']);
+  const mobile=Uint8Array.from(atob(device.androidKey),c=>c.charCodeAt(0));
+  const remote=await crypto.subtle.importKey('spki',mobile,algorithm,false,[]);
+  const shared=await crypto.subtle.deriveBits({name:'ECDH',public:remote},key.privateKey,256);
+  const input=new Uint8Array([...bytes('WeRemote device session v1 '),...new Uint8Array(shared)]);
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',input));
+  const code=Array.from(hash.subarray(0,24),v=>alphabet[v&31]).join('');
+  const pub=new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey));
+  return {code,suffix:'.'+device.id+'.'+device.androidKey+'.'+btoa(String.fromCharCode(...pub))};
+}
+
 export function androidAssistance(){
   const dialog=$('androidDialog'),canvas=$('androidScreen'),copy=$('androidCopy');
   const status=message=>{$('androidStatus').textContent=t(message);};
@@ -127,7 +142,8 @@ export function androidAssistance(){
     try {await navigator.clipboard.writeText($('androidCode').textContent);copy.textContent=t('Copié');}
     catch {copy.textContent=t('Sélectionnez le code');}
   };
-  $('androidCreate').onclick=()=>{
+  $('androidCreate').onclick=()=>start(null);
+  function start(device){
     if(active) return;
     if(!crypto.subtle || location.protocol!=='https:') return status('Ouvrez la console via HTTPS ou localhost');
     const ws=new WebSocket('wss://'+location.host+'/android/assist');
@@ -145,8 +161,10 @@ export function androidAssistance(){
         const [avc,hevc]=await Promise.all([supported(4),automatic && supported(5)]);
         if(active!==ws) return;
         if(!avc) return finish('Décodage H.264 indisponible. Utilisez une version récente de Chrome ou Edge.');
+        let suffix='';
+        if(device) ({code,suffix}=await deviceOffer(device));
         const hash=await crypto.subtle.digest('SHA-256',bytes(label+code));
-        if(active===ws) ws.send((hevc?'5':'4')+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join(''));
+        if(active===ws) ws.send((hevc?'5':'4')+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')+suffix);
       } catch { fail(); }
     };
 
@@ -218,6 +236,7 @@ export function androidAssistance(){
       if(active!==ws) return;
       if(typeof data==='string'){
         const {state,id}=JSON.parse(data);
+        if(state==='unavailable') return finish('Téléphone indisponible. Actualisez la fiche et réessayez.');
         if(state==='busy') return finish('Une assistance est déjà en cours. Réessayez plus tard.');
         if(state==='expired') return finish('Délai expiré. Créez un nouveau code.');
         if(state==='waiting' && code && /^[0-9a-f]{32}$/.test(id)){
@@ -226,6 +245,10 @@ export function androidAssistance(){
           encrypt=await channel(base,id,'gestures','encrypt');
           report=await channel(base,id,'feedback','encrypt');
           if(active!==ws) return;
+          if(device){
+            code='';
+            return status('Demande envoyée. Gardez WeRemote ouvert sur le téléphone.');
+          }
           $('androidCode').textContent=code.match(/.{4}/g).join('-');
           code='';
           $('androidInvite').hidden=false;
@@ -250,6 +273,13 @@ export function androidAssistance(){
       if(++pending>48) return fail();
       queue=queue.then(()=>receive(data)).catch(fail).finally(()=>pending--);
     };
+  }
+  return {
+    connect(device){
+      if(active || !device.androidKey) return;
+      dialog.showModal();
+      start(device);
+    },
+    close(){finish();dialog.close();}
   };
-  return {close(){finish();dialog.close();}};
 }

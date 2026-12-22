@@ -215,7 +215,7 @@ function format(time) {
   return time ? new Date(time).toLocaleString(locale,{dateStyle:'short',timeStyle:'short'}) : t('Jamais');
 }
 const fleet=inventory({
-  api,refresh,format,connect:(d,button)=>requestConsent(d,button,true),
+  api,refresh,format,connect:(d,button)=>d.android?android.connect(d):requestConsent(d,button,true),
   request:requestConsent,password:passwordPrompt,cancel:cancelRequest,busy:()=>!!tracked?.active
 });
 function render() {fleet.render(devices);}
@@ -251,8 +251,27 @@ async function refresh() {
   if (!data || n !== version) return;
   error();
   devices = data.devices;
+  if (pendingPhone && $('invitation').open) {
+    const phone=devices.find(d=>d.id===pendingPhone && d.android);
+    if (phone) {
+      if ($('phoneComplete').hidden) {
+        clearInvitation();
+        $('deviceCode').hidden=true;
+        $('phoneComplete').hidden=false;
+        $('phoneComplete').querySelector('[data-close]').focus();
+      }
+      $('registeredName').textContent=[phone.alias || phone.name,phone.site,phone.group].filter(Boolean).join(' · ');
+      $('registeredHint').hidden=phone.available;
+      $('callPhone').disabled=!phone.available || !phone.androidKey || !phone.control || !!tracked ||
+        ['pending','confirming','approved'].includes(phone.decision);
+      $('callPhone').onclick=()=>{
+        $('invitation').close();
+        android.connect(phone);
+      };
+    }
+  }
   for (const d of devices) {
-    d.clientStatus = !d.clientRevision ? 'unknown' : d.clientRevision===data.windows.revision ? 'same' : 'different';
+    d.clientStatus = d.android?'android':!d.clientRevision ? 'unknown' : d.clientRevision===data.windows.revision ? 'same' : 'different';
   }
   $('clientVersion').textContent='TailRemote '+data.windows.version+' · WeRemote '+data.windows.revision.slice(0,8);
   displayRequest();
@@ -261,6 +280,8 @@ async function refresh() {
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
   $('android').hidden=!data.android;
+  $('platformField').hidden=!data.android;
+  $('pilotWarning').hidden=!!data.android?.release;
   $('apkVersion').textContent=data.android?.version || '';
   $('apkHost').textContent=data.android?.host || '';
   $('apkDigest').textContent=data.android?.sha256 || '';
@@ -273,10 +294,22 @@ async function refresh() {
 }
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
 account.start();
-let invitationNumber=0;
+let invitationNumber=0,qrURL,pendingPhone;
+$('platform').onchange=()=>{
+  $('invitePlatform').textContent=$('platform').value==='android'?'ANDROID':'WINDOWS X64';
+};
+$('registerPhone').onclick=()=>{
+  $('androidDialog').close();
+  $('invite').click();
+  $('platform').value='android';
+  $('platform').onchange();
+};
 $('invite').onclick = () => {
   invitationNumber++;
+  pendingPhone=null;
+  $('phoneComplete').hidden=true;
   $('deviceForm').reset();
+  $('platform').onchange();
   $('deviceForm').hidden = false;
   $('deviceCode').hidden = $('inviteError').hidden = true;
   $('generateCode').disabled = false;
@@ -290,10 +323,20 @@ $('deviceForm').onsubmit = async e => {
   const fields={alias:$('newAlias').value.trim(),site:$('newSite').value.trim(),group:$('newGroup').value.trim()};
   $('generateCode').disabled = true;
   $('inviteError').hidden = true;
-  const data = await api('invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
+  const phone=$('platform').value==='android';
+  const data = await api(phone?'android-invitations':'invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
   if (n!==invitationNumber || !$('invitation').open) return;
   $('generateCode').disabled = false;
   if (!data) { $('inviteError').hidden=false; return; }
+  $('windowsInstructions').hidden=phone;
+  $('phoneInstructions').hidden=!phone;
+  if(phone) {
+    pendingPhone=data.device;
+    const png=Uint8Array.from(atob(data.qr),c=>c.charCodeAt(0));
+    qrURL=URL.createObjectURL(new Blob([png],{type:'image/png'}));
+    $('phoneQR').src=qrURL;
+    $('phoneTenant').textContent=$('org').textContent;
+  }
   $('target').textContent = $('org').textContent;
   $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
   $('assigned').hidden = !$('assigned').textContent;
@@ -310,10 +353,20 @@ $('copy').onclick = async () => {
   catch { $('copy').textContent = t('Sélectionnez le code'); }
 };
 $('close').onclick = () => $('invitation').close();
+function clearInvitation() {
+  clearTimeout(timer);
+  $('phoneQR').removeAttribute('src');
+  if(qrURL) URL.revokeObjectURL(qrURL);
+  qrURL=null;
+  $('phoneTenant').textContent='';
+  $('code').textContent = $('assigned').textContent = '';
+}
 $('invitation').onclose = () => {
   if ($('invitation').open) return;
-  clearTimeout(timer);
-  $('code').textContent = $('assigned').textContent = '';
+  clearInvitation();
+  pendingPhone=null;
+  $('callPhone').onclick=null;
+  $('registeredName').textContent='';
   $('deviceForm').reset();
   $('newSites').replaceChildren();
   $('newGroups').replaceChildren();
@@ -322,7 +375,7 @@ let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;
   if ($('directory').hidden || polling || requesting || $('access').open) return;
-  if (tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) : ticks%20===0) {
+  if (tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) : ticks%(pendingPhone?4:20)===0) {
     polling = true;
     try { await refresh(); } finally { polling = false; }
   }

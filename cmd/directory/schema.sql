@@ -212,3 +212,20 @@ ALTER TABLE devices
   ADD COLUMN IF NOT EXISTS lock_until timestamptz,
   ADD COLUMN IF NOT EXISTS lock_phase text NOT NULL DEFAULT ''
     CHECK (lock_phase IN ('','screen','switching','desktop'));
+
+-- A registered phone is a device in the same inventory, but never a Windows
+-- control endpoint. Both ephemeral keys are public and useless after a call.
+ALTER TABLE devices
+ ADD COLUMN IF NOT EXISTS android boolean NOT NULL DEFAULT false,
+ ADD COLUMN IF NOT EXISTS android_key bytea,
+ ADD COLUMN IF NOT EXISTS android_peer bytea;
+CREATE TABLE IF NOT EXISTS android_invitations (
+ device_id text NOT NULL UNIQUE,
+ token_hash bytea PRIMARY KEY,
+ tenant text NOT NULL REFERENCES tenants(slug),
+ creator text NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+ session_hash bytea NOT NULL REFERENCES console_sessions(token_hash) ON DELETE CASCADE,
+ alias text NOT NULL, site text NOT NULL, team text NOT NULL,
+ expires timestamptz NOT NULL DEFAULT (now()+interval '10 minutes')
+);
+CREATE INDEX IF NOT EXISTS android_invitation_expiry ON android_invitations (expires);
