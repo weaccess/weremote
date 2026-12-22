@@ -1,6 +1,7 @@
 """Drive only the native WeRemote dialog spawned on the disposable CI runner."""
 import ctypes as c
 from ctypes import wintypes as w
+import base64
 import hashlib
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ import winreg
 user = c.WinDLL("user32", use_last_error=True)
 user.FindWindowExW.restype = w.HWND
 user.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
+user.GetWindowLongW.argtypes = [w.HWND, c.c_int]
 user.GetDlgItem.restype = w.HWND
 user.GetDlgItem.argtypes = [w.HWND, c.c_int]
 user.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
@@ -129,10 +131,23 @@ def dialog(register):
                 value = c.create_unicode_buffer(272)
                 user.SendMessageW(item(6101), 0x0D, len(value), c.addressof(value))
                 return value.value
-            fill(6102, 'WR1|windows|'+'a'*64+'|https://bad.test@evil.test')
-            assert server() == 'directory.remote.weaccess.pro'
-            fill(6102, 'WR1|windows|'+'a'*64+'|https://directory.customer.test:8443')
-            assert server() == 'directory.customer.test:8443' and not user.IsWindowEnabled(item(6101))
+            def invite(origin):
+                payload=origin.encode('ascii')+b'\0'+bytes.fromhex('a'*64)
+                return 'WR2-'+base64.urlsafe_b64encode(payload).decode('ascii').rstrip('=')
+            def locked():
+                assert user.GetWindowLongW(item(6101), -16) & 0x800  # ES_READONLY
+                before=server()
+                user.SendMessageW(item(6101), 0x102, ord('x'), 0)  # WM_CHAR
+                assert server()==before
+            assert server()=='' and not user.IsWindowEnabled(item(6103))
+            locked()
+            for malformed in ('a'*64, 'WR1|windows|'+'a'*64+'|https://example.test',
+                              invite('https://bad.test@evil.test'),invite('http://bad.test')):
+                fill(6102, malformed)
+                assert server()=='' and not user.IsWindowEnabled(item(6103))
+            fill(6102,invite('https://directory.customer.test:8443'))
+            assert server() == 'directory.customer.test:8443' and user.IsWindowEnabled(item(6103))
+            locked()
             def confirm_server():
                 popup = user.FindWindowExW(None, None, '#32770', 'WeRemote · Vérifier le serveur')
                 pid = w.DWORD()
@@ -142,9 +157,10 @@ def dialog(register):
             for answer in (7, 6):
                 if answer == 6:
                     fill(6102, "")
-                    assert user.IsWindowEnabled(item(6101))
-                    fill(6101, sys.argv[2])
-                    fill(6102, 'a' * 64)
+                    assert server()=='' and not user.IsWindowEnabled(item(6103))
+                    locked()
+                    fill(6102, invite('https://'+sys.argv[2]))
+                    assert server()==sys.argv[2]
                 assert user.PostMessageW(item(6103), 0xF5, 0, 0)
                 wait(confirm_server, 'server confirmation')
                 user.SendMessageW(user.GetDlgItem(confirm_server(), answer), 0xF5, 0, 0)
