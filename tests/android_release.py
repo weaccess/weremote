@@ -75,6 +75,36 @@ class AndroidRelease(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     github.restrict_environment()
 
+    def test_setup_secret_scope(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work) / ".weremote-signing"
+            folder.mkdir()
+            (folder / "android.p12").write_bytes(b"test key")
+            pin = sha256(b"test certificate")
+            (folder / "weremote-android.json").write_text(json.dumps(
+                dict(host="directory.remote.weaccess.pro", certificate=pin)))
+            with (patch.dict(os.environ, {"GITHUB_ACTIONS": ""}),
+                  patch.object(Path, "home", return_value=Path(work)),
+                  patch.object(sys.stdin, "isatty", return_value=True),
+                  patch.object(github, "restrict_environment") as restrict,
+                  patch.object(github, "api", return_value={"total_count": 0, "variables": []}),
+                  patch.object(github.getpass, "getpass", return_value="test password"),
+                  patch("builtins.print"),
+                  patch.object(subprocess, "check_output", return_value=b"test certificate"),
+                  patch.object(github, "gh") as gh):
+                github.setup()
+                restrict.assert_called_once()
+                calls = gh.call_args_list
+                self.assertEqual(len(calls), 4)
+                self.assertEqual([call.args[2] for call in calls], [
+                    "ANDROID_CERT_SHA256", "ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD",
+                    "ANDROID_SIGNING_ENABLED"])
+                for call in calls[:3]:
+                    self.assertEqual(call.args[3:], ("--repo", github.REPO, "--env", github.ENV))
+                self.assertEqual(calls[1].kwargs["data"], base64.b64encode(b"test key"))
+                self.assertEqual(calls[2].kwargs["data"], b"test password")
+                self.assertEqual(calls[3].kwargs["data"], b"true")
+
     def test_ci_and_import(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)

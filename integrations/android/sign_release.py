@@ -28,11 +28,17 @@ def unsigned_apk(build):
     return apk
 
 
-def check_package(apk, build):
+def package_version(apk):
     badging = subprocess.check_output(["aapt", "dump", "badging", str(apk)], text=True)
-    package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
-    if not package or package.groups() != ("pro.weaccess.assist", str(build["versionCode"]), build["version"]):
+    package = re.search(r"^package: name='pro\.weaccess\.assist' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", badging, re.M)
+    if not package:
         raise ValueError("identifiant ou version Android incorrect")
+    return int(package[1]), package[2]
+
+
+def check_package(apk, build):
+    if package_version(apk) != (build["versionCode"], build["version"]):
+        raise ValueError("version Android incorrecte")
 
 
 def certificate(apksigner, apk):

@@ -8,8 +8,8 @@ import sys
 import tempfile
 import zipfile
 
-from release import ROOT, has_endpoints, manifest, sha256
-from sign_release import certificate, check_package, unsigned_apk
+from release import has_endpoints, manifest, sha256
+from sign_release import certificate, package_version, unsigned_apk
 
 HOST = "directory.remote.weaccess.pro"
 
@@ -17,23 +17,17 @@ HOST = "directory.remote.weaccess.pro"
 def check_candidate(path, digest):
     if path.is_symlink() or not 0 < path.stat().st_size <= 16_000_000 or sha256(path.read_bytes()) != digest:
         raise ValueError("APK différent du résultat de la compilation")
-    gradle = (ROOT / "android/app/build.gradle").read_text()
-    version = re.search(r"^\s*versionName '(\d+\.\d+\.\d+)'\s*$", gradle, re.M)
-    code = re.search(r"^\s*versionCode (\d+)\s*$", gradle, re.M)
-    if not version or not code:
-        raise ValueError("version Android invalide")
-    build = dict(version=version[1], versionCode=int(code[1]), host=HOST)
-    check_package(path, build)
+    code, version = package_version(path)
     with zipfile.ZipFile(path) as apk:
         if not has_endpoints(apk.read("classes.dex"), HOST):
             raise ValueError("serveur Android incorrect")
     previous = manifest()
-    if build["versionCode"] == previous["versionCode"]:
-        if build["version"] != previous["version"] or path.read_bytes() != unsigned_apk(previous):
+    if code == previous["versionCode"]:
+        if version != previous["version"] or path.read_bytes() != unsigned_apk(previous):
             raise ValueError("nouvel APK, augmenter le versionCode et la version")
-    elif build["versionCode"] < previous["versionCode"] or build["version"] == previous["version"]:
+    elif code < previous["versionCode"] or version == previous["version"]:
         raise ValueError("version Android antérieure ou déjà utilisée")
-    return build
+    return version
 
 
 def sign(source, output):
@@ -44,9 +38,9 @@ def sign(source, output):
     expected = os.environ["ANDROID_CERT_SHA256"]
     if not encoded or not password or not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("configuration android-production incomplète")
-    build = check_candidate(source, os.environ["UNSIGNED_SHA256"])
+    version = check_candidate(source, os.environ["UNSIGNED_SHA256"])
     output.mkdir(mode=0o700, exist_ok=False)
-    target = output / f"WeRemote-Assistance-{build['version']}.apk"
+    target = output / f"WeRemote-Assistance-{version}.apk"
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         key = Path(temp) / "android.p12"
         key.write_bytes(base64.b64decode(encoded, validate=True))

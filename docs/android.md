@@ -136,7 +136,7 @@ Pour les téléphones des clients, privilégier un test contrôlé auprès d’u
 
 ### Préparer le poste de signature
 
-Sur un ordinateur de confiance sous Debian, Ubuntu ou WSL, utiliser une copie vérifiée du dépôt. La clé privée de l’éditeur reste sur cet ordinateur, hors du dépôt, du VPS et de la CI. Elle est distincte de la clé créée par chaque téléphone. Pour la première utilisation, installer les outils suivants.
+Sur un ordinateur de confiance sous Debian, Ubuntu ou WSL, utiliser une copie vérifiée du dépôt. En mode manuel, la clé privée de l’éditeur reste sur cet ordinateur, hors du dépôt, du VPS et de la CI. Pour signer automatiquement les compilations de `main`, [configurer l’environnement GitHub Actions protégé](signature-android.md) après avoir sauvegardé la clé. Elle est distincte de la clé créée par chaque téléphone. Pour la première utilisation, installer les outils suivants.
 
 ```sh
 sudo apt update
