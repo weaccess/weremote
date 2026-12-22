@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
@@ -24,7 +25,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".ShareService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".AvailabilityService" android:exported="false"
+            android:foregroundServiceType="specialUse" android:stopWithTask="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User enabled availability for live support requests on a self-hosted directory, with visible stop action and local approval before each session."/>
+        </service>
+        <service android:name=".ShareService" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="mediaProjection"/>
         <service android:name=".TouchService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true" android:label="@string/gestures">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

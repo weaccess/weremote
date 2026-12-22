@@ -22,7 +22,8 @@ final class VideoStream extends MediaCodec.Callback {
     private final MediaProjection projection;
     private final HandlerThread thread=new HandlerThread("WeRemote video");
     private final Handler worker;
-    private final int width,height,dpi;
+    private final int dpi;
+    private final VideoSize full,hd;
     private final AdaptiveRate rate=new AdaptiveRate();
     private MediaCodec codec;
     private Surface input;
@@ -37,8 +38,8 @@ final class VideoStream extends MediaCodec.Callback {
     VideoStream(Session session, MediaProjection projection, int width, int height, int dpi) {
         this.session=session;
         this.projection=projection;
-        this.width=width;
-        this.height=height;
+        full=VideoSize.fit(width,height,1920);
+        hd=VideoSize.fit(width,height,1280);
         this.dpi=dpi;
         thread.start();
         worker=new Handler(thread.getLooper());
@@ -65,8 +66,10 @@ final class VideoStream extends MediaCodec.Callback {
                 hevc=pass==0;
                 hardware=pass<2;
                 String mime=hevc?MediaFormat.MIMETYPE_VIDEO_HEVC:MediaFormat.MIMETYPE_VIDEO_AVC;
-                for (MediaCodecInfo info:infos) {
+                VideoSize[] sizes=hardware && !full.equals(hd)?new VideoSize[]{full,hd}:new VideoSize[]{hd};
+                for (VideoSize size:sizes) for (MediaCodecInfo info:infos) {
                     if (!info.isEncoder() || accelerated(info)!=hardware) continue;
+                    int width=size.width(),height=size.height();
                     try {
                         MediaCodecInfo.CodecCapabilities caps=info.getCapabilitiesForType(mime);
                         if (!caps.getVideoCapabilities().isSizeSupported(width,height)) continue;
@@ -74,7 +77,7 @@ final class VideoStream extends MediaCodec.Callback {
                         for (int color:caps.colorFormats)
                             if (color==MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface) surface=true;
                         if (!surface) continue;
-                        configure(info,mime,caps);
+                        configure(info,mime,caps,width,height);
                     } catch(Exception unsupported) {
                         releaseEncoder();
                         continue;
@@ -83,8 +86,18 @@ final class VideoStream extends MediaCodec.Callback {
                         display=projection.createVirtualDisplay("WeRemote",width,height,dpi,
                             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,input,null,worker);
                         if (display==null) throw new IllegalStateException();
-                    } else display.setSurface(input);
+                    } else {
+                        display.resize(width,height,dpi);
+                        display.setSurface(input);
+                    }
                     MediaCodec started=codec;
+                    // Refresh text and icons once the initial transition has settled.
+                    // Keep sending deltas if this encoder ignores the request.
+                    worker.postDelayed(()->{
+                        if (!closed && started==codec && !needKey && !session.slow &&
+                            session.queued()<32_000 && session.delay(SystemClock.elapsedRealtime())<250)
+                            requestKeyFrame();
+                    },1200);
                     worker.postDelayed(()->{
                         if (!closed && started==codec && needKey) recover();
                     },4000);
@@ -94,7 +107,7 @@ final class VideoStream extends MediaCodec.Callback {
         } catch(Exception ignored) { /* Stop on projection failure. */ }
         fail();
     }
-    private void configure(MediaCodecInfo info,String mime,MediaCodecInfo.CodecCapabilities caps) throws Exception {
+    private void configure(MediaCodecInfo info,String mime,MediaCodecInfo.CodecCapabilities caps,int width,int height) throws Exception {
         needKey=true;
         fixed=false;
         syncRequested=0;
@@ -173,9 +186,12 @@ final class VideoStream extends MediaCodec.Callback {
         needKey=true;
         if (now-syncRequested<500) return;
         syncRequested=now;
+        requestKeyFrame();
+    }
+    private void requestKeyFrame() {
         Bundle change=new Bundle();
         change.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);
-        try {codec.setParameters(change);} catch(IllegalArgumentException ignored) { /* periodic key frame */ }
+        try {codec.setParameters(change);} catch(IllegalArgumentException | IllegalStateException ignored) { /* periodic key frame */ }
     }
     @Override public void onOutputBufferAvailable(MediaCodec sender,int index,MediaCodec.BufferInfo info) {
         if (sender!=codec || closed) return;

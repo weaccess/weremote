@@ -18,7 +18,7 @@ import okhttp3.*;
 import org.json.JSONObject;
 
 // The certificate proves the installation's identity. A different, temporary
-// key pair is used for each period of foreground availability.
+// key pair is used for each period of availability.
 final class DirectoryClient {
     private static final String ALIAS="weremote-directory-v1";
     private static final String ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

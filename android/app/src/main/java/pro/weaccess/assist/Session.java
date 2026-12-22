@@ -47,10 +47,11 @@ final class Session extends WebSocketListener {
     Session(SupportActivity owner,String code) throws Exception {
         this(owner,code,client,null);
     }
-    Session(SupportActivity owner,String code,OkHttpClient transport,String tenant) throws Exception {
+    boolean registered() {return expectedTenant!=null;}
+    Session(Context owner,String code,WebSocket.Factory transport,String tenant) throws Exception {
         expectedTenant=tenant;
         app=owner.getApplicationContext();
-        screen=new WeakReference<>(owner);
+        screen=new WeakReference<>(owner instanceof SupportActivity?(SupportActivity)owner:null);
         Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
             .header("Authorization","Bearer "+Channel.proof(code));
         if (Channel.shortCode(code)) {
@@ -83,7 +84,8 @@ final class Session extends WebSocketListener {
                 secret=null;
                 identity=peer.getString("organization")+" · "+peer.getString("operator");
                 SupportActivity owner=screen.get();
-                if (owner==null) end("Assistance annulée.");
+                if (registered()) PhoneDirectory.get(app).incoming(this);
+                else if (owner==null) end("Assistance annulée.");
                 else owner.showPeer(this);
             } catch(Exception e) { end("Invitation non valide."); }
         });
@@ -144,8 +146,10 @@ final class Session extends WebSocketListener {
         return now-ackAt>12_000 && (n==0 || sent[(int)n&255]-ackAt>12_000);
     }
     long delay(long now) {
+        long n=latest;
+        if (n==0) return -1;
         long since=now-ackAt;
-        return since>600?since:roundTrip;
+        return since>600 && sent[(int)n&255]>ackAt?since:roundTrip;
     }
     boolean controllable() {
         return touch && sharing && SystemClock.elapsedRealtime()>=controllableAfter;
@@ -168,7 +172,8 @@ final class Session extends WebSocketListener {
         if (TouchService.current!=null) TouchService.current.finishSession();
         app.stopService(new Intent(app,ShareService.class));
         SupportActivity owner=screen.get();
-        if (owner!=null) owner.ended(message);
+        if (owner!=null && !owner.isDestroyed()) owner.ended(message);
         screen.clear();
+        PhoneDirectory.get(app).sessionEnded();
     }
 }

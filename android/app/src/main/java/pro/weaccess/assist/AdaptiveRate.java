@@ -3,7 +3,7 @@ package pro.weaccess.assist;
 // One writer on the encoder thread. Round trips include the browser decoder.
 final class AdaptiveRate {
     static final int FLOOR=350_000, CEILING=4_000_000;
-    int target=1_600_000;
+    int target=3_200_000;
     private long checked,goodSince;
     private boolean congested;
 

@@ -20,8 +20,8 @@ async function channel(base,id,direction,usage) {
 }
 
 const configs={
-  4:{codec:'avc1.42E01F',optimizeForLatency:true},
-  5:{codec:'hvc1.1.6.L93.B0',optimizeForLatency:true}
+  4:{codec:'avc1.42E028',optimizeForLatency:true},
+  5:{codec:'hvc1.1.6.L120.B0',optimizeForLatency:true}
 };
 async function supported(format) {
   try {return (await VideoDecoder.isConfigSupported(configs[format])).supported;}
@@ -51,7 +51,7 @@ function player(show,feedback,fail) {
       if(source!==decoder) return;
       const n=image.timestamp, info=meta.get(n);
       if(!info || !image.displayWidth || !image.displayHeight ||
-         Math.max(image.displayWidth,image.displayHeight)>1280) throw new Error();
+         Math.max(image.displayWidth,image.displayHeight)>1920 || image.displayWidth*image.displayHeight>1920*1080) throw new Error();
       meta.delete(n);
       clearTimeout(watchdog);
       show(image,n,info);

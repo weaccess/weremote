@@ -2,66 +2,106 @@ package pro.weaccess.assist;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
-import android.view.View;
-import android.widget.Button;
-import android.widget.TextView;
 import java.security.KeyPair;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
-// Presence is sent only while the support screen is in the foreground.
-// No background worker, boot receiver or permission to resume sharing.
+// One poller and one ephemeral offer per installation. The activity and the
+// optional, visible availability service take turns keeping it alive.
 final class PhoneDirectory {
-    private static final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final SupportActivity owner;
+    private static PhoneDirectory instance;
+    static PhoneDirectory get(Context context) {
+        if (instance==null) instance=new PhoneDirectory(context.getApplicationContext());
+        return instance;
+    }
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final Context app;
     private final SharedPreferences prefs;
-    private final Button unlink;
-    private final TextView status;
-    private final View[] inputs;
+    private SupportActivity owner;
+    private AvailabilityService service;
     private DirectoryClient client;
     private KeyPair key;
-    private boolean foreground,busy;
+    private boolean busy;
     private int generation;
     private final Runnable tick=this::poll;
 
-    PhoneDirectory(SupportActivity owner,Button unlink,TextView status,View... inputs) {
-        this.owner=owner;
-        this.unlink=unlink;
-        this.status=status;
-        this.inputs=inputs;
-        this.prefs=owner.getSharedPreferences("directory",Context.MODE_PRIVATE);
-        unlink.setOnClickListener(v->new AlertDialog.Builder(owner)
-            .setTitle("Retirer ce téléphone de l’annuaire ?")
-            .setMessage("La connexion sera révoquée. Une nouvelle invitation sera nécessaire.")
-            .setNegativeButton("Annuler",null)
-            .setPositiveButton("Retirer",(d,w)->remove()).show());
+    private PhoneDirectory(Context app) {
+        this.app=app;
+        prefs=app.getSharedPreferences("directory",Context.MODE_PRIVATE);
     }
-    private boolean linked() {return prefs.getBoolean("linked",false);}
-    private void linked(boolean value) {
-        prefs.edit().putBoolean("linked",value).apply();
-    }
+    boolean linked() {return prefs.getBoolean("linked",false);}
+    boolean background() {return linked() && prefs.getBoolean("background",false);}
+    boolean listening() {return service!=null && background();}
     void render() {
-        boolean idle=Session.active==null;
-        unlink.setVisibility(idle && linked()?View.VISIBLE:View.GONE);
-        unlink.setEnabled(!busy);
-        for (View input:inputs) {
-            input.setVisibility(idle && !linked()?View.VISIBLE:View.GONE);
-            input.setEnabled(!busy);
-        }
+        if (owner!=null) owner.directoryState(linked(),busy,background());
     }
-    void resumed() {foreground=true;schedule(0);}
-    void paused() {
-        foreground=false;
+    private void status(String message) {
+        if (owner!=null && Session.active==null) owner.directoryStatus(message);
+    }
+    void resumed(SupportActivity activity) {
+        owner=activity;
+        if (background() && service==null) background(true);
+        if (service!=null) service.dismissRequest();
+        schedule(0);
+    }
+    void paused(SupportActivity activity) {
+        if (owner!=activity) return;
+        owner=null;
+        if (!listening()) suspend();
+    }
+    void background(boolean enable) {
+        enable=enable && linked();
+        prefs.edit().putBoolean("background",enable).apply();
+        if (enable && service==null && owner!=null) {
+            try {owner.startForegroundService(new Intent(app,AvailabilityService.class));}
+            catch(RuntimeException denied) {unavailable();}
+        } else if (!enable && service!=null) {
+            service.stopSelf();
+        }
+        render();
+    }
+    void unavailable() {
+        background(false);
+        status("Notifications indisponibles. Gardez WeRemote ouvert pour recevoir les demandes.");
+    }
+    void started(AvailabilityService listener) {
+        service=listener;
+        schedule(0);
+    }
+    void stopped(AvailabilityService listener) {
+        if (service!=listener) return;
+        service=null;
+        if (owner==null) {
+            suspend();
+            Session s=Session.active;
+            if (s!=null && s.registered() && !s.sharing) s.end("Demande annulée.");
+        }
+        render();
+    }
+    void incoming(Session s) {
+        if (owner!=null) {
+            owner.attach(s);
+        } else if (listening()) {
+            service.notifyRequest(s);
+        } else s.end("Demande annulée.");
+    }
+    void sessionEnded() {
+        if (service!=null) service.dismissRequest();
+        schedule(1500);
+    }
+    private void suspend() {
         generation++;
         Session.ui.removeCallbacks(tick);
         key=null;
     }
-    void schedule(long ms) {
+    private void schedule(long ms) {
         render();
         Session.ui.removeCallbacks(tick);
-        if (foreground && linked() && Session.active==null && !busy) Session.ui.postDelayed(tick,ms);
+        if ((owner!=null || listening()) && linked() && Session.active==null && !busy)
+            Session.ui.postDelayed(tick,ms);
     }
     private interface Job {JSONObject run() throws Exception;}
     private interface Result {void accept(JSONObject result) throws Exception;}
@@ -80,19 +120,18 @@ final class PhoneDirectory {
             final JSONObject data=response;
             Session.ui.post(()->{
                 busy=false;
-                if (owner.isDestroyed() || owner.isFinishing()) return;
                 render();
-                if (polling && (epoch!=generation || !foreground)) {schedule(0);return;}
+                if (polling && (epoch!=generation || (owner==null && !listening()))) {schedule(0);return;}
                 if (failure==410 && linked()) {reset("Téléphone retiré ou inscription expirée.");return;}
                 if (failure!=0) {
-                    status.setText(failure==429?"Trop de tentatives. Patientez une minute.":
+                    status(failure==429?"Trop de tentatives. Patientez une minute.":
                         !linked() && failure==403?"Code incorrect, utilisé ou expiré.":
                         "Annuaire indisponible. Vérifiez la connexion et la version du serveur.");
                     schedule(failure==429?60000:12000);
                     return;
                 }
                 try {result.accept(data);}
-                catch(Exception invalid) {status.setText("Réponse incorrecte de l’annuaire.");schedule(10000);}
+                catch(Exception invalid) {status("Réponse incorrecte de l’annuaire.");schedule(10000);}
             });
         });
     }
@@ -102,12 +141,12 @@ final class PhoneDirectory {
     }
     void preview(String code) {
         if (linked()) return;
-        status.setText("Vérification de l’organisation…");
+        status("Vérification de l’organisation…");
         execute(()->transport(true).preview(DirectoryClient.proof(code)),data->{
-            if (!foreground) return;
+            if (owner==null) return;
             String organization=data.getString("organization");
             String operator=data.getString("operator");
-            status.setText("Vérifiez votre interlocuteur avant de confirmer.");
+            status("Vérifiez votre interlocuteur avant de confirmer.");
             new AlertDialog.Builder(owner)
                 .setTitle("Inscrire ce téléphone dans "+organization+" ?")
                 .setMessage("Invitation de "+operator+"\n"+data.optString("alias")+
@@ -118,18 +157,22 @@ final class PhoneDirectory {
         },false);
     }
     private void enroll(String code) {
-        status.setText("Inscription en cours…");
+        if (busy || linked() || owner==null) return;
+        status("Inscription en cours…");
         // Recover via the certificate if the server commits but the response is lost.
-        linked(true);
+        prefs.edit().putBoolean("linked",true).apply();
         execute(()->transport(true).enroll(DirectoryClient.proof(code)),data->{
-            status.setText("Inscrit dans "+data.getString("organization"));
+            status("Inscrit dans "+data.getString("organization"));
             schedule(0);
         },false);
     }
     private void poll() {
-        if (!foreground || !linked() || Session.active!=null) return;
-        KeyPair current=key;
-        final KeyPair[] offer={current};
+        if ((owner==null && !listening()) || !linked() || Session.active!=null) return;
+        if (listening() && !service.notificationsAllowed()) {
+            unavailable();
+            if (owner==null) return;
+        }
+        final KeyPair[] offer={key};
         execute(()->{
             if (offer[0]==null) offer[0]=DirectoryClient.offer();
             return transport(false).ready(offer[0]);
@@ -140,29 +183,36 @@ final class PhoneDirectory {
             if (!peer.isEmpty()) {
                 String token=DirectoryClient.sessionCode(key,peer);
                 key=null;
-                new Session(owner,token,client.http,tenant);
-                owner.joining();
+                Session s=new Session(app,token,client.http,tenant);
+                if (owner!=null) owner.attach(s);
                 return;
             }
-            status.setText("En ligne · "+tenant+"\nGardez WeRemote ouvert pour recevoir une demande d’assistance.");
+            status("En ligne · "+tenant+(listening()?"\nDemandes reçues même en arrière-plan.":
+                "\nGardez WeRemote ouvert pour recevoir les demandes."));
+            if (owner!=null && !prefs.contains("background")) {
+                prefs.edit().putBoolean("background",false).apply();
+                owner.offerBackground();
+            }
             schedule(5000);
         },true);
     }
-    private void remove() {
-        Session.ui.removeCallbacks(tick);
+    void remove() {
+        if (!linked() || busy || Session.active!=null) return;
+        suspend();
         execute(()->{transport(false).unlink();return new JSONObject();},
             data->reset("Téléphone retiré."),false);
     }
     private void reset(String message) {
-        linked(false);
-        key=null;
+        suspend();
+        background(false);
+        prefs.edit().remove("linked").remove("background").apply();
         DirectoryClient previous=client;
         client=null;
         io.execute(()->{
             if (previous!=null) previous.http.connectionPool().evictAll();
             try {DirectoryClient.forget();} catch(Exception ignored) { /* revoked by controller */ }
         });
-        status.setText(message);
+        status(message);
         render();
     }
 }

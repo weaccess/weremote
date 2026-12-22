@@ -66,10 +66,8 @@ public final class ShareService extends Service {
             session.height=original.y;
             session.rotation=rotation;
             projection.registerCallback(callback,Session.ui);
-            float scale=Math.min(1f,1280f/Math.max(original.x,original.y));
-            int w=16*Math.round(original.x*scale/16), h=16*Math.round(original.y*scale/16);
             if (session.touch && TouchService.current==null) throw new IllegalStateException();
-            session.stream=new VideoStream(session,projection,w,h,getResources().getDisplayMetrics().densityDpi);
+            session.stream=new VideoStream(session,projection,original.x,original.y,getResources().getDisplayMetrics().densityDpi);
             if (Build.VERSION.SDK_INT>=33) registerReceiver(off,new IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(off,new IntentFilter(Intent.ACTION_SCREEN_OFF));
             session.start();
@@ -82,7 +80,7 @@ public final class ShareService extends Service {
         if (session!=null) session.end("Partage arrêté. Pour changer d’orientation, recommencez avec un nouveau code.");
         stopSelf();
     }
-    @Override public void onTaskRemoved(Intent intent) { finish(); }
+    // The local stop notification and projection callback outlive the activity.
     @Override public void onDestroy() {
         Session.ui.removeCallbacks(watchdog);
         try { unregisterReceiver(off); } catch(IllegalArgumentException ignored) {}

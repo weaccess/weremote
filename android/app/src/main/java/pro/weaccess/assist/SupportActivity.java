@@ -27,7 +27,10 @@ import android.widget.*;
 import java.lang.ref.WeakReference;
 
 public final class SupportActivity extends Activity {
-    private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43;
+    private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43, BACKGROUND_PERMISSION=44;
+    private ScrollView page;
+    private LinearLayout onAir;
+    private Button scan,unlink,availability;
     private LinearLayout body;
     private TextView status, help;
     private EditText code;
@@ -66,7 +69,7 @@ public final class SupportActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        ScrollView page=new ScrollView(this);
+        page=new ScrollView(this);
         page.setFitsSystemWindows(true);
         body=new LinearLayout(this);
         body.setPadding(dp(22),dp(34),dp(22),dp(24));
@@ -75,7 +78,34 @@ public final class SupportActivity extends Activity {
         body.setFocusableInTouchMode(true);
         body.requestFocus();
         page.addView(body);
-        setContentView(page);
+        FrameLayout root=new FrameLayout(this);
+        root.addView(page);
+        onAir=new LinearLayout(this);
+        onAir.setFitsSystemWindows(true);
+        onAir.setOrientation(LinearLayout.VERTICAL);
+        onAir.setPadding(dp(24),dp(44),dp(24),dp(24));
+        onAir.setVisibility(View.GONE);
+        TextView live=new TextView(this);
+        live.setText("WeRemote · Partage en cours");
+        live.setTextColor(0xff075b4c);
+        live.setTextSize(23);
+        live.setTypeface(Typeface.DEFAULT_BOLD);
+        onAir.addView(live);
+        TextView hint=new TextView(this);
+        hint.setText("Ouvrez l’application à dépanner. Vous pouvez arrêter le partage depuis la notification WeRemote.");
+        hint.setTextSize(16);
+        hint.setPadding(0,dp(16),0,dp(20));
+        onAir.addView(hint);
+        Button end=new Button(this);
+        end.setText("Arrêter le partage");
+        end.setAllCaps(false);
+        end.setTextColor(Color.WHITE);
+        end.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffb62940));
+        end.setFilterTouchesWhenObscured(true);
+        end.setOnClickListener(v->{if (Session.active!=null) Session.active.end("Assistance terminée.");});
+        onAir.addView(end);
+        root.addView(onAir);
+        setContentView(root);
         int blue=Color.rgb(30,83,194);
         text("WeRemote",18,true).setTextColor(blue);
         text("Assistance Android",28,true);
@@ -90,9 +120,17 @@ public final class SupportActivity extends Activity {
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(42)});
         verify=button("Vérifier le code",blue,this::join);
-        Button scan=button("Scanner un QR code",0xff405577,this::scan);
-        Button unlink=button("Retirer ce téléphone",0xffb62940,()->{});
-        directory=new PhoneDirectory(this,unlink,status,code,verify,scan);
+        scan=button("Scanner un QR code",0xff405577,this::scan);
+        directory=PhoneDirectory.get(this);
+        availability=button("Activer les demandes en arrière-plan",blue,()->{
+            if (directory.background()) directory.background(false);
+            else enableBackground();
+        });
+        unlink=button("Retirer ce téléphone",0xffb62940,()->new AlertDialog.Builder(this)
+            .setTitle("Retirer ce téléphone de l’annuaire ?")
+            .setMessage("La connexion sera révoquée. Une nouvelle invitation sera nécessaire.")
+            .setNegativeButton("Annuler",null)
+            .setPositiveButton("Retirer",(d,w)->directory.remove()).show());
         touch=add(new CheckBox(this));
         touch.setFilterTouchesWhenObscured(true);
         touch.setText("Autoriser les gestes dans une application pour cette session");
@@ -110,11 +148,37 @@ public final class SupportActivity extends Activity {
         });
         Session s=Session.active;
         if (s==null) ended("Scannez le QR d’inscription ou saisissez le code du support. Pour une assistance ponctuelle, entrez les 9 chiffres.");
-        else {
-            s.screen=new WeakReference<>(this);
-            if (s.sharing) running();
-            else s.end("Session annulée. Demandez un nouveau code.");
+        else attach(s);
+    }
+    void directoryStatus(String message) {status.setText(message);}
+    void directoryState(boolean linked,boolean busy,boolean background) {
+        boolean idle=Session.active==null;
+        unlink.setVisibility(idle && linked?View.VISIBLE:View.GONE);
+        unlink.setEnabled(!busy);
+        availability.setVisibility(idle && linked?View.VISIBLE:View.GONE);
+        availability.setText(background?"Désactiver les demandes en arrière-plan":"Activer les demandes en arrière-plan");
+        for (View input:new View[]{code,verify,scan}) {
+            input.setVisibility(idle && !linked?View.VISIBLE:View.GONE);
+            input.setEnabled(!busy);
         }
+    }
+    void offerBackground() {
+        new AlertDialog.Builder(this).setTitle("Recevoir les demandes en arrière-plan ?")
+            .setMessage("WeRemote restera disponible après fermeture de la fenêtre. Une notification permanente permet de désactiver cette option. Aucun partage sans votre accord.")
+            .setNegativeButton("Pas maintenant",null)
+            .setPositiveButton("Activer",(d,w)->enableBackground()).show();
+    }
+    private void enableBackground() {
+        if (!directory.linked()) return;
+        if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},BACKGROUND_PERMISSION);
+            return;
+        }
+        if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+            appSettings("Activez les notifications pour recevoir les demandes en arrière-plan.",true);
+            return;
+        }
+        directory.background(true);
     }
     private void scan() {
         if (Session.active!=null || isFinishing()) return;
@@ -160,6 +224,9 @@ public final class SupportActivity extends Activity {
                 if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
                     appSettings("Autorisez la caméra dans les réglages pour scanner un QR ou saisissez le code manuellement.",false);
             }
+        } else if (request==BACKGROUND_PERMISSION) {
+            if (allowed) enableBackground();
+            else appSettings("L’arrière-plan reste désactivé. Vous pouvez recevoir les demandes tant que WeRemote reste ouvert.",true);
         } else if (request==NOTIFICATIONS_PERMISSION && !allowed && Session.active!=null) {
             status.setText("Vérifiez votre interlocuteur\n"+Session.active.identity+"\nActivez les notifications pour pouvoir arrêter le partage.");
         }
@@ -212,8 +279,33 @@ public final class SupportActivity extends Activity {
         help.setVisibility(on?View.VISIBLE:View.GONE);
         settings.setVisibility(on && TouchService.current==null?View.VISIBLE:View.GONE);
     }
-    @Override protected void onResume() {super.onResume();options();directory.resumed();}
-    @Override protected void onPause() {directory.paused();super.onPause();}
+    @Override protected void onResume() {
+        super.onResume();
+        directory.resumed(this);
+        Session s=Session.active;
+        if (s!=null && s.registered() && s.screen.get()!=this) attach(s);
+        else if (s!=null && s.identity!=null && !s.sharing && pending==null && share.getVisibility()!=View.VISIBLE)
+            showPeer(s);
+        options();
+    }
+    @Override protected void onPause() {
+        directory.paused(this);
+        super.onPause();
+    }
+    @Override protected void onStop() {
+        super.onStop();
+        Session s=Session.active;
+        if (s!=null && s.screen.get()==this && s.registered() && directory.listening() &&
+                !s.sharing && s.identity!=null && pending==null) directory.incoming(s);
+    }
+    void attach(Session s) {
+        s.screen=new WeakReference<>(this);
+        if (s.sharing) {running();return;}
+        share.setVisibility(View.GONE);
+        touch.setVisibility(View.GONE);
+        joining();
+        if (s.identity!=null) showPeer(s);
+    }
     void showPeer(Session s) {
         status.setText("Vérifiez votre interlocuteur\n"+s.identity);
         touch.setVisibility(View.VISIBLE);
@@ -286,7 +378,17 @@ public final class SupportActivity extends Activity {
     }
     void running() {
         directory.render();
-        status.setText("Partage en cours\n"+Session.active.identity+"\nRevenez à l’application à dépanner. Pour arrêter, utilisez la notification WeRemote.");
+        // The form (codes, account and consent) is always protected. Only
+        // expose a neutral screen once its first frame has been rendered.
+        Session active=Session.active;
+        status.setText("");
+        code.setText("");
+        page.setVisibility(View.GONE);
+        onAir.setVisibility(View.VISIBLE);
+        onAir.postOnAnimation(()->onAir.postOnAnimation(()->{
+            if (Session.active==active && active!=null && active.sharing && !isDestroyed() && !isFinishing())
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }));
         code.setVisibility(View.GONE);
         verify.setVisibility(View.GONE);
         share.setVisibility(View.GONE);
@@ -295,6 +397,9 @@ public final class SupportActivity extends Activity {
         options();
     }
     void ended(String message) {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        onAir.setVisibility(View.GONE);
+        page.setVisibility(View.VISIBLE);
         pending=null;
         code.setVisibility(View.VISIBLE);
         verify.setVisibility(View.VISIBLE);
@@ -306,11 +411,15 @@ public final class SupportActivity extends Activity {
         stop.setVisibility(View.GONE);
         status.setText(message);
         options();
-        directory.schedule(1500);
+        directory.render();
     }
     @Override protected void onDestroy() {
         Session s=Session.active;
-        if (s!=null && s.screen.get()==this && !s.sharing) s.end("Annulé");
+        if (s!=null && s.screen.get()==this) {
+            s.screen.clear();
+            if (!s.sharing && !(s.registered() && directory.listening())) s.end("Annulé");
+            else if (!s.sharing && s.identity!=null) directory.incoming(s);
+        }
         super.onDestroy();
     }
 }

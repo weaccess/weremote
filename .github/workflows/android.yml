@@ -110,4 +110,4 @@ jobs:
           python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
           adb install app-pilot-androidTest.apk
           adb shell am instrument -w pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/probe.log
-          grep -q 'OK (3 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
+          grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
