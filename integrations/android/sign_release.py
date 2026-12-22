@@ -39,10 +39,18 @@ def check_package(apk, build):
 def certificate(apksigner, apk):
     output = subprocess.check_output([apksigner, "verify", "--verbose", "--print-certs",
                                       "--min-sdk-version", "26", str(apk)], text=True)
-    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", output, re.M)
-    if len(digests) != 1 or "Verified using v2 scheme (APK Signature Scheme v2): true" not in output:
+    return signing_fingerprint(output)
+
+
+def signing_fingerprint(output):
+    # Build Tools 37 reports a signer per scheme ("V2 Signer:" etc.).
+    # Older tools use "Signer #1". All schemes must identify the same certificate.
+    digests = {value.lower() for value in re.findall(
+        r"^(?:V[0-9.]+ )?Signer[^\r\n]*? certificate SHA-256 digest: ([a-fA-F0-9]{64})$", output, re.M)}
+    if (len(digests) != 1 or "Number of signers: 1" not in output.splitlines()
+            or "Verified using v2 scheme (APK Signature Scheme v2): true" not in output.splitlines()):
         raise ValueError("un seul certificat de signature compatible avec Android 8 est requis")
-    return digests[0].lower()
+    return digests.pop()
 
 
 def sign(args):

@@ -15,9 +15,23 @@ TOOLS = ROOT / "integrations/android"
 sys.path.insert(0, str(TOOLS))
 import receive_release
 from release import check_update, manifest, sha256
+from sign_release import signing_fingerprint
 
 
 class AndroidRelease(unittest.TestCase):
+    def test_apksigner_formats(self):
+        header = "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\n"
+        fingerprint = " certificate SHA-256 digest: " + "a"*64 + "\n"
+        self.assertEqual(signing_fingerprint(header + "Signer #1" + fingerprint), "a"*64)
+        current = header + "V2 Signer:" + fingerprint + "V3 Signer:" + fingerprint
+        self.assertEqual(signing_fingerprint(current), "a"*64)
+        with self.assertRaises(ValueError):
+            signing_fingerprint(current.replace("a"*64, "b"*64, 1))
+        with self.assertRaises(ValueError):
+            signing_fingerprint(current.replace("signers: 1", "signers: 2"))
+        with self.assertRaises(ValueError):
+            signing_fingerprint(current.replace("true", "false"))
+
     def test_update_policy(self):
         old = dict(certificate="a"*64, host="directory.example.org", versionCode=5, sha256="b"*64)
         check_update(old, old)

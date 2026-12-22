@@ -22,14 +22,17 @@ jobs:
           curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
           echo '20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip' | sha256sum -c
           unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot :app:assemblePilotAndroidTest :app:assembleRelease --console=plain
+          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot :app:assemblePilotAndroidTest :app:assembleRelease :app:bundleRelease --console=plain
           cp app/build/outputs/apk/pilot/app-pilot.apk WeRemote-Assistance.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose --print-certs WeRemote-Assistance.apk
           "$tools/aapt" dump badging WeRemote-Assistance.apk | grep "sdkVersion:'26'"
           version_code=$(awk '/^ *versionCode / {print $2}' app/build.gradle)
           "$tools/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | grep -F "package: name='pro.weaccess.assist' versionCode='$version_code'"
-          sha256sum WeRemote-Assistance.apk
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          unzip -tq "$bundle"
+          unzip -Z1 "$bundle" | grep -Fx base/manifest/AndroidManifest.xml
+          sha256sum WeRemote-Assistance.apk "$bundle"
           PATH="$tools:$PATH" python3 ../tests/android_release.py
           # Create an older test-only APK with the same ephemeral signer.
           previous="$RUNNER_TEMP/previous"
@@ -57,6 +60,12 @@ jobs:
         with:
           name: weremote-android-unsigned
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weremote-android-play-unsigned
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
       - name: Check Android lint
