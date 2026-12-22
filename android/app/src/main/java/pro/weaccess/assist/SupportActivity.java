@@ -121,15 +121,15 @@ public final class SupportActivity extends Activity {
         text("Uniquement si vous avez demandé de l’aide. Fermez vos applications sensibles et masquez les notifications privées.",16,false);
         text(BuildConfig.DIRECTORY_HOST,13,false);
         status=text("",17,true);
-        guestButton=button("Obtenir mon code invité",blue,this::guestPrompt);
         code=add(new EditText(this));
-        code.setHint("9 chiffres ou code WR-…");
+        code.setHint("Code du technicien ou code WR-…");
         code.setSaveEnabled(false);
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(42)});
         verify=button("Vérifier le code",blue,this::join);
+        guestButton=button("Obtenir mon code invité",0xff405577,this::guestPrompt);
         scan=button("Scanner un QR code",0xff405577,this::scan);
         learn=button("Fonctionnement et confidentialité",0xff405577,()->startActivity(new Intent(this,AboutActivity.class)));
         directory=PhoneDirectory.get(this);
@@ -159,7 +159,7 @@ public final class SupportActivity extends Activity {
             if (Session.active!=null) Session.active.end("Assistance terminée.");
         });
         Session s=Session.active;
-        if (s==null) ended("Sans compte, obtenez un code à communiquer au support ou saisissez celui que vous avez reçu.");
+        if (s==null) ended("Entrez le code communiqué par votre technicien. La saisie ne partage pas votre écran.");
         else attach(s);
     }
     private void guestPrompt() {
@@ -262,14 +262,21 @@ public final class SupportActivity extends Activity {
         status.setText("Vérification en cours…");
     }
     private void join() {
-        if (Session.active!=null) return;
+        if (Session.active!=null || guest!=null || directory.linked()) return;
         String token=Channel.normalize(code.getText().toString());
         if (DirectoryClient.enrollment(token)) {
             code.setText("");
             directory.preview(token);
             return;
         }
-        if (!Channel.valid(token) && !Channel.shortCode(token)) {code.setError("Entrez les 9 chiffres de l’assistance ou le code WR-…"); return;}
+        if (token.matches("[0-9]{8}")) {
+            guest=new Guest(this);
+            joining();
+            status.setText("Technicien invité · identité non vérifiée. Vérification du code…");
+            guest.join(token);
+            return;
+        }
+        if (!Channel.valid(token) && !Channel.shortCode(token)) {code.setError("Entrez les 8 ou 9 chiffres reçus ou le code WR-…"); return;}
         try {
             new Session(this,token);
             joining();
@@ -332,7 +339,8 @@ public final class SupportActivity extends Activity {
         if (s.identity!=null) showPeer(s);
     }
     void showPeer(Session s) {
-        status.setText("Vérifiez votre interlocuteur\n"+s.identity);
+        status.setText(s.anonymous?s.identity+"\nAcceptez uniquement si vous avez vous-même contacté ce support. Refusez tout appel inattendu.":
+            "Vérifiez votre interlocuteur\n"+s.identity);
         touch.setVisibility(View.VISIBLE);
         share.setVisibility(View.VISIBLE);
         if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
@@ -357,7 +365,7 @@ public final class SupportActivity extends Activity {
         }
         String choice=allow?packages.get(target.getSelectedItemPosition()):"";
         String label=allow?target.getSelectedItem().toString():"";
-        new AlertDialog.Builder(this).setTitle("Autoriser "+s.identity+" ?")
+        new AlertDialog.Builder(this).setTitle(s.anonymous?"Partager avec un invité non vérifié ?":"Autoriser "+s.identity+" ?")
             .setMessage("Votre écran sera visible pendant 20 minutes au maximum. Ne saisissez aucun mot de passe. "+
                 (allow?"Le support pourra appuyer et faire glisser sans nouvelle confirmation dans "+label+". Les autres applications resteront visibles. Arrêtez à tout moment depuis la notification.":"Affichage seul, sans gestes. Le support pourra indiquer une zone de votre écran."))
             .setNegativeButton("Annuler",null).setPositiveButton("Continuer",(dialog,which)->{

@@ -102,7 +102,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sdkmanager "$SYSTEM_IMAGE" 'emulator' > /tmp/sdk.log
+          for attempt in 1 2 3; do
+            if sdkmanager "$SYSTEM_IMAGE" 'emulator' > /tmp/sdk.log; then break; fi
+            if [ "$attempt" = 3 ]; then tail -30 /tmp/sdk.log; exit 1; fi
+            sleep 10
+          done
           export ANDROID_USER_HOME="$HOME/.android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"

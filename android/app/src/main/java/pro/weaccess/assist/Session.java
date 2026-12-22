@@ -33,6 +33,7 @@ final class Session extends WebSocketListener {
     GuideActivity guideWindow;
     private long lastPoint;
     private final boolean guest;
+    final boolean anonymous;
     private final long[] sent=new long[256];
     private volatile long latest, ackAt, roundTrip=-1;
     volatile boolean slow;
@@ -53,13 +54,14 @@ final class Session extends WebSocketListener {
     }
     boolean registered() {return expectedTenant!=null;}
     Session(Context owner,String code,WebSocket.Factory transport,String tenant) throws Exception {
-        this(owner,code,transport,tenant,null);
+        this(owner,code,transport,tenant,null,false);
     }
-    static void guest(SupportActivity owner,String id,String grant) throws Exception {
+    static void guest(SupportActivity owner,String id,String grant,boolean anonymous) throws Exception {
         if (active!=null) throw new IllegalStateException();
-        new Session(owner,grant,client,null,id);
+        new Session(owner,grant,client,null,id,anonymous);
     }
-    private Session(Context owner,String code,WebSocket.Factory transport,String tenant,String guestID) throws Exception {
+    private Session(Context owner,String code,WebSocket.Factory transport,String tenant,String guestID,boolean anonymous) throws Exception {
+        this.anonymous=anonymous;
         expectedTenant=tenant;
         guest=guestID!=null;
         app=owner.getApplicationContext();
@@ -84,7 +86,7 @@ final class Session extends WebSocketListener {
             try {
                 if (identity!=null || text.length()>1024) throw new IllegalStateException();
                 JSONObject peer=new JSONObject(text);
-                if (guest!=peer.optBoolean("guest") ||
+                if (guest!=peer.optBoolean("guest") || anonymous!=peer.optBoolean("anonymous") ||
                         (expectedTenant!=null && !expectedTenant.equals(peer.getString("organization"))))
                     throw new IllegalStateException();
                 String id=peer.getString("id");
@@ -99,7 +101,8 @@ final class Session extends WebSocketListener {
                 if (guide) pointers=new Channel(secret,id,"pointers");
                 hevc=peer.getBoolean("hevc");
                 secret=null;
-                identity=(guest?"Assistance ponctuelle":peer.getString("organization"))+" · "+peer.getString("operator");
+                identity=anonymous?"Technicien invité · identité non vérifiée":
+                    (guest?"Assistance ponctuelle":peer.getString("organization"))+" · "+peer.getString("operator");
                 SupportActivity owner=screen.get();
                 if (registered()) PhoneDirectory.get(app).incoming(this);
                 else if (owner==null) end("Assistance annulée.");
