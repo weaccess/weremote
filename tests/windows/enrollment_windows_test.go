@@ -56,6 +56,10 @@ func TestNativeEnrollment(t *testing.T) {
 	}
 	store("-addstore", file)
 	defer store("-delstore", fmt.Sprintf("%x", sha1.Sum(der)))
+	revision, err := os.ReadFile("../../integrations/tailremote/windows-revision")
+	if err != nil {
+		t.Fatal(err)
+	}
 	code := strings.Repeat("a", 64)
 	var mu sync.Mutex
 	var device *x509.Certificate
@@ -71,6 +75,11 @@ func TestNativeEnrollment(t *testing.T) {
 		cert := r.TLS.PeerCertificates[0]
 		body, _ := io.ReadAll(r.Body)
 		t.Log(r.Method, r.URL.Path, len(body))
+		if r.URL.Path == "/v1/enroll" || r.URL.Path == "/v1/availability" || r.URL.Path == "/v1/presence" {
+			if r.Header.Get("X-WeRemote-Revision") != strings.TrimSpace(string(revision)) {
+				t.Error("unexpected client revision")
+			}
+		}
 		if r.Method == "POST" && r.URL.Path == "/v1/enroll" && device == nil && len(body) > 0 && r.Header.Get("Authorization") == "Bearer "+code {
 			device = cert
 			w.WriteHeader(201)

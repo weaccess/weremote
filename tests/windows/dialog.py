@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import time
+import winreg
 
 user = c.WinDLL("user32", use_last_error=True)
 user.FindWindowExW.restype = w.HWND
@@ -73,6 +74,19 @@ def dialog(register):
         activate(20)
         assert user.IsWindowVisible(hwnd)
         if register:
+            # Exercise the actual footer control in the disposable user's profile.
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as run:
+                def startup():
+                    try:
+                        return winreg.QueryValueEx(run, "WeRemote")[0]
+                    except FileNotFoundError:
+                        return None
+
+                assert startup() is None
+                activate(13)
+                assert startup() == f'"{Path(sys.argv[1]).resolve()}" --tray'
+                activate(13)
+                assert startup() is None
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
             fill(6101, sys.argv[2])
             fill(6102, 'a' * 64)
