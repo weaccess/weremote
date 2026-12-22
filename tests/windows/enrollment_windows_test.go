@@ -69,7 +69,7 @@ func TestNativeEnrollment(t *testing.T) {
 	var proof string
 	gui := ""
 	requestID := strings.Repeat("b", 32)
-	guestClosed := false
+	guestClosed, guestJoined := false, false
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -80,7 +80,18 @@ func TestNativeEnrollment(t *testing.T) {
 				return
 			}
 			switch r.URL.Path {
+			case "/v1/guest/join/windows":
+				if r.Header.Get("X-WeRemote-Code") != "05432109" {
+					t.Error("wrong technician code")
+				}
+				guestJoined = true
+				w.Header().Set("X-WeRemote-Grant", strings.Repeat("a", 64))
+				w.Header().Set("X-WeRemote-Request", requestID)
+				w.Header().Set("X-WeRemote-State", "pending")
 			case "/v1/guest/windows":
+				if !guestJoined || !guestClosed {
+					t.Error("missing guest refusal")
+				}
 				w.Header().Set("X-WeRemote-Grant", strings.Repeat("a", 64))
 				w.Header().Set("X-WeRemote-Code", "045678901")
 				w.Header().Set("X-WeRemote-Request", requestID)
