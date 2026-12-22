@@ -1,5 +1,7 @@
 # Audit d’intégration de TailRemote
 
+Voir aussi la [simulation de fusion de TailRemote 2.4.0](tailremote-2.4.0.md).
+
 **Décision** — Conserver l’hôte natif de TailRemote, son lecteur et TailRTC. La [compilation Windows de référence](windows-natif.md) teste les sources officielles avant adaptation. Développer dans WeRemote l’identité des postes, les autorisations et le transport sortant. Garder l’ancien pilote Headscale uniquement comme référence pendant les essais.
 
 Référence auditée [LewisOrton/tailremote, v2.3.2](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f), commit `38c2dde9fd7676e7f7ddf83206569d984089899f`. La branche officielle `main` et la révision épinglée dans WeRemote coïncidaient lors du contrôle. L’examen couvre le code des transports et les points d’intégration, avec essais du moteur sous Linux. Il ne couvre ni l’exécution des hôtes natifs ni un audit de sécurité exhaustif.
