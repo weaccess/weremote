@@ -46,7 +46,7 @@ def certificate(folder, label):
     return cert, key
 
 
-def accounts_ui(browser,origin,mail):
+def accounts_ui(browser,origin,mail,sql):
     context=browser.new_context(locale='en-US')
     page=context.new_page()
     page.set_default_timeout(6500)
@@ -96,10 +96,32 @@ def accounts_ui(browser,origin,mail):
     page.wait_for_selector('#members:has-text("sophie@example.org")')
     invitation=mail('sophie@example.org')
     page.click('#team [data-close]')
-    page.click('#logout')
+    page.click('#networkAccess')
+    page.wait_for_selector('#networkEnabled:enabled')
+    assert page.inner_text('#networksTitle')=='Network access'
+    page.check('#networkEnabled')
+    page.click('#addNetworkIP')
+    # A change immediately navigates back to sign-in. Chromium discards the
+    # outgoing document's response body at this point.
+    with page.expect_navigation(wait_until='domcontentloaded'):
+        with page.expect_response(lambda res: res.request.method=='PUT' and res.url.endswith('/api/console-networks')) as saved:
+            page.click('#networkSave')
+    assert saved.value.status==200
     page.wait_for_selector('#login:visible')
+    assert not any(c['name']=='__Host-weremote' for c in context.cookies())
+    print('PASS: save network rules in Chromium and force the editing administrator to sign in again')
+    sql("UPDATE tenants SET console_networks=ARRAY['192.0.2.9'] WHERE slug='example'")
+    page.click('#passkeyLogin')
+    page.wait_for_selector('#loginError:has-text("does not allow")')
+    assert page.is_hidden('#directory')
+    sql("UPDATE tenants SET console_networks='{}' WHERE slug='example'")
     page.click('#passkeyLogin')
     page.wait_for_selector('#directory:visible')
+    page.click('#networkAccess')
+    page.wait_for_selector('#networkStatus:has-text("Sign in again")')
+    assert page.is_disabled('#networkSave')
+    page.click('#networks [data-close]')
+    print('PASS: passkey login obeys network policy and network changes require fresh MFA')
     assert page.inner_text('#org')=='example' and page.inner_text('#pageTitle')=='All devices'
     page.click('#account')
     assert page.is_disabled('#registerKey')
@@ -981,6 +1003,21 @@ def check(folder, compose, env):
     print('PASS: verified owner receives a creation notice after signup despite a transient SMTP failure')
     assert auth('setup',token_value=join)[0]==403
     assert auth('team/invite',teammate)[0]==403
+    networks='/api/console-networks'
+    def network_change(session,entries,version=0,**extra):
+        data={'entries':entries,'enabled':bool(entries),'version':version,**extra}
+        return call('PUT',networks,session,body=json.dumps(data).encode(),extra={'Content-Type':'application/json'})
+    code,current=call('GET',networks,teammate,extra={'X-Forwarded-For':'203.0.113.1'})
+    assert code==200 and current['entries']==[] and current['version']==0 and current['recent']
+    assert current['ip'] and current['ip']!='203.0.113.1'
+    assert network_change(teammate,[current['ip']],tenant='bravo')[0]==400
+    assert network_change(teammate,[],enabled=True)[0]==400
+    assert network_change(teammate,['203.0.113.0/24'])[0]==422
+    assert network_change(teammate,['203.0.113.42/24'])[0]==400
+    assert network_change(teammate,[],1)[0]==409
+    assert network_change(teammate,[])==(200,{'changed':False})
+    assert call('GET',networks)[0]==401
+    print('PASS: delegated admin, strict network validation, no self-lockout and no stale edits')
     def fingerprint(client):
         return hashlib.sha256(ssl.PEM_cert_to_DER_cert((folder/(str(client)+'.crt')).read_text())).hexdigest()
 
@@ -1022,6 +1059,7 @@ def check(folder, compose, env):
         assert open_lock(token)==409
     assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
     sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    assert network_change(a,[current['ip']])[0]==403
     assert open_lock(a)==409
     sql("UPDATE console_sessions SET created=now() WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
     assert open_lock(a)==200
@@ -1156,6 +1194,7 @@ def check(folder, compose, env):
     assert call('DELETE',path,tech)[0]==403
     assert call('DELETE',path,a)[0]==404
     assert call('GET','/api/team',tech)[0]==403
+    assert call('GET',networks,tech)[0]==403 and network_change(tech,[])[0]==403
     assert call('GET','/api/android-package',tech)[0]==403
     assert call('POST','/api/android-package/qr',tech)[0]==403
     assert call('POST','/api/android-package/qr')[0]==401
@@ -1285,6 +1324,7 @@ def check(folder, compose, env):
     sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
     print('PASS: password opt-in, tenant checks, wrong password and rate limiting')
     with sync_playwright() as pw:
+        owner_backup=auth('backup',a)[1][0]
         other_admin=signup('alpha','backup',join_token(a,'alpha','backup'))
         if os.getenv('WEREMOTE_CONTROL_TEST') in ('password','lock'):
             standby=signup('alpha','second',join_token(a,'alpha','second'))
@@ -1362,6 +1402,21 @@ def check(folder, compose, env):
         assert page.get_attribute('html','lang')=='fr'
         assert page.inner_text('#org') == 'alpha'
         assert page.inner_text('.machine strong')=='<Écran>'
+        page.click('#networkAccess')
+        page.wait_for_selector('#networkEnabled:enabled')
+        page.check('#networkEnabled')
+        page.fill('#networkList','192.0.2.1-192.0.2.8')
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.click('#networkSave')
+        page.wait_for_selector('#networkStatus:has-text("exclut")')
+        page.click('#addNetworkIP')
+        assert not page.text_content('#networkStatus')
+        assert page.inner_text('#networkIP') in page.input_value('#networkList').splitlines()
+        page.fill('#networkList',page.input_value('#networkList')+'\n2001:db8:20::/48')
+        if os.getenv('WEREMOTE_SCREENSHOTS'):
+            page.screenshot(path='.build/visitor/networks.png')
+        page.click('#networks [data-close]')
+        print('PASS: French network access form, current peer address and exclusion warning')
         page.click('#theme')
         assert page.get_attribute('html','data-theme')=='dark'
         page.click('[data-scope=favorites]')
@@ -1729,6 +1784,36 @@ def check(folder, compose, env):
     assert registered['site']=='Nantes' and registered['group']=='Ventes'
     assert len(devices(new_b))==1
     print('PASS: browser invitation persisted through enrollment in the correct tenant')
+    # Simulate the same signed-in users moving to another egress network.
+    # There is no client-controlled IP override in the application.
+    a_ip=call('GET',networks,a)[1]['ip']
+    admin_backup=auth('backup',a)[1][0]
+    status,pending=auth('login',email=address('alpha','backup'),password=secret_login,factor='backup')
+    assert status==200
+    sql("UPDATE tenants SET console_networks=ARRAY['192.0.2.55'] WHERE slug='alpha'")
+    assert call('GET','/api/devices',a,extra={'X-Forwarded-For':'192.0.2.55','X-Real-IP':'192.0.2.55'})[0]==401
+    assert auth('login',email=address('alpha'),password=secret_login)[0]==403
+    assert auth('factor',flow=pending['flow'],code=admin_backup)[0]==403
+    assert presence(4)==204 and call('GET','/api/devices',new_b)[0]==200
+    if shared:
+        assert call('HEAD','/assistance/technicien')[0]==200
+    sql("UPDATE tenants SET console_networks='{}' WHERE slug='alpha'")
+    rules=sorted([a_ip,'192.0.2.5-192.0.2.10','2001:db8::/32'])
+    # An ordinary admin can apply the restriction to the owner as well.
+    status,owner_flow=auth('login',email=address('alpha'),password=secret_login,factor='backup')
+    assert status==200
+    owner=cookie(auth('factor',flow=owner_flow['flow'],code=owner_backup))
+    assert call('GET',networks,owner)[1]['entries']==[]
+    assert network_change(a,rules)==(200,{'changed':True})
+    assert call('GET',networks,a)[0]==401 and call('GET',networks,owner)[0]==401
+    assert call('GET',networks,new_b)[1]['entries']==[]
+    # A fresh login from an allowed address works. Preserve it across restart.
+    status,challenge=auth('login',email=address('alpha','backup'),password=secret_login,factor='backup')
+    assert status==200
+    a=cookie(auth('factor',flow=challenge['flow'],code=admin_backup))
+    assert call('GET',networks,a)[1]['entries']==rules
+    assert network_change(a,[],0)[0]==409
+    print('PASS: network enforcement on active sessions, login, pending MFA, agents and tenant isolation')
     # Force the long-lived throttle to its threshold without flooding the service.
     sql("UPDATE signin_limits SET attempts=15")
     compose('restart', 'weremote')
@@ -1752,11 +1837,17 @@ def check(folder, compose, env):
     assert auth('login',email=address('bravo'),password=updated)[0]==429
     assert any(e['event']=='password_reset' for e in call('GET','/api/security',new_b)[1])
     print('PASS: persistent sign-in limit and security log after restart')
+    config=call('GET',networks,a)[1]
+    assert config['entries']==rules and config['version']==1
+    assert any(e['event']=='network_updated' for e in call('GET','/api/security',a)[1])
+    assert network_change(a,[],1)==(200,{'changed':True})
+    assert call('GET',networks,a)[0]==401 and call('GET',networks,new_b)[0]==200
+    print('PASS: persistent network policy, change audit, explicit disable and logout')
     if not shared:
         # Keep browser account journeys in their own rate-limit window.
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
-            accounts_ui(browser,origin,mail)
+            accounts_ui(browser,origin,mail,sql)
             browser.close()
     notices=[]
     for file in (folder/'mail').iterdir():

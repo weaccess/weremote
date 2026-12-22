@@ -4,6 +4,8 @@ Le [pilote HTTPS sur une IP](port-partage.md) remplace l’adresse locale et les
 
 Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la console locale sur http://localhost:28788/ et [créer son compte ou se connecter](comptes.md). Chaque adresse e-mail vérifiée appartient à une seule organisation. Le propriétaire gère les accès depuis **Utilisateurs**. Le navigateur conserve le thème et un cookie de session valable quatre heures. Les fiches et les favoris sont partagés entre les administrateurs de la même organisation.
 
+Dans **Administration → Accès réseau**, le propriétaire ou un administrateur peut [limiter la console à des adresses et plages IPv4 ou IPv6](comptes.md#accès-réseau-par-organisation). Ce réglage s’applique à tous les membres de son organisation.
+
 ## Parc
 
 - Dans **Sites et groupes** ou **Modifier la fiche**, choisir un poste et renseigner son alias, son site et son groupe. Reprendre une valeur proposée pour réutiliser un site. Effacer le champ pour retirer l’affectation. Le nom Windows et l’identifiant d’inscription restent inchangés.

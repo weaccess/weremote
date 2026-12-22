@@ -1,4 +1,5 @@
 import {t,locale} from './language.js';
+import {denied} from './networks.js';
 import {androidAssistance} from './android.js';
 import {authentication} from './auth.js';
 import {inventory} from './inventory.js';
@@ -336,7 +337,9 @@ async function api(path, method='GET', extra={}, body=undefined) {
     const res = await fetch('/api/' + path, {method, body, headers:{'X-WeRemote':'1',...extra}, redirect:'error', signal:AbortSignal.timeout(8000)});
     if (generation !== request) return;
     if (res.status === 401) {
-      if (!$('directory').hidden) {logout();error(t('Session expirée. Reconnectez-vous.'));}
+      const blocked=res.headers.get('X-WeRemote-Denied')==='network';
+      if (!$('directory').hidden) {logout();error(t(blocked?denied:'Session expirée. Reconnectez-vous.'));}
+      if(blocked) $('loginError').textContent=t(denied);
       return;
     }
     if (!res.ok && (path==='guest'||path.startsWith('guest/'))) return {error:res.status};

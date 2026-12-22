@@ -237,3 +237,9 @@ CREATE TABLE IF NOT EXISTS android_downloads (
  expires timestamptz NOT NULL,
  remaining smallint NOT NULL DEFAULT 4 CHECK (remaining BETWEEN 0 AND 4)
 );
+
+-- An empty list leaves the deployment's own access restrictions in place.
+-- Keep the revision with the tenant so concurrent editors cannot overwrite one another.
+ALTER TABLE tenants
+  ADD COLUMN IF NOT EXISTS console_networks text[] NOT NULL DEFAULT '{}' CHECK (cardinality(console_networks)<=64),
+  ADD COLUMN IF NOT EXISTS network_version bigint NOT NULL DEFAULT 0;

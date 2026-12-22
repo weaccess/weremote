@@ -1,11 +1,12 @@
 import {t,locale} from './language.js';
+import {networkAccess,denied} from './networks.js';
 
 const $=id=>document.getElementById(id);
 async function submit(path,body={},flow=''){
   const res=await fetch('/api/auth/'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(14000),
     headers:{'X-WeRemote':'1','Content-Type':'application/json','X-WeRemote-Flow':flow},
     body:JSON.stringify({...body,language:document.documentElement.lang})});
-  if(!res.ok) throw new Error(String(res.status));
+  if(!res.ok) throw new Error(res.headers.get('X-WeRemote-Denied')==='network'?'network':String(res.status));
   return res.status===204?null:res.json();
 }
 const titles={
@@ -17,6 +18,7 @@ const fresh='Action refusée. Reconnectez-vous avec un code temporaire.';
 const invalid='Connexion refusée. Vérifiez vos informations et utilisez un nouveau code.';
 const linkError='Lien invalide, expiré ou déjà utilisé. Rouvrez le dernier lien reçu ou demandez un nouvel envoi.';
 export function authentication(signedIn,refresh,devices){
+  const networks=networkAccess();
   let pending,account,qr,timeout,options={},editing='',captcha='',version=0;
   const signupPage=location.search==='?signup=1';
   window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#activate=')||location.hash.startsWith('#reset=')||['#migration','#reprise-pilote'].includes(location.hash))location.reload();});
@@ -62,7 +64,7 @@ export function authentication(signedIn,refresh,devices){
       catch(err){
         if(['resetPasswordForm','verify','factorForm','confirmMigration'].includes(id))stage('signin');
         if(id==='signup' && window.turnstile)window.turnstile.reset();
-        message(err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
+        message(err.message==='network'?denied:err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
           err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
           id==='signin'||id==='factorForm'||id==='migrate'?invalid:
           id==='resetPasswordForm'||id==='verify'||id==='confirmMigration'?linkError:
@@ -245,6 +247,8 @@ export function authentication(signedIn,refresh,devices){
     }));
   }
   const eventLabels={
+    network_updated:'Règles d’accès réseau modifiées',network_disabled:'Filtre réseau de l’organisation désactivé',
+    network_denied:'Accès refusé par le filtre réseau',
     device_deleted:'Fiche révoquée supprimée',apk_download:'Téléchargement de l’APK par QR code',
     phone_invite:'Invitation Android à l’inscription',phone_registered:'Téléphone Android inscrit',
     android_invite:'Invitation Android créée',android_view:'Partage Android en lecture seule',
@@ -334,13 +338,14 @@ export function authentication(signedIn,refresh,devices){
       stage('signin');
       if(!options.mail)message('Envoi des e-mails non configuré.');
       await refresh();
-    }catch{stage('signin');message(fragment?linkError:'Service indisponible.');}
+    }catch(err){stage('signin');message(err.message==='network'?denied:fragment?linkError:'Service indisponible.');}
   }
   return {
     start,
     show(data,tenant){
       $('visitorStart').hidden=!options.visitors;
       account=data;
+      networks.show(data);
       document.body.classList.toggle('technician',data.role==='technician');
       $('account').textContent=t('Mon compte');
       $('profileName').textContent=tenant+' / '+data.login;
@@ -354,7 +359,7 @@ export function authentication(signedIn,refresh,devices){
       for(const b of $('members').querySelectorAll('button'))b.disabled=!data.recent;
     },
     reset(){
-      hideSecrets();$('security').close();$('team').close();
+      networks.reset();hideSecrets();$('security').close();$('team').close();
       account=null;
       document.body.classList.remove('technician');
       stage('signin');

@@ -510,3 +510,18 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #guestForm #guestError{color:var(--ink);font-weight:550}
 #guestError:empty{display:none}
 #androidScreen.guide{cursor:crosshair}
+
+#networks{width:min(550px,94vw)}
+#networks p,#networks small{font-weight:400;line-height:1.55;color:var(--sub)}
+#networks .peer{padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-radius:10px;background:var(--soft);font-size:14px}
+#networkIP{color:var(--link);overflow-wrap:anywhere;user-select:all}
+#networks .check{display:flex;align-items:center;gap:9px;font-size:15px;line-height:1.4}
+#networks .check input{width:17px;height:17px;flex-shrink:0;accent-color:var(--accent)}
+#networkRules{margin-top:0;gap:7px}
+#networkRules .spread{flex-wrap:wrap;font-size:14px}
+#networkList{width:100%;display:block;padding:11px 13px;border:1px solid var(--outline);color:var(--ink);background:var(--bg);border-radius:8px;resize:vertical;font:14px/1.6 ui-monospace,monospace;min-height:96px}
+#networkList:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#networkList::placeholder{color:var(--sub)}
+#networks #networkStatus{font-size:14px;color:var(--link)}
+#networkStatus:empty{display:none}
+#networks .btn{justify-content:center}

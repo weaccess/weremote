@@ -184,6 +184,8 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 	route("reset", d.resetPassword)
 	route("backup", d.authenticated(d.backupCodes))
 	mux.HandleFunc("GET /api/security", d.authenticated(d.events))
+	mux.HandleFunc("GET /api/console-networks", d.authenticated(d.networks))
+	mux.HandleFunc("PUT /api/console-networks", d.authenticated(d.networks))
 	route("migrate", d.requestLink)
 	route("bootstrap", d.requestLink)
 	route("confirm", d.confirmMigration)
@@ -230,6 +232,9 @@ func (d directory) session(w http.ResponseWriter, r *http.Request, c ceremony, r
 		return
 	}
 	defer tx.Rollback()
+	if !d.networkCheck(w, r, tx, "", id) {
+		return
+	}
 	// Do not accept a password verified before a concurrent password reset.
 	var active string
 	err = tx.QueryRow("SELECT id FROM admins WHERE id=$1 AND NOT disabled AND ($2::bytea IS NULL OR password=$2) FOR UPDATE", id, c.passwordHash).Scan(&active)
@@ -318,6 +323,9 @@ func (d directory) setup(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	if l.Purpose != "create" && !d.networkCheck(w, r, nil, l.Tenant, "") {
+		return
+	}
 	if l.Purpose == "migrate" {
 		reply(w, map[string]string{"purpose": l.Purpose, "email": l.Email, "tenant": l.Tenant})
 		return
@@ -396,6 +404,9 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, err := consumeSignup(tx, &c)
+	if err == nil && c.purpose != "create" && !d.networkCheck(w, r, tx, c.tenant, "") {
+		return
+	}
 	if err == nil {
 		_, err = tx.Exec("INSERT INTO admins(id,tenant,login,password,otp,last_step,owner,email,full_name,role,scope_site,scope_team,locale) VALUES($1,$2,$3,$4,$5,$6,$7,$3,$8,$9,$10,$11,CASE WHEN $12='en' THEN 'en' ELSE 'fr' END)", id, c.tenant, c.login, password, encrypted, step, owner, s.Name, c.role, c.site, c.group, s.Language)
 	}
@@ -442,6 +453,9 @@ func (d directory) verifyPassword(w http.ResponseWriter, r *http.Request, s sign
 	if bcrypt.CompareHashAndPassword(hash, []byte(s.Password)) != nil || id == "" {
 		d.audit(id, "signin_failed", peerIP(r))
 		w.WriteHeader(401)
+		return "", nil, false
+	}
+	if !d.networkCheck(w, r, nil, "", id) {
 		return "", nil, false
 	}
 	if legacy && !d.consumeOTP(r, id, s.Code) {

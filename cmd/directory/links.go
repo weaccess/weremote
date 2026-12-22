@@ -191,6 +191,15 @@ func (d directory) confirmMigration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	var tenant string
+	err = tx.QueryRow("SELECT tenant FROM email_links WHERE token_hash=$1 AND purpose='migrate' AND expires>clock_timestamp()", digest([]byte(s.Token))).Scan(&tenant)
+	if err != nil {
+		w.WriteHeader(409)
+		return
+	}
+	if !d.networkCheck(w, r, tx, tenant, "") {
+		return
+	}
 	var id string
 	err = tx.QueryRow(`WITH link AS (DELETE FROM email_links WHERE token_hash=$1 AND purpose='migrate'
    AND expires>clock_timestamp() RETURNING admin_id,email,tenant)

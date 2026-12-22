@@ -73,8 +73,8 @@ La base enregistre l’avis dans la même transaction que le compte. Si le relai
 
 | Rôle | Parc et interventions | Administration |
 |---|---|---|
-| Propriétaire | Toute l’organisation | Comptes, droits et parc |
-| Administrateur | Toute l’organisation | Postes, révocations, sites et groupes |
+| Propriétaire | Toute l’organisation | Comptes, droits, parc et accès réseau |
+| Administrateur | Toute l’organisation | Postes, révocations, sites, groupes et accès réseau |
 | Technicien | Un site, éventuellement réduit à un groupe exact | Consultation et prise en main uniquement |
 
 Dans cette version, utiliser le site comme premier niveau, par exemple le nom du client, et le groupe comme second niveau. Un groupe vide autorise tous les groupes du site. La correspondance respecte les majuscules. Déplacer ou renommer un site ou groupe modifie le périmètre des techniciens, y compris l’historique des postes affectés. Vérifier les droits après chaque changement de classement.
@@ -84,3 +84,29 @@ La session Web dure au maximum quatre heures. La déconnexion, l’expiration et
 ## Inscription publique
 
 Le paramètre `DIRECTORY_SIGNUP` accepte `invite` ou `open`. Par défaut, la création d’organisations est ouverte sur localhost et réservée aux invitations en HTTPS. Créer le propriétaire avant de passer sur invitation uniquement. En HTTPS, `open` exige les deux clés Turnstile décrites dans le [guide de sécurité](securite-console.md). Le mode sur invitation n’utilise aucun script Turnstile pour la connexion.
+
+## Accès réseau par organisation
+
+Le filtre est désactivé par défaut. Un **propriétaire ou administrateur** peut le modifier pour toute son organisation. Les techniciens ne peuvent ni consulter ni changer les règles. Les contrôles d’identité et les rôles restent obligatoires.
+
+1. Vérifier les adresses de sortie fixes du bureau et du VPN de secours. Les deux doivent déjà être admises par `DIRECTORY_ALLOWED_CIDRS` dans le [pilote HTTPS](port-partage.md). Sauvegarder la base et prévenir les utilisateurs de la déconnexion.
+2. Se reconnecter avec mot de passe et double authentification. Dans les cinq minutes, ouvrir **Administration → Accès réseau**. Avec une passkey seule ou un navigateur de confiance, les règles sont consultables en lecture seule. Au besoin, choisir de demander un code à la connexion.
+3. Vérifier **Votre adresse IP actuelle**. Le serveur lit l’adresse TCP directe. Si l’adresse est celle d’un proxy, d’un tunnel ou d’une passerelle partagée, toutes les personnes derrière cette adresse seront traitées de la même façon. Vérifier l’architecture avant activation. Les en-têtes `X-Forwarded-For` et `X-Real-IP` sont ignorés.
+4. Cocher **Autoriser uniquement les réseaux indiqués** puis cliquer sur **Ajouter mon IP**. Ajouter les autres adresses ou plages, une par ligne, dans la limite de 64 entrées. Une correspondance suffit. Les adresses suivantes servent uniquement d’exemples.
+
+| Type | Exemple | Effet |
+| --- | --- | --- |
+| Adresse unique | `203.0.113.42` | Cette adresse uniquement |
+| Réseau IPv4 | `198.51.100.0/24` | Toute la plage du préfixe |
+| Intervalle | `192.0.2.10-192.0.2.25` | Les deux bornes sont incluses |
+| Réseau IPv6 | `2001:db8:20::/48` | Tout le préfixe IPv6 |
+| Intervalle IPv6 | `2001:db8::10-2001:db8::1f` | Les deux bornes sont incluses |
+
+5. Choisir **Enregistrer les règles**, puis confirmer. Une liste active doit inclure l’adresse utilisée pour l’enregistrement. Les entrées invalides, les préfixes avec des bits d’hôte, les préfixes `/0`, une liste active vide et les modifications concurrentes sont refusés. Les doublons sont retirés.
+6. Se reconnecter et tester les deux réseaux autorisés, puis un réseau exclu. Consulter **Mon compte → Journal de sécurité**. Le propriétaire voit les événements de l’organisation. Les autres personnes voient ceux de leur compte.
+
+**Effet immédiat** — chaque changement effectif ferme toutes les sessions connectées de l’organisation, y compris celle de l’administrateur, interrompt les interventions liées à ces sessions et oublie les navigateurs de confiance. Les règles persistent après redémarrage. Le contrôleur vérifie aussi l’adresse à chaque requête authentifiée. La page de connexion peut rester visible avant identification de l’organisation. Le filtre ne permet jamais d’élargir les réseaux autorisés au niveau du serveur.
+
+**Périmètre** — il n’y a aucun changement pour les autres organisations, les connexions des agents ou le [mode sans compte](assistance-invite.md). Les utilisateurs qui activent une invitation ou réinitialisent un mot de passe doivent aussi utiliser un réseau autorisé. Une demande de lien peut toujours recevoir une réponse générique.
+
+**Retrait** — depuis un accès autorisé, décocher la case et enregistrer. L’adresse IP publique d’une box ou d’un mobile peut changer. Prévoir et vérifier un second accès fixe avant d’activer le filtre. Si tous les accès sont perdus, une intervention de l’exploitant après vérification d’identité sera nécessaire. Un code de secours ne lève pas la restriction réseau.

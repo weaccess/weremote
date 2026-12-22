@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+
+	"github.com/lib/pq"
 )
 
 var loginRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{2,63}$`)
@@ -16,6 +18,8 @@ type principal struct {
 	ID, Tenant, Login, Role, Site, Group string
 	Recent, Owner                        bool
 	Passkeys                             int
+	Networks                             pq.StringArray
+	NetworkVersion                       int64
 }
 type principalKey struct{}
 
@@ -44,12 +48,18 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		var p principal
 		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.tenant,coalesce(a.email,a.login),a.owner,a.role,a.scope_site,a.scope_team,
     s.method IN ('totp','email','backup') AND s.created>now()-interval '5 minutes',
-    (SELECT count(*) FROM passkeys WHERE admin_id=a.id)`+validSession, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys)
+    (SELECT count(*) FROM passkeys WHERE admin_id=a.id),
+    (SELECT console_networks FROM tenants WHERE slug=a.tenant),
+    (SELECT network_version FROM tenants WHERE slug=a.tenant)`+validSession, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
 			return
 		}
 		if internal(w, err) {
+			return
+		}
+		if !networkAllows(p.Networks, peerIP(r)) {
+			d.networkRejected(w, r, p.ID, 401)
 			return
 		}
 		if p.Role == "technician" {

@@ -77,7 +77,10 @@ func (d directory) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	// Lock account first, then consume the latest link exactly once.
+	if !d.networkCheck(w, r, tx, "", id) {
+		return
+	}
+	// With the tenant locked, lock the account and consume the latest link once.
 	var active string
 	err = tx.QueryRow("SELECT id FROM admins WHERE id=$1 AND NOT disabled FOR UPDATE", id).Scan(&active)
 	if err == nil {
