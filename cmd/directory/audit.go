@@ -32,6 +32,16 @@ func (d directory) audit(id, event, ip string) {
 }
 
 func (d directory) cleanupSecurity() {
+	if d.pilot != nil {
+		go func() {
+			for now := range time.Tick(10 * time.Second) {
+				b := &d.pilot.guests
+				b.mu.Lock()
+				b.prune(now)
+				b.mu.Unlock()
+			}
+		}()
+	}
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		for _, q := range []string{

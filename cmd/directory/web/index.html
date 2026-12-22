@@ -18,6 +18,7 @@
   <button class="btn primary">Se connecter à la console <span data-i="go"></span></button>
  </form>
  <button class="btn subtle" id="passkeyLogin"><span data-i="shield"></span>Connexion par clé d’accès</button>
+ <a class="btn subtle" href="/assistance" id="guestLink" hidden>Recevoir une assistance</a>
  <button class="authLink" id="forgotLink" hidden>Mot de passe oublié ?</button>
  <form id="forgotForm" class="stack" hidden>
   <label>Adresse e-mail<input id="resetEmail" type="email" required maxlength="254" autocomplete="email"></label>
@@ -129,6 +130,21 @@
   </form>
   <p id="teamStatus" role="status"></p>
  </div>
+</dialog>
+<dialog id="guestDialog" aria-labelledby="guestTitle">
+ <div class="spread">
+  <h2 id="guestTitle">Assistance ponctuelle</h2>
+  <button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button>
+ </div>
+ <form class="stack" id="guestForm">
+  <p>Le client ouvre le lien ci-dessous sur l’appareil à dépanner. Aucun compte n’est nécessaire.</p>
+  <a id="guestURL" href="/assistance" rel="noopener" target="_blank"></a>
+  <label for="guestCode">Code affiché sur l’appareil</label>
+  <input id="guestCode" placeholder="000 000 000" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="15" required autofocus>
+  <small>Le client doit accepter le partage. L’appareil ne sera pas inscrit dans le parc.</small>
+  <p id="guestError" role="status"></p>
+  <button id="guestSubmit" class="btn primary">Demander l’accès</button>
+ </form>
 </dialog>
   <section id="consent" class="box" aria-live="polite" hidden>
    <div class="bar"><strong id="requestTitle"></strong><button class="btn" id="cancelRequest">Annuler</button></div>
@@ -244,6 +260,7 @@
   <button class="side-button" data-scope="favorites"><span data-i="star"></span>Favoris<span class="count"></span></button>
   <button class="side-button" data-scope="sessions"><span data-i="activity"></span>Sessions actives<span class="count"></span></button>
   <button class="side-button" id="history"><span data-i="clock"></span>Historique</button>
+  <button class="side-button" id="guestStart" hidden aria-haspopup="dialog" aria-controls="guestDialog"><span data-i="go"></span>Assistance ponctuelle</button>
   <h2 class="section">Sites</h2><div id="sites"></div>
   <h2 class="section">Administration</h2>
   <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>

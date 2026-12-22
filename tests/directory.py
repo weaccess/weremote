@@ -186,6 +186,72 @@ def accounts_ui(browser,origin,mail):
     print('PASS: signup, TOTP sign-in, verified WebAuthn enrollment, sign-in and removal')
 
 
+def claim_guest(page, call, platform):
+    status, invitation=call('POST','/v1/guest/'+platform,client=0,extra={'X-WeRemote-Guest':'1'})
+    assert status==204
+    number=invitation['X-WeRemote-Code']
+    rid=invitation['X-WeRemote-Request']
+    headers={'X-WeRemote-Guest':'1','X-WeRemote-Request':rid,'X-WeRemote-Grant':invitation['X-WeRemote-Grant']}
+    assert re.fullmatch('[0-9]{9}',number)
+    assert call('POST','/api/guest',extra={'X-WeRemote-Code':number})[0]==401
+    page.click('#guestStart')
+    page.fill('#guestCode',' '.join(re.findall('...',number)))
+    if os.getenv('WEREMOTE_SCREENSHOTS'):
+        page.screenshot(path='.build/guest/guest-dialog.png')
+    with page.expect_response(lambda res: res.url.endswith('/api/guest')) as result:
+        page.click('#guestSubmit')
+    assert result.value.status==200
+    data=result.value.json()
+    assert data['id']==rid and data['platform']==platform and 'tenant' not in data
+    for _ in range(40):
+        status,answer=call('POST','/v1/guest/status',client=0,extra=headers)
+        assert status==204
+        if answer['X-WeRemote-State']!='waiting':
+            break
+        page.wait_for_timeout(80)
+    assert answer['X-WeRemote-State']==('pending' if platform=='windows' else 'ready')
+    assert 'X-WeRemote-Organization' not in answer
+    if platform=='windows':
+        assert answer['X-WeRemote-Operator']=='admin@alpha.example'
+    return headers,data
+
+
+def check_guest_windows(page,public,tls,call,a,b):
+    import socket
+    from websockets.sync.client import connect
+    from websockets.exceptions import ConnectionClosed,InvalidStatus
+    headers,data=claim_guest(page,call,'windows')
+    rid=data['id']
+    viewer={'X-WeRemote-Viewer':data['ticket']}
+    url=f'wss://directory.remote.test:{public}/v1/guest/control/'+rid
+    def connect_pc():
+        return connect(url,sock=socket.create_connection(('127.0.0.1',public)),ssl=tls,
+                       additional_headers=headers,proxy=None,compression=None,close_timeout=1)
+    assert call('GET','/api/guest/'+rid,b,extra=viewer)[0]==404
+    assert call('GET','/api/guest/control/'+rid,a,extra=viewer)[0]==404
+    page.wait_for_selector('#consent:visible')
+    assert page.is_hidden('#viewer')
+    try:
+        with connect_pc():
+            raise AssertionError('missing Windows consent')
+    except InvalidStatus as e:
+        assert e.response.status_code==403
+    headers['X-WeRemote-Consent']='screen-input'
+    with connect_pc() as ws:
+        page.wait_for_selector('#viewer:visible')
+        assert 'm=video ' in ws.recv(timeout=9)
+        assert call('GET','/api/guest/control/'+rid,b,extra=viewer)[0]==404
+        page.click('#cancelRequest')
+        try:
+            ws.recv(timeout=4)
+            raise AssertionError('cancelled Windows guest still connected')
+        except ConnectionClosed:
+            pass
+    assert call('POST','/v1/guest/status',client=0,extra=headers)[0]==404
+    assert len(call('GET','/api/devices',a)[1]['devices'])==1
+    print('PASS: guest Windows, anonymous code, operator identity, consent before SDP, session isolation and cancellation')
+
+
 def check_android(page, public, tls, call, a):
     import socket
     from websockets.sync.client import connect
@@ -199,7 +265,11 @@ def check_android(page, public, tls, call, a):
         headers={'Authorization':'Bearer '+proof}
         if key is not None:
             headers['X-WeRemote-Key']=key
-        return connect(f'wss://directory.remote.test:{public}/v1/android/assist',
+        path='android/assist'
+        if scenario=='guest':
+            headers.update(guest_headers)
+            path='guest/android/assist'
+        return connect(f'wss://directory.remote.test:{public}/v1/'+path,
                        sock=socket.create_connection(("127.0.0.1",public)), ssl=tls,
                        proxy=None,compression=None,close_timeout=1,
                        additional_headers=headers)
@@ -230,7 +300,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.4.0'
+    assert page.text_content('#apkVersion')=='0.5.0'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -239,8 +309,8 @@ def check_android(page, public, tls, call, a):
     first,delta=video[:split],video[split:]
     def nonce(index):
         return index.to_bytes(12,'big')
-    for scenario in ('view','fallback','touch'):
-        mode='touch' if scenario=='touch' else 'view'
+    for scenario in ('guest','view','fallback','touch'):
+        mode='guide' if scenario=='guest' else 'touch' if scenario=='touch' else 'view'
         if scenario=='fallback':
             # Simulate a browser that advertises HEVC but cannot open the decoder.
             # Only the HEVC failure is mocked. The AVC decoder below is real.
@@ -259,14 +329,20 @@ def check_android(page, public, tls, call, a):
                     VideoDecoder.prototype.configure=configure;
                 };
             }""")
-        page.select_option('#androidCodec','avc' if scenario=='view' else 'auto')
-        page.click('#androidCreate')
-        page.wait_for_selector('#androidCode:visible')
+        if scenario=='guest':
+            page.click('#deployment [data-close]')
+            guest_headers,_=claim_guest(page,call,'android')
+            proof=guest_headers['X-WeRemote-Grant']
+            assert page.is_hidden('#androidInvite')
+        else:
+            page.select_option('#androidCodec','avc' if scenario=='view' else 'auto')
+            page.click('#androidCreate')
+            page.wait_for_selector('#androidCode:visible')
+            number=page.text_content('#androidCode')
+            assert re.fullmatch(r'[0-9]{3} [0-9]{3} [0-9]{3}',number)
+            proof=hashlib.sha256(b'WeRemote Android pairing v1 '+number.replace(' ','').encode()).hexdigest()
         assert page.is_hidden('#deploymentHome') and page.is_visible('#androidSession')
         assert page.inner_text('#deploymentTitle')=='Assistance Android'
-        number=page.text_content('#androidCode')
-        assert re.fullmatch(r'[0-9]{3} [0-9]{3} [0-9]{3}',number)
-        proof=hashlib.sha256(b'WeRemote Android pairing v1 '+number.replace(' ','').encode()).hexdigest()
         private=ec.generate_private_key(ec.SECP256R1())
         key=base64.b64encode(private.public_key().public_bytes(
             serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
@@ -279,7 +355,11 @@ def check_android(page, public, tls, call, a):
             remote=serialization.load_der_public_key(base64.b64decode(peer['peer']))
             digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),remote)).digest()
             code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
-            assert peer['organization']=='alpha' and peer['operator']=='admin@alpha.example'
+            assert peer['operator']=='admin@alpha.example' and peer['guide']
+            if scenario=='guest':
+                assert peer['guest'] and 'organization' not in peer
+            else:
+                assert peer['organization']=='alpha'
             page.wait_for_selector('#androidInvite',state='hidden')
             assert not page.text_content('#androidCode') and page.is_hidden('#androidScreen')
             rejected(proof,key)
@@ -314,7 +394,18 @@ def check_android(page, public, tls, call, a):
             ack=channel(b'feedback').decrypt(nonce(start),ws.recv(timeout=3),None)
             assert struct.unpack('>QB',ack)==(start,0)
             page.click('#androidScreen')
-            if mode=='touch':
+            if mode=='guide':
+                assert page.is_visible('#androidScreen.guide:not(.touch)')
+                marker=channel(b'pointers').decrypt(nonce(1),gesture_data(),None)
+                n,x,y=struct.unpack('>QHH',marker)
+                assert n==1 and max(abs(x-5000),abs(y-5000))<60
+                page.click('#androidEnd')
+                page.wait_for_selector('#guestDialog:visible')
+                page.click('#guestDialog [data-close]')
+                page.click('#deploy')
+                page.click('#deployAndroid')
+                print('PASS: guest Android, no organization, ECDH, real AVC and encrypted pointer only')
+            elif mode=='touch':
                 # The consent covers the chosen app only. Pause until it is foreground.
                 assert page.is_visible('#androidScreen:not(.touch)')
                 ws.send(packet(2,6,delta))
@@ -376,19 +467,19 @@ def check_apk_qr(page,browser,public,call,admin,sql):
         qr=zxingcpp.read_barcode(Image.open(io.BytesIO(page.locator('#apkQR').screenshot())))
         assert qr
         url=urlsplit(qr.text)
-        host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
+        host='console.test' if public==443 else f'console.test:{public}'
         assert url.scheme=='https' and url.netloc==host and not url.fragment
         assert url.path=='/v1/android/WeRemote-Assistance.apk' and re.fullmatch('t=[0-9a-f]{64}',url.query)
         return url
 
     url=scan()
     path=url.path+'?'+url.query
-    assert call('GET',url.path,client=0)[0]==404
-    assert call('GET',path,admin)[0]==404
-    assert call('GET',path+'0',client=0)[0]==404
+    assert call('GET',url.path)[0]==404
+    assert call('GET',path,client=0)[0]==401
+    assert call('GET',path+'0')[0]==404
     assert call('GET','/api/devices',url.query[2:])[0]==401
     assert call('POST','/v1/android/preview',url.query[2:],5)[0]==403
-    status,headers=call('HEAD',path,client=0)
+    status,headers=call('HEAD',path)
     assert status==200 and headers['Content-Type']=='application/vnd.android.package-archive'
     assert headers['Cache-Control']=='no-store' and headers['X-Content-Type-Options']=='nosniff'
     assert headers['Referrer-Policy']=='no-referrer' and not headers.get('Set-Cookie')
@@ -405,7 +496,7 @@ def check_apk_qr(page,browser,public,call,admin,sql):
     assert not call('GET','/api/devices',admin)[1]['devices']
     # HEAD does not exhaust the link. Concurrent range requests share the same budget.
     with ThreadPoolExecutor(max_workers=5) as pool:
-        results=list(pool.map(lambda _:call('GET',path,client=0,extra={'Range':'bytes=0-31'})[0],range(5)))
+        results=list(pool.map(lambda _:call('GET',path,extra={'Range':'bytes=0-31'})[0],range(5)))
     assert sorted(results)==[206,206,206,404,404],results
     assert [ev['event'] for ev in call('GET','/api/security',admin)[1]].count('apk_download')==1
     page.clock.fast_forward(301000)
@@ -414,10 +505,10 @@ def check_apk_qr(page,browser,public,call,admin,sql):
     renewed=scan()
     assert renewed.query!=url.query
     path=renewed.path+'?'+renewed.query
-    assert call('HEAD',path,client=0)[0]==200
+    assert call('HEAD',path)[0]==200
     sql("UPDATE android_downloads SET expires=now()-interval '1 second' WHERE session_hash=decode('"+
         hashlib.sha256(admin.encode()).hexdigest()+"','hex')")
-    assert call('GET',path,client=0)[0]==404
+    assert call('GET',path)[0]==404
     print('PASS: scanned APK QR, anonymous mobile download, checksum, scoped permissions, resume limit and expiry')
 
 
@@ -560,9 +651,9 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         url=urlsplit(qr.text)
         return url.path+'?'+url.query
     old,active=apk_link(),apk_link()
-    assert call('GET',old,client=0)[0]==404 and call('HEAD',active,client=0)[0]==200
+    assert call('GET',old)[0]==404 and call('HEAD',active)[0]==200
     assert call('POST','/api/auth/logout',admin,body=b'{}',extra={'Content-Type':'application/json'})[0]==204
-    assert call('GET',active,client=0)[0]==404
+    assert call('GET',active)[0]==404
     assert call('POST','/v1/android/preview',token,6)[0]==403
     assert call('POST','/v1/android/enroll',token,6,b'No-session')[0]==403
     print('PASS: Android local unlink, revoked certificate, pending invitation invalidated on logout')
@@ -1069,6 +1160,18 @@ def check(folder, compose, env):
                 except ssl.SSLError as e:
                     assert 'ALERT' in e.reason, e.reason
             print('PASS: restricted HTTPS and TURN refuse an unlisted network while agent presence works')
+            env['DIRECTORY_GUESTS']='true'
+            compose('up','--no-build','--wait','-d','weremote')
+            for path in ('/assistance','/confidentialite','/assistance/WeRemote.exe','/assistance/WeRemote-Assistance.apk'):
+                assert call('HEAD',path)[0]==200, path
+            for path in ('/', '/api/options', '/api/devices','/assistance/../','/assistance?token=x','/android/guest'):
+                assert call('GET',path,a,extra={'X-Forwarded-For':'192.0.2.1'})[0]==403, path
+            try:
+                with clients[0].wrap_socket(socket.create_connection(('127.0.0.1',public),5),server_hostname='relay.remote.test'):
+                    raise AssertionError('TURN accidentally made public')
+            except ssl.SSLError as e:
+                assert 'ALERT' in e.reason
+            print('PASS: public support downloads only, console and TURN remain restricted')
             env['DIRECTORY_ALLOWED_CIDRS']=allowed
             compose('up','--no-build','--wait','-d','weremote')
             assert call('GET','/api/options')[1]['signup'] is False
@@ -1197,6 +1300,23 @@ def check(folder, compose, env):
         page.reload()
         page.wait_for_selector('#directory:visible')
         if shared:
+            import io
+            import zxingcpp
+            from PIL import Image
+            guest=browser.new_page(locale='fr-FR',viewport={'width':390,'height':844})
+            guest.goto(origin+'/assistance')
+            assert guest.is_visible('a[href="/assistance/WeRemote.exe"]')
+            assert guest.is_visible('a[href="/assistance/WeRemote-Assistance.apk"]')
+            assert guest.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            if os.getenv('WEREMOTE_SCREENSHOTS'):
+                guest.screenshot(path='.build/guest/mobile.png',full_page=True)
+            guest.set_viewport_size({'width':1100,'height':900})
+            direct=zxingcpp.read_barcode(Image.open(io.BytesIO(guest.locator('.mobileLink img').screenshot())))
+            assert direct and direct.text==origin+'/assistance/WeRemote-Assistance.apk'
+            if os.getenv('WEREMOTE_SCREENSHOTS'):
+                guest.screenshot(path='.build/guest/desktop.png',full_page=True)
+            guest.close()
+            check_guest_windows(page,public,clients[0],call,a,new_b)
             check_android(page,public,clients[0],call,a)
             check_registered_phone(browser,origin,public,clients,call,phones,a,sql)
             ready()

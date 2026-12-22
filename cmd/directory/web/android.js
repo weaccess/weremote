@@ -66,7 +66,7 @@ function player(show,feedback,fail) {
   function push(data,mode){
     const n=++seq,codec=data[1],flags=data[2],key=!!(flags&1);
     if(data.length<11 || data[0]!==Number(mode==='touch') ||
-       (codec!==4 && codec!==5) || (flags&~15) || (mode==='view' && flags&4)) throw new Error();
+       (codec!==4 && codec!==5) || (flags&~15) || (mode!=='touch' && flags&4)) throw new Error();
     if(codec===5 && avcOnly) return;
     if(codec===4) avcOnly=true;
     const rate=new DataView(data.buffer,data.byteOffset).getUint32(3);
@@ -114,7 +114,7 @@ async function sessionSecret(key,encoded){
 
 export function androidAssistance(){
   const dialog=$('deployment'),canvas=$('androidScreen'),copy=$('androidCopy');
-  let active,video;
+  let active,video,dropGuest;
   function sessionView(running) {
     $('deploymentHome').hidden=running;
     $('androidSession').hidden=!running;
@@ -127,8 +127,11 @@ export function androidAssistance(){
     $('androidCode').textContent='';
     copy.textContent=t('Copier le code');
   }
-  function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.'){
+  function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.',notify=true){
     const ws=active;
+    const wasGuest=!!dropGuest;
+    dropGuest?.();
+    dropGuest=null;
     active=null;
     video?.close();
     video=null;
@@ -137,27 +140,33 @@ export function androidAssistance(){
     $('androidStats').textContent='';
     canvas.onpointerdown=canvas.onpointerup=canvas.onpointercancel=null;
     canvas.width=canvas.height=0;
-    canvas.classList.remove('touch');
+    canvas.classList.remove('touch','guide');
     dialog.classList.remove('streaming');
     canvas.hidden=true;
     hideCode();
     $('androidStatus').textContent='';
     sessionView(false);
     status(message);
-    if(ws && dialog.open) $('androidCreate').focus();
+    if(wasGuest){
+      dialog.close();
+      if(notify && ws && !$('directory').hidden){
+        $('guestStart').click();
+        $('guestError').textContent=t(message);
+      }
+    } else if(ws && dialog.open) $('androidCreate').focus();
   }
   finish();
-  dialog.addEventListener('close',()=>{if(!dialog.open) finish();});
+  dialog.addEventListener('close',()=>{if(!dialog.open && active) finish('Assistance terminée.',false);});
   $('androidEnd').onclick=()=>finish('Assistance terminée.');
   copy.onclick=async()=>{
     try {await navigator.clipboard.writeText($('androidCode').textContent);copy.textContent=t('Copié');}
     catch {copy.textContent=t('Sélectionnez le code');}
   };
   $('androidCreate').onclick=()=>start(null);
-  function start(device){
+  function start(device,guest=null){
     if(active) return;
     if(!crypto.subtle || location.protocol!=='https:') return status('Ouvrez la console via HTTPS ou localhost');
-    const ws=new WebSocket('wss://'+location.host+'/android/assist');
+    const ws=new WebSocket('wss://'+location.host+(guest?'/android/guest':'/android/assist'));
     active=ws;
     ws.binaryType='arraybuffer';
     sessionView(true);
@@ -174,6 +183,10 @@ export function androidAssistance(){
         if(!avc) return finish('Décodage H.264 indisponible. Utilisez une version récente de Chrome ou Edge.');
         key=await crypto.subtle.generateKey(algorithm,false,['deriveBits']);
         const pub=new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey));
+        if(guest){
+          if(active===ws) ws.send((hevc?'5':'4')+guest.ticket+'?'+guest.id+btoa(String.fromCharCode(...pub)));
+          return;
+        }
         const suffix=(device?'.'+device.id+'.'+device.androidKey+'.':'!')+btoa(String.fromCharCode(...pub));
         code=device?await sessionSecret(key,device.androidKey):temporaryCode();
         const hash=await crypto.subtle.digest('SHA-256',bytes((device?label:'WeRemote Android pairing v1 ')+code));
@@ -181,7 +194,7 @@ export function androidAssistance(){
       } catch { fail(); }
     };
 
-    let decrypt,encrypt,report,mode,frame=0,down,sending=false;
+    let decrypt,encrypt,report,pointers,mode,frame=0,down,sending=false;
     let reports=Promise.resolve(),previous='';
     function feedback(n,state) {
       reports=reports.then(async()=>{
@@ -205,8 +218,10 @@ export function androidAssistance(){
       dialog.classList.add('streaming');
       const control=mode==='touch' && info.allowed;
       canvas.classList.toggle('touch',control);
-      if(!control) down=null;
-      const state=mode==='view'?'Lecture seule · Le client garde la main.':
+      canvas.classList.toggle('guide',mode==='guide');
+      if(!control && mode!=='guide') down=null;
+      const state=mode==='guide'?'Guidage visuel · Cliquez pour indiquer une zone. Le client effectue les gestes.':
+        mode==='view'?'Lecture seule · Le client garde la main.':
         control?'Contrôle autorisé · Cliquez ou faites glisser dans l’application choisie.':
         'Gestes suspendus · Le client doit ouvrir l’application autorisée.';
       if(state!==previous) {status(state);previous=state;}
@@ -224,7 +239,7 @@ export function androidAssistance(){
       return x>=0 && x<=10000 && y>=0 && y<=10000?[x,y]:null;
     };
     canvas.onpointerdown=e=>{
-      if(!canvas.classList.contains('touch') || !e.isPrimary || e.button!==0 || sending || !point(e)) return;
+      if((mode!=='guide' && !canvas.classList.contains('touch')) || !e.isPrimary || e.button!==0 || sending || !point(e)) return;
       down={id:e.pointerId,frame,start:point(e)};
       canvas.setPointerCapture(e.pointerId);
     };
@@ -233,13 +248,16 @@ export function androidAssistance(){
       if(!down || down.id!==e.pointerId) return;
       const action=down,end=point(e);
       down=null;
-      if(!end || active!==ws || sending || !canvas.classList.contains('touch') || frame-action.frame>60) return;
-      const packet=new DataView(new ArrayBuffer(24));
+      if(!end || active!==ws || sending || frame-action.frame>60) return;
+      const guide=mode==='guide';
+      if(!guide && !canvas.classList.contains('touch')) return;
+      const packet=new DataView(new ArrayBuffer(guide?12:24));
       packet.setUint32(4,action.frame);
-      [...action.start,...end].forEach((value,i)=>packet.setInt32(8+4*i,value));
+      if(guide) end.forEach((value,i)=>packet.setUint16(8+2*i,value));
+      else [...action.start,...end].forEach((value,i)=>packet.setInt32(8+4*i,value));
       sending=true;
       try {
-        const encrypted=await encrypt(packet.buffer);
+        const encrypted=await (guide?pointers:encrypt)(packet.buffer);
         if(active===ws) ws.send(encrypted);
       } catch {fail();}
       finally {sending=false;}
@@ -252,8 +270,9 @@ export function androidAssistance(){
         if(state==='unavailable') return finish('Téléphone indisponible. Actualisez la fiche et réessayez.');
         if(state==='busy') return finish('Une assistance est déjà en cours. Réessayez plus tard.');
         if(state==='expired') return finish('Délai expiré. Créez un nouveau code.');
-        if(state==='waiting' && code && !sessionID && /^[0-9a-f]{32}$/.test(id)){
+        if(state==='waiting' && (code || guest) && !sessionID && /^[0-9a-f]{32}$/.test(id)){
           sessionID=id;
+          if(guest) return status('En attente de confirmation locale');
           if(device){
             return status('Demande envoyée. Sur le téléphone, ouvrez la notification ou WeRemote pour répondre.');
           }
@@ -270,11 +289,12 @@ export function androidAssistance(){
           const base=await crypto.subtle.importKey('raw',bytes(secret),'HKDF',false,['deriveKey']);
           decrypt=await channel(base,id,'frames','decrypt');
           encrypt=await channel(base,id,'gestures','encrypt');
+          pointers=await channel(base,id,'pointers','encrypt');
           report=await channel(base,id,'feedback','encrypt');
           if(active!==ws) return;
           return status('Téléphone connecté. Le client dispose de 2 minutes pour autoriser le partage.');
         }
-        if((state==='touch'||state==='view') && decrypt && !mode){
+        if((state==='touch'||state==='view'||state==='guide') && decrypt && !mode){
           mode=state;
           return status('En attente de la première image…');
         }
@@ -291,11 +311,18 @@ export function androidAssistance(){
     };
   }
   return {
+    get guest(){return !!dropGuest;},
+    connectGuest(guest,cancel){
+      if(active) return cancel();
+      dropGuest=cancel;
+      dialog.showModal();
+      start(null,guest);
+    },
     connect(device){
       if(active || !device.androidKey) return;
       dialog.showModal();
       start(device);
     },
-    close(){finish();dialog.close();}
+    close(){finish('Assistance terminée.',false);dialog.close();}
   };
 }

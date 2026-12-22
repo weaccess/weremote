@@ -19,8 +19,10 @@ import (
 // The private pilot remains the default. Shared mode accepts only explicit
 // DNS names and checks the TCP peer, never an address from forwarded headers.
 type sharedPort struct {
+	guestQR                        []byte
 	web, relay, agent, alias, port string
 	allowed                        []netip.Prefix
+	guests, play                   bool
 }
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -106,7 +108,7 @@ func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
 		if isAgent {
 			return agent, nil
 		}
-		if !s.permits(h.Conn.RemoteAddr()) {
+		if !(s.guests && name == s.web) && !s.permits(h.Conn.RemoteAddr()) {
 			return nil, errors.New("network not allowed")
 		}
 		if name == s.relay {
@@ -131,6 +133,15 @@ func (s *sharedPort) handler(web, agent http.Handler) http.Handler {
 		}
 		switch host {
 		case s.web:
+			// A public download must never make the administration router
+			// accessible, even on a reused TLS connection or an encoded path.
+			if s.guests && !guestWebPath(r) {
+				remote, err := netip.ParseAddrPort(r.RemoteAddr)
+				if err != nil || !s.permits(net.TCPAddrFromAddrPort(remote)) {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+			}
 			web.ServeHTTP(w, r)
 		case s.agent, s.alias:
 			agent.ServeHTTP(w, r)

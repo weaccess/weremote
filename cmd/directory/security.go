@@ -15,6 +15,7 @@ import (
 // Registration is opt-in for HTTPS deployments. Invitations never require a
 // third-party widget, including on disconnected installations.
 type registrationPolicy struct {
+	Guests  bool   `json:"guests,omitempty"`
 	Signup  bool   `json:"signup"`
 	SiteKey string `json:"siteKey"`
 	Trust   bool   `json:"trust"`

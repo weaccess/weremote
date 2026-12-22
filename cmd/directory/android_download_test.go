@@ -19,6 +19,11 @@ func TestAndroidDownloadScope(t *testing.T) {
 	if u := s.androidDownloadURL(token); u != "https://directory.remote.example:9443"+path {
 		t.Fatal("custom HTTPS port lost")
 	}
+	s.guests = true
+	if u := s.androidDownloadURL(token); u != "https://remote.example:9443"+path {
+		t.Fatal("public QR should use the web hostname")
+	}
+	s.guests = false
 	key := d.androidDownloadHash(token)
 	d.androidManifest = []byte(`{"release":true}`)
 	if bytes.Equal(key, d.androidDownloadHash(token)) || bytes.Equal(key, digest([]byte(token))) {

@@ -23,6 +23,7 @@ type controlSlot struct {
 	active  atomic.Pointer[control]
 	busy    atomic.Bool
 	invites map[string]*androidInvite
+	guests  guestBook
 	mu      sync.Mutex
 	ready   chan struct{}
 }
@@ -116,6 +117,16 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND lock_phase=$3
           AND CASE WHEN lock_phase='screen' THEN service_fp ELSE fingerprint END=$2 AND decision='approved'`, id, fp, phase)
 	}()
+	valid := func(check context.Context) bool {
+		var one int
+		return d.db.QueryRowContext(check, `SELECT 1 FROM devices WHERE `+permitted, id, fp).Scan(&one) == nil
+	}
+	d.relayControl(w, r, c, ctx, cancel, &negotiated, valid)
+}
+
+func (d directory) relayControl(w http.ResponseWriter, r *http.Request, c *control, ctx context.Context, cancel context.CancelFunc, negotiated *atomic.Bool, valid func(context.Context) bool) {
+	var err error
+	id := c.id
 	if !d.pilot.busy.CompareAndSwap(false, true) {
 		w.WriteHeader(409)
 		return
@@ -142,18 +153,20 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer d.pilot.active.Store(nil)
-	if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
+	if c.device != "" {
+		if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
  SELECT d.tenant,d.id,d.request_id,coalesce(a.email,a.login) FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
  JOIN admins a ON s.admin_id=a.id WHERE d.tenant=$1 AND d.id=$2 AND d.request_id=$3
  ON CONFLICT(tenant,device,request) DO UPDATE SET ended=NULL`, c.tenant, c.device, id); err != nil {
-		w.WriteHeader(500)
-		return
+			w.WriteHeader(500)
+			return
+		}
+		defer func() {
+			end, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			defer stop()
+			d.db.ExecContext(end, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3`, c.tenant, c.device, id)
+		}()
 	}
-	defer func() {
-		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
-		defer stop()
-		d.db.ExecContext(end, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3`, c.tenant, c.device, id)
-	}()
 	// Revocation, logout, local withdrawal or loss of the lease
 	// also close a live relay, independently of the browser.
 	go func() {
@@ -165,10 +178,9 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 				return
 			case <-ticker.C:
 				check, stop := context.WithTimeout(ctx, time.Second)
-				var one int
-				e := d.db.QueryRowContext(check, `SELECT 1 FROM devices WHERE `+permitted, id, fp).Scan(&one)
+				ok := valid(check)
 				stop()
-				if e != nil {
+				if !ok {
 					cancel()
 					return
 				}

@@ -79,6 +79,15 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		d.shared.guests = os.Getenv("DIRECTORY_GUESTS") == "true"
+		d.shared.play = os.Getenv("DIRECTORY_ANDROID_PLAY") == "true"
+		d.accounts.policy.Guests = d.shared.guests
+		if d.shared.guests {
+			d.shared.guestQR, err = phoneQR(d.guestDownloadURL())
+			if err != nil {
+				log.Fatal("invalid public Android download address")
+			}
+		}
 		names = d.shared.names()
 	}
 	if err := d.configureAndroidRelease("/android", os.Getenv("DIRECTORY_ANDROID_SHA256")); err != nil {

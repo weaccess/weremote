@@ -83,13 +83,18 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	if !d.accounts.allow("android-ip:"+peerIP(r), 20) {
+	limits := d.accounts
+	guestJoin := r.URL.Path == "/v1/guest/android/assist"
+	if guestJoin {
+		limits = &d.pilot.guests.limits
+	}
+	if !limits.allow("android-ip:"+peerIP(r), 20) {
 		w.WriteHeader(429)
 		return
 	}
 	key := r.Header.Get("X-WeRemote-Key")
 	if key != "" {
-		if !d.accounts.allow("android-pair", 120) {
+		if !limits.allow("android-pair", 120) {
 			w.WriteHeader(429)
 			return
 		}
@@ -97,6 +102,19 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
 			return
 		}
+	}
+	if guestJoin {
+		if key == "" || r.Header.Get("X-WeRemote-Guest") != "1" {
+			w.WriteHeader(403)
+			return
+		}
+		g, ok := d.pilot.guests.client(r.Header.Get("X-WeRemote-Request"), proof, "android")
+		if !ok {
+			w.WriteHeader(403)
+			return
+		}
+		defer d.pilot.guests.drop(g.id)
+		proof = g.key()
 	}
 	i := d.pilot.takeInvite(proof, nil, phoneFingerprint(r), key != "")
 	if i == nil {
@@ -199,7 +217,20 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	}
 	token := sessionHash(r)
 	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan androidPeer), done: ctx.Done()}
-	if len(data) > 65 && data[65] == '!' {
+	var guestID, ticket string
+	if r.URL.Path == "/android/guest" {
+		if len(data) != 98+124 || data[65] != '?' {
+			return
+		}
+		guestID, ticket = string(data[66:98]), proof
+		i.publicKey = string(data[98:])
+		g, ok := d.pilot.guests.browser(r, guestID, ticket, "status")
+		if !ok || g.phase != "pending" || g.platform != "android" || !validAndroidPublicKey(i.publicKey) {
+			return
+		}
+		i.expires = g.until
+		proof = g.key()
+	} else if len(data) > 65 && data[65] == '!' {
 		i.publicKey = string(data[66:])
 		if !validAndroidPublicKey(i.publicKey) {
 			return
@@ -221,7 +252,14 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		return
 	}
 	defer d.pilot.removeInvite(proof, i)
-	d.audit(p.ID, "android_invite", peerIP(r))
+	if guestID != "" {
+		if _, ok := d.pilot.guests.browser(r, guestID, ticket, "arm"); !ok {
+			return
+		}
+		defer d.pilot.guests.drop(guestID)
+	} else {
+		d.audit(p.ID, "android_invite", peerIP(r))
+	}
 	if !state("waiting") {
 		return
 	}
@@ -229,6 +267,9 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		check, end := context.WithTimeout(ctx, 3*time.Second)
 		defer end()
 		var ok bool
+		if guestID != "" {
+			return d.pilot.guests.live(guestID) && d.db.QueryRowContext(check, `SELECT EXISTS(SELECT 1`+validSession+` AND a.id=$2)`, token, p.ID).Scan(&ok) == nil && ok
+		}
 		if i.call != nil && !i.call.valid(check, d) {
 			return false
 		}
@@ -276,7 +317,12 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			if i.call != nil && !i.call.transition(ctx, d, p.Login, false) {
 				return
 			}
-			details := map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "hevc": hevc}
+			details := map[string]any{"id": id, "operator": p.Login, "guide": true, "hevc": hevc}
+			if guestID != "" {
+				details["guest"] = true
+			} else {
+				details["organization"] = p.Tenant
+			}
 			if i.publicKey != "" {
 				details["peer"] = i.publicKey
 			}
@@ -290,7 +336,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			switch {
 			case m.phone && mode == "":
 				mode = string(m.data)
-				if m.kind != websocket.MessageText || (mode != "view" && mode != "touch") || !valid() {
+				if m.kind != websocket.MessageText || (mode != "view" && mode != "touch" && mode != "guide") || !valid() {
 					return
 				}
 				if !d.pilot.busy.CompareAndSwap(false, true) {
@@ -313,8 +359,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 					return
 				}
 			default:
-				// Encrypted decoder feedback (25 bytes) is distinct from gestures
-				// (40 bytes), and has its own key and sequence in both modes.
+				// Feedback, visual pointers and gestures have disjoint sizes and keys.
 				if !androidClientMessage(mode, m.kind, len(m.data)) || !androidWrite(ctx, phone, m.kind, m.data) {
 					return
 				}
@@ -327,5 +372,6 @@ func androidClientMessage(mode string, kind websocket.MessageType, size int) boo
 	if kind != websocket.MessageBinary {
 		return false
 	}
-	return (size == 25 && (mode == "view" || mode == "touch")) || (size == 40 && mode == "touch")
+	return (size == 25 && (mode == "view" || mode == "touch" || mode == "guide")) ||
+		(size == 28 && mode == "guide") || (size == 40 && mode == "touch")
 }

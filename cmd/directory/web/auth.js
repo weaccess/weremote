@@ -39,6 +39,7 @@ export function authentication(signedIn,refresh,devices){
       if(mode!==id) $(id).reset?.();
     }
     $('passkeyLogin').hidden=mode!=='signin';
+    $('guestLink').hidden=mode!=='signin'||!options.guests;
     $('forgotLink').hidden=mode!=='signin'||!options.mail;
     $('authTitle').textContent=t(titles[mode]);
     $('switchAuth').textContent=t(mode==='signin'?'Créer un compte':'Retour à la connexion');

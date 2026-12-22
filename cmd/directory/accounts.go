@@ -54,6 +54,9 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		}
 		if p.Role == "technician" {
 			switch r.Pattern {
+			case "POST /api/guest", "GET /api/guest/{request}", "DELETE /api/guest/{request}",
+				"GET /api/guest/control/{request}", "PUT /api/guest/control/{request}", "GET /android/guest":
+				// These routes operate on the session's own one-off invitation only.
 			case "GET /api/security", "POST /api/auth/backup", "GET /api/devices", "GET /api/history", "POST /api/auth/register/start", "POST /api/auth/register/finish", "POST /api/auth/remove", "POST /api/auth/forget":
 			case "POST /api/devices/{id}/requests", "POST /api/devices/{id}/control", "POST /api/devices/{id}/password",
 				"GET /api/devices/{id}/control/{request}", "PUT /api/devices/{id}/control/{request}", "POST /api/devices/{id}/control/{request}/unlock", "POST /api/devices/{id}/requests/{request}/cancel":

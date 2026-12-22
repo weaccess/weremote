@@ -145,7 +145,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		if d.shared != nil && current(r).Role != "technician" {
 			android = d.androidMetadata()
 		}
-		reply(w, map[string]any{"tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
+		reply(w, map[string]any{"tenant": tenant, "guests": d.shared != nil && d.shared.guests, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
@@ -166,6 +166,22 @@ func (d directory) admin() http.Handler {
 	auth := d.authenticated
 	if d.accounts != nil {
 		d.accounts.routes(mux, d)
+	}
+	if d.shared != nil && d.shared.guests {
+		mux.HandleFunc("POST /api/guest", auth(d.guestOperator))
+		mux.HandleFunc("GET /api/guest/{request}", auth(d.guestOperator))
+		mux.HandleFunc("DELETE /api/guest/{request}", auth(d.guestOperator))
+		mux.HandleFunc("GET /android/guest", auth(d.androidOperator))
+		for _, method := range []string{"GET", "PUT"} {
+			mux.HandleFunc(method+" /api/guest/control/{request}", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
+				g, ok := d.pilot.guests.browser(r, r.PathValue("request"), r.Header.Get("X-WeRemote-Viewer"), "status")
+				if !ok || g.platform != "windows" || g.phase != "active" {
+					w.WriteHeader(404)
+					return
+				}
+				d.view(w, r, "")
+			}))
+		}
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
@@ -260,6 +276,10 @@ func (d directory) admin() http.Handler {
 		if d.accounts != nil && !d.accounts.permit(w, r) {
 			return
 		}
+		if d.shared != nil && d.shared.guests && guestWebPath(r) {
+			d.guestPage(w, r)
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -282,7 +302,16 @@ func (d directory) public() http.Handler {
 		// agent host accept their own short-lived Android credentials.
 		if d.shared != nil && r.TLS != nil && r.TLS.ServerName == d.shared.agent && r.URL.RawPath == "" {
 			switch {
-			case r.URL.Path == androidDownloadPath && (r.Method == "GET" || r.Method == "HEAD"):
+			case d.shared.guests && r.URL.Path == "/v1/guest/android/assist" && r.Method == "GET":
+				d.androidJoin(w, r)
+				return
+			case d.shared.guests && strings.HasPrefix(r.URL.Path, "/v1/guest/control/"):
+				d.guestWindows(w, r)
+				return
+			case d.shared.guests && (r.URL.Path == "/v1/guest/windows" || r.URL.Path == "/v1/guest/android" || r.URL.Path == "/v1/guest/status" || r.URL.Path == "/v1/guest/end"):
+				d.guestClient(w, r)
+				return
+			case !d.shared.guests && r.URL.Path == androidDownloadPath && (r.Method == "GET" || r.Method == "HEAD"):
 				d.androidDownload(w, r)
 				return
 			case r.URL.Path == "/v1/android/assist" && r.Method == "GET":

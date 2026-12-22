@@ -1,6 +1,15 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Recevoir une assistance":"Get remote support",
+  "Le client ouvre le lien ci-dessous sur l’appareil à dépanner. Aucun compte n’est nécessaire.":"Ask the customer to open this link on the device they need help with. No account required.",
+  "Code affiché sur l’appareil":"Code shown on the device",
+  "Le client doit accepter le partage. L’appareil ne sera pas inscrit dans le parc.":"The customer must approve sharing. The device will not be added to your inventory.",
+  "Demander l’accès":"Request access",
+  "Saisissez les neuf chiffres communiqués par le client.":"Enter the nine digits provided by the customer.",
+  "Code incorrect, expiré ou déjà utilisé.":"The code is incorrect, expired or already used.",
+  "Assistance terminée ou demande expirée.":"Support ended or the request expired.",
+  "Guidage visuel · Cliquez pour indiquer une zone. Le client effectue les gestes.":"Visual guidance · Click to point out an area. The customer performs the gestures.",
   "Type d’appareil": "Device type",
   "Inscrire un téléphone": "Register a phone",
   "Assistance ponctuelle": "One-time support",
