@@ -35,12 +35,33 @@ def tap(node):
 
 
 def scan():
-    tap(locate(lambda n:n['text']=='Scanner un QR code',scroll=True))
+    tap(locate(lambda n:n['text']=='Scanner un QR code'))
 
 
 def permission(*choices):
     tap(locate(lambda n:n['resource-id'].split('/')[-1] in choices))
 
+
+def check_default_screen(path):
+    nodes=[n.attrib for n in ET.fromstring(shell('cat',path)).iter('node')]
+    assert not any(n['class']=='android.widget.EditText' or n['text']=='Vérifier le code' for n in nodes)
+    def bounds(label):
+        node=next(n for n in nodes if n['text']==label and n['enabled']=='true')
+        return list(map(int,re.findall(r'\d+',node['bounds'])))
+    qr=bounds('Scanner un QR code')
+    manual=bounds('Saisie manuelle')
+    assert qr[3]<=manual[1] and qr[3]-qr[1]>manual[3]-manual[1]
+
+
+# No keyboard or permission request on launch. Try the fallback without a camera first.
+check_default_screen('/sdcard/screen.xml')
+tap(locate(lambda n:n['text']=='Saisie manuelle'))
+locate(lambda n:n['class']=='android.widget.EditText' and n['enabled']=='true' and n['text']=='directory.remote.weaccess.pro')
+locate(lambda n:n['text']=='Vérifier le code',scroll=True)
+tap(locate(lambda n:n['text']=='Masquer la saisie manuelle'))
+locate(lambda n:n['text']=='Saisie manuelle')
+check_default_screen('/sdcard/camera-test.xml')
+print('PASS: QR first, manual fields hidden, manual entry opened and closed')
 
 # Only the public help pages contain no personal data. Never take screenshots of consent,
 # invitation codes or a support session.
@@ -59,6 +80,7 @@ if shell("getprop","ro.build.version.sdk").strip()=="35":
 scan()
 permission('permission_deny_button')
 locate(lambda n:'Caméra refusée' in n['text'])
+locate(lambda n:n['text']=='Masquer la saisie manuelle')
 locate(lambda n:n['class']=='android.widget.EditText' and n['enabled']=='true')
 scan()
 permission('permission_allow_button','permission_allow_foreground_only_button')
