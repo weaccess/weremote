@@ -15,7 +15,7 @@ Dans la zone OVH `weaccess.pro`, saisir les sous-domaines relatifs `remote`, `di
 
 ## Clients communs au cloud et aux installations sur site
 
-**Un seul APK Android 0.8.0 et un seul MSI Windows x64** suffisent pour toutes les installations. Configurer les trois noms DNS de chaque installation dans `.env.directory`. Par exemple, pour une entreprise dont le domaine est `exemple.fr`, adapter les lignes existantes sans changer les secrets, les paramètres SMTP et les réseaux autorisés.
+**Un seul APK Android 0.8.1 et un seul MSI Windows x64** suffisent pour toutes les installations. Configurer les trois noms DNS de chaque installation dans `.env.directory`. Par exemple, pour une entreprise dont le domaine est `exemple.fr`, adapter les lignes existantes sans changer les secrets, les paramètres SMTP et les réseaux autorisés.
 
 ```dotenv
 DIRECTORY_ORIGIN=https://remote.exemple.fr
@@ -27,7 +27,7 @@ Utiliser des noms DNS distincts en minuscules et des certificats reconnus par le
 
 1. Déployer la console et les clients à jour. Pour l’APK de diffusion, [activer la synchronisation](signature-android.md#récupération-automatique-sur-le-vps) ou préparer le transfert manuel si le serveur est hors ligne.
 2. Choisir **Ajouter un poste**, la plateforme et éventuellement le site, le groupe et l’alias. Générer l’invitation. Le QR Android et le code d’enrôlement Windows incluent l’annuaire et une invitation à usage unique propre à chaque appareil. Ne pas les enregistrer dans un ticket. Supprimer les copies après utilisation.
-3. Sur **Android**, scanner le QR d’inscription depuis l’application, vérifier l’adresse avant la première connexion et confirmer l’organisation. Le QR de téléchargement de l’APK reste distinct. Pour l’assistance ponctuelle, indiquer le serveur affiché avec les neuf chiffres.
+3. Sur **Android**, scanner le QR d’inscription depuis l’application, vérifier l’adresse avant la première connexion et confirmer l’organisation. Le QR de téléchargement de l’APK reste distinct. Sans QR code, ouvrir **Saisie manuelle** et indiquer le serveur et le code WR ou les neuf chiffres de l’assistance ponctuelle.
 4. Sur **Windows**, choisir **Copier le code d’enrôlement** et coller le texte complet dans le champ **Invitation**. L’adresse HTTPS s’affiche automatiquement. La comparer à celle de la console, puis cliquer sur **Inscrire ce poste** et confirmer. Le client ne transmet le secret qu’après confirmation. Le secret figure en dehors de l’URL, pour éviter de l’envoyer au serveur lors d’un aperçu de lien. Pour un ancien client, déplier **Ancien client Windows · saisie manuelle**.
 5. Le champ serveur et le code seul restent disponibles pour la saisie manuelle. Vérifier le domaine par un canal de confiance avant de confirmer. L’invitation ne donne aucun droit de prise en main.
 
