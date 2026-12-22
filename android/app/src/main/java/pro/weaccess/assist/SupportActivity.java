@@ -34,7 +34,7 @@ public final class SupportActivity extends Activity {
     private AlertDialog operatorDialog;
     private LinearLayout body;
     private TextView status, help;
-    private EditText code;
+    private EditText code,server;
     private Button verify,share,stop,settings;
     private CheckBox touch;
     private Spinner target;
@@ -135,7 +135,15 @@ public final class SupportActivity extends Activity {
         text("WeRemote",18,true).setTextColor(blue);
         text("Assistance Android",28,true);
         text("Uniquement si vous avez demandé de l’aide. Fermez vos applications sensibles et masquez les notifications privées.",16,false);
-        text(BuildConfig.DIRECTORY_HOST,13,false);
+        directory=PhoneDirectory.get(this);
+        server=add(new EditText(this));
+        server.setHint("Serveur HTTPS · nom DNS");
+        server.setSingleLine();
+        server.setTextSize(15);
+        server.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        server.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        server.setSaveEnabled(false);
+        server.setText(directory.server());
         status=text("",17,true);
         code=add(new EditText(this));
         code.setHint("9 chiffres du support ou code WR-…");
@@ -143,11 +151,10 @@ public final class SupportActivity extends Activity {
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(42)});
+        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(301)});
         verify=button("Vérifier le code",blue,this::join);
         scan=button("Scanner un QR code",0xff405577,this::scan);
         learn=button("Fonctionnement et confidentialité",0xff405577,()->startActivity(new Intent(this,AboutActivity.class)));
-        directory=PhoneDirectory.get(this);
         availability=button("Activer les demandes en arrière-plan",blue,()->{
             if (directory.background()) directory.background(false);
             else enableBackground();
@@ -179,6 +186,8 @@ public final class SupportActivity extends Activity {
     void directoryStatus(String message) {status.setText(message);}
     void directoryState(boolean linked,boolean busy,boolean background) {
         boolean idle=Session.active==null;
+        if (linked && !server.getText().toString().equals(directory.server())) server.setText(directory.server());
+        server.setEnabled(idle && !linked && !busy);
         learn.setVisibility(idle?View.VISIBLE:View.GONE);
         unlink.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         unlink.setEnabled(!busy);
@@ -266,17 +275,45 @@ public final class SupportActivity extends Activity {
     }
     private void join() {
         if (Session.active!=null || directory.linked()) return;
-        String token=Channel.normalize(code.getText().toString());
-        if (DirectoryClient.enrollment(token)) {
-            code.setText("");
-            directory.preview(token);
+        String raw=code.getText().toString();
+        String token=Channel.normalize(raw);
+        if (raw.contains("|") || DirectoryClient.enrollment(token)) {
+            confirmServer(raw);
             return;
         }
+        String host=manualServer();
+        if (!Enrollment.validServer(host)) {server.setError("Serveur HTTPS invalide");return;}
         if (!Channel.valid(token) && !Channel.shortCode(token)) {code.setError("Entrez les 9 chiffres reçus ou le code WR-…"); return;}
         try {
-            new Session(this,token);
+            new Session(this,token,host);
             joining();
         } catch(Exception e) { ended("Connexion impossible."); }
+    }
+    private String manualServer() {
+        return server.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+    }
+    private void confirmServer(String raw) {
+        if (Session.active!=null || directory.linked() || isFinishing()) return;
+        final Enrollment invitation;
+        try { invitation=new Enrollment(raw,manualServer()); }
+        catch(IllegalArgumentException invalid) {
+            status.setText("Invitation WeRemote ou serveur invalide.");
+            return;
+        }
+        code.setText("");
+        AlertDialog confirm=new AlertDialog.Builder(this)
+            .setTitle("Vérifiez le serveur")
+            .setMessage("https://"+invitation.server+
+                "\n\nComparez cette adresse avec celle de votre organisation avant d’envoyer la demande de vérification. Aucun écran ne sera partagé.")
+            .setNegativeButton("Annuler",null)
+            .setPositiveButton("Vérifier",(d,w)->{
+                if (Session.active!=null || directory.linked() || isFinishing()) return;
+                server.setText(invitation.server);
+                directory.preview(invitation);
+            }).create();
+        confirm.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        confirm.show();
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
     }
     private void loadTargets() {
         PackageManager pm=getPackageManager();
@@ -384,11 +421,7 @@ public final class SupportActivity extends Activity {
         if (scanned!=null) {
             String raw=scanned.getContents();
             if (raw!=null) {
-                String value=raw.length()<=42?Channel.normalize(raw):"";
-                if (DirectoryClient.enrollment(value)) {
-                    code.setText(value);
-                    join();
-                } else status.setText("QR code WeRemote invalide.");
+                confirmServer(raw);
             } else status.setText("Scan interrompu. Réessayez ou saisissez le code manuellement.");
             return;
         }

@@ -22,7 +22,7 @@ import org.json.JSONObject;
 final class DirectoryClient {
     private static final String ALIAS="weremote-directory-v1";
     private static final String ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final String ROOT="https://"+BuildConfig.DIRECTORY_HOST+"/v1/android/";
+    final String server;
     final OkHttpClient http;
 
     static boolean enrollment(String normalized) {
@@ -75,7 +75,9 @@ final class DirectoryClient {
         managers.init(keys,null);
         return managers.getKeyManagers();
     }
-    DirectoryClient(boolean create) throws Exception {
+    DirectoryClient(String server,boolean create) throws Exception {
+        if (!Enrollment.validServer(server)) throw new IllegalArgumentException();
+        this.server=server;
         TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         tm.init((KeyStore)null);
         X509TrustManager trust=(X509TrustManager)tm.getTrustManagers()[0];
@@ -91,7 +93,7 @@ final class DirectoryClient {
         Refused(int status) {this.status=status;}
     }
     private JSONObject post(String path,String token,byte[] data) throws Exception {
-        Request.Builder request=new Request.Builder().url(ROOT+path)
+        Request.Builder request=new Request.Builder().url("https://"+server+"/v1/android/"+path)
             .post(RequestBody.create(data,MediaType.get("application/octet-stream")));
         if (token!=null) request.header("Authorization","Bearer "+token);
         try(Response r=http.newCall(request.build()).execute()) {
