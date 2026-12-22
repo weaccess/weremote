@@ -8,6 +8,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"math/big"
@@ -31,12 +33,29 @@ func TestNativeEnrollment(t *testing.T) {
 	if exe == "" || os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
 		t.Skip("requires disposable Windows runner")
 	}
+	// Only on this disposable runner, resolve a reserved test name to the
+	// loopback listener without relaxing the real client's DNS or TLS checks.
+	const host = "directory.weremote.test"
+	hosts := filepath.Join(os.Getenv("SystemRoot"), "System32", "drivers", "etc", "hosts")
+	original, err := os.ReadFile(hosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapping := "\r\n127.0.0.1 " + host + "\r\n"
+	if err := os.WriteFile(hosts, append(original, mapping...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.WriteFile(hosts, original, 0644); err != nil {
+			t.Error(err)
+		}
+	}()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	template := &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: "WeRemote ephemeral CI"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(10 * time.Minute), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment}
+	template := &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: "WeRemote ephemeral CI"}, DNSNames: []string{host}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(10 * time.Minute), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
@@ -166,12 +185,22 @@ func TestNativeEnrollment(t *testing.T) {
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, ClientAuth: tls.RequireAnyClientCert}
 	server.StartTLS()
 	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority := net.JoinHostPort(host, port)
+	token, err := hex.DecodeString(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation := "WR2-" + base64.RawURLEncoding.EncodeToString(append([]byte("https://"+authority+"\x00"), token...))
 	run := func(success bool, args ...string) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(exe), "tailremote.com"), append([]string{"weremote"}, args...)...)
-		cmd.Stdin = strings.NewReader(" " + code + "  \r\n")
+		cmd.Stdin = strings.NewReader(" " + invitation + "  \r\nOUI\r\n")
 		out, err := cmd.CombinedOutput()
 		t.Log(string(out))
 		if ctx.Err() != nil || (err == nil) != success {
@@ -179,7 +208,8 @@ func TestNativeEnrollment(t *testing.T) {
 		}
 	}
 	run(false, "enroll", "http://localhost")
-	run(true, "enroll", server.Listener.Addr().String())
+	run(false, "enroll", authority)
+	run(true, "enroll")
 	run(false, "online")
 	run(true, "forget")
 	mu.Lock()
@@ -188,7 +218,7 @@ func TestNativeEnrollment(t *testing.T) {
 	mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "python", "dialog.py", exe, server.Listener.Addr().String(), proofFile, requestID).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "python", "dialog.py", exe, authority, proofFile, requestID).CombinedOutput(); err != nil {
 		t.Fatalf("Windows dialog: %v %s", err, out)
 	}
 	run(true, "forget")

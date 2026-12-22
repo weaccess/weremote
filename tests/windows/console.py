@@ -38,7 +38,7 @@ initial = mode()
 echo = 4
 assert initial & echo
 launcher = Path(sys.argv[1]).with_name('tailremote.com')
-proc = subprocess.Popen([launcher, 'weremote', 'enroll', '127.0.0.1:1'])
+proc = subprocess.Popen([launcher, 'weremote', 'enroll'])
 deadline = time.monotonic() + 6
 while mode() & echo:
     if proc.poll() is not None or time.monotonic() > deadline:
