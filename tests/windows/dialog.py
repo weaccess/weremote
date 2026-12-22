@@ -50,6 +50,15 @@ def dialog(register):
         user.EnumWindows(find, 0)
         return hwnd and user.IsWindowVisible(hwnd)
 
+    def check_directory_only():
+        # Upstream 2.4 enables its LAN server by default without Tailscale.
+        # Check only our own client on the disposable Windows runner.
+        output = subprocess.check_output(['netstat', '-ano', '-p', 'tcp'], timeout=5)
+        for line in output.splitlines():
+            fields = line.split()
+            if len(fields) == 5 and fields[-1] == str(proc.pid).encode():
+                assert fields[3] != b'LISTENING' and not fields[2].endswith(b':0'), 'unexpected TCP listener'
+
     def item(control):
         return user.GetDlgItem(hwnd, control)
 
@@ -99,6 +108,7 @@ def dialog(register):
             wait(lambda: visible(6126), 'password configured')
             activate(35)
             wait(lambda: visible(6113), 'password availability')
+            check_directory_only()
         else:
             assert not visible(6102)
             wait(lambda: visible(6113), 'automatic availability after restart')
@@ -131,6 +141,7 @@ def dialog(register):
             wait(lambda: user.IsIconic(root), 'minimize')
             time.sleep(1)
             assert user.IsIconic(root) and user.IsWindowVisible(root)
+            check_directory_only()
             user.ShowWindow(root, 9)  # SW_RESTORE
             wait(lambda: visible(6108) and not user.IsIconic(root), 'restore during sharing')
             user.SendMessageW(root, 0x10, 0, 0)
