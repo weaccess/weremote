@@ -89,6 +89,7 @@ public final class AvailabilityService extends Service {
         PendingIntent decline=action("decline",INCOMING);
         Notification request=new Notification.Builder(this,REQUEST)
             .setSmallIcon(R.drawable.mark).setContentTitle("Demande d’assistance WeRemote")
+            .setStyle(new Notification.BigTextStyle().bigText(session.identity))
             .setContentText(session.identity).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_EVENT).setContentIntent(open())
             .setTimeoutAfter(120000).setDeleteIntent(decline)

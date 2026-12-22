@@ -52,7 +52,8 @@ public final class ShareService extends Service {
             PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,SupportActivity.class),PendingIntent.FLAG_IMMUTABLE);
             Notification notification=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark)
                 .setContentTitle(session.touch?"Contrôle actif · "+session.targetLabel:"Écran partagé · Affichage seul")
-                .setContentText(session.identity).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setStyle(new Notification.BigTextStyle().bigText(session.identity))
+            .setContentText(session.identity).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentIntent(open).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Arrêter",stop).build())
                 .setDeleteIntent(stop).build();
             if (Build.VERSION.SDK_INT>=29) startForeground(23,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);

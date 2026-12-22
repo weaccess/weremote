@@ -71,16 +71,16 @@ public final class AboutActivity extends Activity {
         brand.setCompoundDrawablePadding(dp(10));
         if (!privacy) {
             line("Demander de l’aide",27,INK,true);
-            line("L’assistance ponctuelle fonctionne sans compte et sans inscription du téléphone.",16,BODY,false);
-            card("1   Contactez votre support","Si votre technicien vous donne huit chiffres, saisissez-les dans WeRemote. Aucun partage à cette étape.");
-            card("2   Vérifiez la demande","L’identité d’un invité sans compte n’est pas vérifiée. Refusez si vous n’avez pas demandé cette aide.");
+            line("Seul un technicien connecté à la console de votre organisation peut lancer une demande.",16,BODY,false);
+            card("1   Contactez votre support","Saisissez les neuf chiffres fournis par votre support. Aucun partage à cette étape.");
+            card("2   Vérifiez la demande","Vérifiez l’adresse e-mail du technicien et son organisation. Refusez toute demande inattendue.");
             card("3   Gardez la main","Commencez en lecture seule. Le support peut indiquer une zone à regarder. Arrêtez la session depuis la notification.");
             button("Mes données et mes choix",()->startActivity(new Intent(this,AboutActivity.class).putExtra("privacy",true)));
         } else {
             line("Vos choix de partage",27,INK,true);
             card("Écran et notifications","Avec votre accord, le support voit l’écran partagé pendant 20 minutes au maximum. Masquez vos notifications privées. Ne saisissez aucun mot de passe.");
             card("Gestes facultatifs","Le service d’accessibilité permet des gestes dans l’application choisie. Son nom est vérifié sur ce téléphone. La lecture seule reste disponible.");
-            card("Inscription facultative","Le mode invité ne crée aucune fiche. Si vous inscrivez le téléphone, votre organisation voit son modèle et sa disponibilité. Pour le dissocier, utilisez « Retirer ce téléphone ».");
+            card("Inscription facultative","Si vous inscrivez le téléphone, votre organisation voit son modèle et sa disponibilité. Pour le dissocier, utilisez « Retirer ce téléphone ».");
             button("Politique de confidentialité",()->{
                 try {startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://"+BuildConfig.WEB_HOST+"/confidentialite")));}
                 catch(android.content.ActivityNotFoundException missing) {

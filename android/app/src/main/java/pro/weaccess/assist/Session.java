@@ -32,8 +32,6 @@ final class Session extends WebSocketListener {
     boolean guide;
     GuideActivity guideWindow;
     private long lastPoint;
-    private final boolean guest;
-    final boolean anonymous;
     private final long[] sent=new long[256];
     private volatile long latest, ackAt, roundTrip=-1;
     volatile boolean slow;
@@ -54,23 +52,12 @@ final class Session extends WebSocketListener {
     }
     boolean registered() {return expectedTenant!=null;}
     Session(Context owner,String code,WebSocket.Factory transport,String tenant) throws Exception {
-        this(owner,code,transport,tenant,null,false);
-    }
-    static void guest(SupportActivity owner,String id,String grant,boolean anonymous) throws Exception {
-        if (active!=null) throw new IllegalStateException();
-        new Session(owner,grant,client,null,id,anonymous);
-    }
-    private Session(Context owner,String code,WebSocket.Factory transport,String tenant,String guestID,boolean anonymous) throws Exception {
-        this.anonymous=anonymous;
         expectedTenant=tenant;
-        guest=guestID!=null;
         app=owner.getApplicationContext();
         screen=new WeakReference<>(owner instanceof SupportActivity?(SupportActivity)owner:null);
-        Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+
-            (guestID==null?"/v1/android/assist":"/v1/guest/android/assist"))
-            .header("Authorization","Bearer "+(guestID==null?Channel.proof(code):code));
-        if (guestID!=null) request.header("X-WeRemote-Request",guestID).header("X-WeRemote-Guest","1");
-        if (guestID!=null || Channel.shortCode(code)) {
+        Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
+            .header("Authorization","Bearer "+Channel.proof(code));
+        if (Channel.shortCode(code)) {
             // A short code locates the invitation only. Never use it as a media key.
             if (tenant!=null) throw new IllegalArgumentException();
             pairing=DirectoryClient.offer();
@@ -86,8 +73,10 @@ final class Session extends WebSocketListener {
             try {
                 if (identity!=null || text.length()>1024) throw new IllegalStateException();
                 JSONObject peer=new JSONObject(text);
-                if (guest!=peer.optBoolean("guest") || anonymous!=peer.optBoolean("anonymous") ||
-                        (expectedTenant!=null && !expectedTenant.equals(peer.getString("organization"))))
+                String organization=peer.getString("organization");
+                String operator=peer.getString("operator");
+                if (organization.isEmpty() || (expectedTenant!=null && !expectedTenant.equals(organization)) ||
+                        operator.length()>254 || !operator.matches("[!-~]+@[a-zA-Z0-9.-]+"))
                     throw new IllegalStateException();
                 String id=peer.getString("id");
                 if (pairing!=null) {
@@ -101,8 +90,7 @@ final class Session extends WebSocketListener {
                 if (guide) pointers=new Channel(secret,id,"pointers");
                 hevc=peer.getBoolean("hevc");
                 secret=null;
-                identity=anonymous?"Technicien invité · identité non vérifiée":
-                    (guest?"Assistance ponctuelle":peer.getString("organization"))+" · "+peer.getString("operator");
+                identity="Technicien · "+operator+"\nOrganisation · "+organization;
                 SupportActivity owner=screen.get();
                 if (registered()) PhoneDirectory.get(app).incoming(this);
                 else if (owner==null) end("Assistance annulée.");
