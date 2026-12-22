@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
@@ -11,6 +14,8 @@
     </queries>
     <application android:allowBackup="false" android:usesCleartextTraffic="false"
         android:label="WeRemote Assistance" android:icon="@drawable/mark" android:theme="@style/Assist">
+        <activity android:name=".ScanActivity" android:exported="false"
+            android:theme="@style/zxing_CaptureTheme" android:screenOrientation="fullSensor"/>
         <activity android:name=".SupportActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize">
             <intent-filter>

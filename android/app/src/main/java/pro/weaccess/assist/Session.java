@@ -23,6 +23,7 @@ final class Session extends WebSocketListener {
     private final Context app;
     WeakReference<SupportActivity> screen;
     private String secret;
+    private final String expectedTenant;
     private final WebSocket ws;
     private Channel frames, gestures, feedback;
     private final long[] sent=new long[256];
@@ -41,12 +42,16 @@ final class Session extends WebSocketListener {
         .connectTimeout(10,TimeUnit.SECONDS).pingInterval(5,TimeUnit.SECONDS).build();
 
     Session(SupportActivity owner,String code) throws Exception {
+        this(owner,code,client,null);
+    }
+    Session(SupportActivity owner,String code,OkHttpClient transport,String tenant) throws Exception {
+        expectedTenant=tenant;
         app=owner.getApplicationContext();
         screen=new WeakReference<>(owner);
         secret=code;
         Request request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
             .header("Authorization","Bearer "+Channel.proof(code)).build();
-        ws=client.newWebSocket(request,this);
+        ws=transport.newWebSocket(request,this);
         active=this;
         ui.postDelayed(timeout,120000);
     }
@@ -56,6 +61,8 @@ final class Session extends WebSocketListener {
             try {
                 if (identity!=null || text.length()>1024) throw new IllegalStateException();
                 JSONObject peer=new JSONObject(text);
+                if (expectedTenant!=null && !expectedTenant.equals(peer.getString("organization")))
+                    throw new IllegalStateException();
                 String id=peer.getString("id");
                 frames=new Channel(secret,id,"frames");
                 gestures=new Channel(secret,id,"gestures");

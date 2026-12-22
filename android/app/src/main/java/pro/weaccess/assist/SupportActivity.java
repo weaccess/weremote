@@ -1,6 +1,8 @@
 package pro.weaccess.assist;
 
 import android.Manifest;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
@@ -34,6 +36,7 @@ public final class SupportActivity extends Activity {
     private Spinner target;
     private final ArrayList<String> packages=new ArrayList<>();
     private Session pending;
+    private PhoneDirectory directory;
     int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
     private <T extends View> T add(T v) {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
@@ -72,18 +75,21 @@ public final class SupportActivity extends Activity {
         setContentView(page);
         int blue=Color.rgb(30,83,194);
         text("WeRemote",18,true).setTextColor(blue);
-        text("Assistance ponctuelle",28,true);
+        text("Assistance Android",28,true);
         text("Uniquement si vous avez demandé de l’aide. Fermez vos applications sensibles et masquez les notifications privées.",16,false);
         text(BuildConfig.DIRECTORY_HOST,13,false);
         status=text("",17,true);
         code=add(new EditText(this));
-        code.setHint("Code d’assistance");
+        code.setHint("Code d’inscription ou d’assistance");
         code.setSaveEnabled(false);
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(42)});
         verify=button("Vérifier le code",blue,this::join);
+        Button scan=button("Scanner un QR code",0xff405577,this::scan);
+        Button unlink=button("Retirer ce téléphone",0xffb62940,()->{});
+        directory=new PhoneDirectory(this,unlink,status,code,verify,scan);
         touch=add(new CheckBox(this));
         touch.setFilterTouchesWhenObscured(true);
         touch.setText("Autoriser les gestes dans une application pour cette session");
@@ -100,24 +106,37 @@ public final class SupportActivity extends Activity {
             if (Session.active!=null) Session.active.end("Assistance terminée.");
         });
         Session s=Session.active;
-        if (s==null) ended("Entrez le code fourni par votre support.");
+        if (s==null) ended("Scannez le QR code de la console ou saisissez le code du support.");
         else {
             s.screen=new WeakReference<>(this);
             if (s.sharing) running();
             else s.end("Session annulée. Demandez un nouveau code.");
         }
     }
+    private void scan() {
+        new IntentIntegrator(this).setCaptureActivity(ScanActivity.class)
+            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setBeepEnabled(false)
+            .setOrientationLocked(false).setBarcodeImageEnabled(false)
+            .setPrompt("Scannez le QR code d’inscription WeRemote").initiateScan();
+    }
+    void joining() {
+        code.setText("");
+        directory.render();
+        stop.setVisibility(View.VISIBLE);
+        status.setText("Vérification en cours…");
+    }
     private void join() {
         if (Session.active!=null) return;
         String token=Channel.normalize(code.getText().toString());
-        if (!Channel.valid(token)) {code.setError("Code de 24 caractères requis."); return;}
+        if (DirectoryClient.enrollment(token)) {
+            code.setText("");
+            directory.preview(token);
+            return;
+        }
+        if (!Channel.valid(token)) {code.setError("Code d’inscription ou d’assistance incorrect."); return;}
         try {
             new Session(this,token);
-            code.setText("");
-            code.setVisibility(View.GONE);
-            verify.setVisibility(View.GONE);
-            stop.setVisibility(View.VISIBLE);
-            status.setText("Vérification en cours…");
+            joining();
         } catch(Exception e) { ended("Connexion impossible."); }
     }
     private void loadTargets() {
@@ -148,7 +167,8 @@ public final class SupportActivity extends Activity {
         help.setVisibility(on?View.VISIBLE:View.GONE);
         settings.setVisibility(on && TouchService.current==null?View.VISIBLE:View.GONE);
     }
-    @Override protected void onResume() {super.onResume();options();}
+    @Override protected void onResume() {super.onResume();options();directory.resumed();}
+    @Override protected void onPause() {directory.paused();super.onPause();}
     void showPeer(Session s) {
         status.setText("Vérifiez votre interlocuteur\n"+s.identity);
         touch.setVisibility(View.VISIBLE);
@@ -196,6 +216,18 @@ public final class SupportActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        IntentResult scanned=IntentIntegrator.parseActivityResult(request,result,data);
+        if (scanned!=null) {
+            String raw=scanned.getContents();
+            if (raw!=null) {
+                String value=raw.length()<=42?Channel.normalize(raw):"";
+                if (DirectoryClient.enrollment(value)) {
+                    code.setText(value);
+                    join();
+                } else status.setText("QR code WeRemote invalide.");
+            }
+            return;
+        }
         Session s=pending;
         pending=null;
         if (request!=CAPTURE || s==null || s!=Session.active) return;
@@ -208,6 +240,7 @@ public final class SupportActivity extends Activity {
         } catch(Exception e) { s.end("Partage indisponible."); }
     }
     void running() {
+        directory.render();
         status.setText("Partage en cours\n"+Session.active.identity+"\nRevenez à l’application à dépanner. Pour arrêter, utilisez la notification WeRemote.");
         code.setVisibility(View.GONE);
         verify.setVisibility(View.GONE);
@@ -228,6 +261,7 @@ public final class SupportActivity extends Activity {
         stop.setVisibility(View.GONE);
         status.setText(message);
         options();
+        directory.schedule(1500);
     }
     @Override protected void onDestroy() {
         Session s=Session.active;
