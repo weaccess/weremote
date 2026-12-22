@@ -136,7 +136,7 @@ def dialog(register):
                 buf = c.create_unicode_buffer(256)
                 user.SendMessageW(gi(control), 0x0D, len(buf), c.addressof(buf))
                 return buf.value
-            user.SendMessageW(gi(6107), 0xF5, 0, 0)
+            assert not gi(6112) and not gi(6114)
             wait(lambda: label(6118).replace(' ', '')=='045678901', 'guest code '+label(6105))
             wait(lambda: 'support@example.org' in label(6105), 'identity before consent')
             assert not label(6118)

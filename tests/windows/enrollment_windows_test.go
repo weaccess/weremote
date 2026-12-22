@@ -74,12 +74,11 @@ func TestNativeEnrollment(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if strings.HasPrefix(r.URL.Path, "/v1/guest/") {
-			if len(r.TLS.PeerCertificates) != 0 || r.Header.Get("X-WeRemote-Guest") != "1" || r.Method != "POST" || device != nil {
+			if len(r.TLS.PeerCertificates) != 0 || r.Header.Get("X-WeRemote-Guest") != "1" || r.Method != "POST" || r.Header.Get("X-WeRemote-Organization") != "" || device != nil {
 				t.Error("guest must not use a device credential")
 				w.WriteHeader(403)
 				return
 			}
-			w.Header().Set("X-WeRemote-Organization", "test")
 			switch r.URL.Path {
 			case "/v1/guest/windows":
 				w.Header().Set("X-WeRemote-Grant", strings.Repeat("a", 64))

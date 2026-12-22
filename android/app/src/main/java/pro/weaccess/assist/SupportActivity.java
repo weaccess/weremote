@@ -164,26 +164,12 @@ public final class SupportActivity extends Activity {
     }
     private void guestPrompt() {
         if (guest!=null || Session.active!=null || directory.linked()) return;
-        EditText org=new EditText(this);
-        org.setSingleLine();
-        org.setHint("Organisation (facultatif)");
-        org.setFilters(new InputFilter[]{new InputFilter.LengthFilter(63)});
-        org.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Assistance ponctuelle")
-            .setMessage("Laissez le champ vide si votre support ne précise pas d’organisation. Le code expire dans 5 minutes. Aucun partage sans votre accord.")
-            .setView(org).setNegativeButton("Annuler",null).setPositiveButton("Obtenir mon code",(d,w)->{
-                String slug=org.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-                if (!slug.matches("[a-z0-9-]{0,63}")) {status.setText("Organisation incorrecte.");return;}
-                if (Session.active!=null || guest!=null || directory.linked()) return;
-                guest=new Guest(this,slug);
-                joining();
-                guest.start();
-            }).create();
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
+        guest=new Guest(this);
+        joining();
+        guest.start();
     }
-    void guestCode(String tenant,String number) {
-        status.setText(tenant+" · Code invité\n"+number+"\nValable 5 minutes. Communiquez-le uniquement à votre support. Gardez cette fenêtre ouverte.");
+    void guestCode(String number) {
+        status.setText("Code invité · 5 minutes\n"+number+"\nCommuniquez-le uniquement au support que vous avez contacté. Gardez cette fenêtre ouverte.");
     }
     void guestEnded(String reason) {guest=null;ended(reason);}
     void guestJoined() {guest=null;joining();}

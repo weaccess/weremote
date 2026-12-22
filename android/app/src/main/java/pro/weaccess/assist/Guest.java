@@ -18,22 +18,17 @@ final class Guest {
         .retryOnConnectionFailure(false).build();
     private static final String ROOT="https://"+BuildConfig.DIRECTORY_HOST+"/v1/guest/";
     private final SupportActivity owner;
-    private final String org;
     private final long deadline=SystemClock.elapsedRealtime()+300000;
-    private String id="",grant="",tenant="";
+    private String id="",grant="";
     private boolean closed;
     private final Runnable tick=()->request("status");
 
-    Guest(SupportActivity activity,String organization) {
-        owner=activity;
-        org=organization;
-    }
+    Guest(SupportActivity activity) {owner=activity;}
     void start() {request("android");}
     private Request build(String action) {
         Request.Builder r=new Request.Builder().url(ROOT+action)
             .post(RequestBody.create(new byte[0],null)).header("X-WeRemote-Guest","1");
         if (!id.isEmpty()) r.header("X-WeRemote-Request",id).header("X-WeRemote-Grant",grant);
-        else if (!org.isEmpty()) r.header("X-WeRemote-Organization",org);
         return r.build();
     }
     private void request(String action) {
@@ -53,23 +48,21 @@ final class Guest {
     private void reply(int status,okhttp3.Headers h) {
         if (status!=204) {
             if (!closed) cancel(status==429?"Trop de demandes. Réessayez plus tard.":
-                id.isEmpty()?"Vérifiez l’organisation ou la disponibilité du support.":"Code expiré ou demande annulée.");
+                id.isEmpty()?"L’assistance est indisponible sur ce serveur.":"Code expiré ou demande annulée.");
             return;
         }
         try {
             if (id.isEmpty()) {
                 String ref=h.get("X-WeRemote-Request"),token=h.get("X-WeRemote-Grant"),code=h.get("X-WeRemote-Code");
-                tenant=h.get("X-WeRemote-Organization");
                 if (!ref.matches("[a-f0-9]{32}") || !token.matches("[a-f0-9]{64}") ||
-                        !Channel.shortCode(code) || !tenant.matches("[a-z0-9-]{1,63}") ||
-                        (!org.isEmpty() && !org.equals(tenant))) throw new IOException();
+                        !Channel.shortCode(code)) throw new IOException();
                 id=ref;
                 grant=token;
                 if (closed) {withdraw();return;}
-                owner.guestCode(tenant,code.substring(0,3)+" "+code.substring(3,6)+" "+code.substring(6));
+                owner.guestCode(code.substring(0,3)+" "+code.substring(3,6)+" "+code.substring(6));
             } else if (closed) return;
             else if ("ready".equals(h.get("X-WeRemote-State"))) {
-                Session.guest(owner,id,grant,tenant);
+                Session.guest(owner,id,grant);
                 closed=true;
                 grant="";
                 owner.guestJoined();
