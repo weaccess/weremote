@@ -1,0 +1,52 @@
+# Run in a clean x64 Windows build environment with WiX 4 on PATH.
+param(
+    [Parameter(Mandatory)][string]$Client,
+    [Parameter(Mandatory)][ValidateRange(1,65535)][int]$Build,
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$SignThumbprint,
+    [switch]$TestInstallation
+)
+$ErrorActionPreference = 'Stop'
+$Client = (Resolve-Path $Client).Path
+$dir = (Resolve-Path $OutputDirectory).Path
+$msi = Join-Path $dir 'WeRemote-x64.msi'
+function Set-ReleaseSignature([string]$File) {
+    if (!$SignThumbprint) { return }
+    & signtool.exe sign /sha1 $SignThumbprint /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $File
+    if ($LASTEXITCODE) { throw "Signing failed for $File" }
+    $signature = Get-AuthenticodeSignature -LiteralPath $File
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $SignThumbprint) {
+        throw "Unexpected signature for $File"
+    }
+    & signtool.exe verify /pa /all /tw $File
+    if ($LASTEXITCODE) { throw "Signature verification failed for $File" }
+}
+Set-ReleaseSignature $Client
+& wix.exe build -arch x64 -d "Client=$Client" -d "Version=2.4.$Build" -o $msi "$PSScriptRoot\WeRemote.wxs"
+if ($LASTEXITCODE) { throw 'WiX failed' }
+Set-ReleaseSignature $msi
+Get-FileHash $Client,$msi
+if (!$TestInstallation) { return }
+if (Get-Service WeRemoteLock -ErrorAction SilentlyContinue) { throw 'Use an isolated test machine' }
+function Invoke-MsiTest($action) {
+    $log = "$dir\msi-$action.log"
+    $process = Start-Process msiexec.exe -ArgumentList "/$action `"$msi`" /qn /norestart /L*v `"$log`"" -Wait -PassThru
+    if ($process.ExitCode) {
+        Select-String -Path $log -Pattern 'Return value 3' -Context 6,1
+        throw "MSI $action failed ($($process.ExitCode))"
+    }
+}
+Invoke-MsiTest i
+try {
+    $installed = "$env:ProgramFiles\WeRemote\TailRemote.exe"
+    if ((Get-FileHash $installed).Hash -ne (Get-FileHash $Client).Hash -or
+        (Get-Service WeRemoteLock).Status -ne 'Running' -or
+        (Get-ItemPropertyValue 'HKLM:\Software\WeRemote\Lock' Enabled) -ne 0) {
+        throw 'Unexpected client, service or activation state'
+    }
+} finally {
+    Invoke-MsiTest x
+}
+if ((Get-Service WeRemoteLock -ErrorAction SilentlyContinue) -or (Test-Path $installed)) {
+    throw 'Incomplete removal'
+}

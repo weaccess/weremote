@@ -1,0 +1,25 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="WeRemote" Manufacturer="WeAccess" Version="$(var.Version)"
+           Scope="perMachine" InstallerVersion="500" UpgradeCode="0AFC446D-0464-4B9D-BDB1-4B673ED45F8C">
+    <MajorUpgrade DowngradeErrorMessage="A newer WeRemote release is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="WeRemote">
+        <Component Id="Client" Guid="E4DCA830-9A5A-4923-9A40-B5502C20834D" Bitness="always64">
+          <File Id="ClientExe" Source="$(var.Client)" KeyPath="yes">
+            <Shortcut Id="LaunchClient" Directory="ProgramMenuFolder" Name="WeRemote"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="yes"/>
+          </File>
+          <RegistryValue Root="HKLM" Key="Software\WeRemote\Install" Name="Client" Type="string" Value="[#ClientExe]" />
+          <RegistryValue Root="HKLM" Key="Software\WeRemote\Lock" Name="Enabled" Type="integer" Value="0" />
+          <ServiceInstall Id="InstallLock" Name="WeRemoteLock" DisplayName="WeRemote Lock"
+                          Description="WeRemote locked session support. Requires local administrator activation."
+                          Type="ownProcess" Start="auto" ErrorControl="normal" Arguments="--lock-service" Account="LocalSystem" />
+          <ServiceControl Id="ControlLock" Name="WeRemoteLock" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main"><ComponentRef Id="Client" /></Feature>
+  </Package>
+</Wix>

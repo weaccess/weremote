@@ -8,6 +8,8 @@ on:
       - integrations/tailremote/windows-revision
       - tests/windows/**
       - integrations/tailremote/windows.py
+      - integrations/tailremote/installer.ps1
+      - integrations/tailremote/WeRemote.wxs
       - .github/workflows/tailremote-windows.yml
 
 permissions:
@@ -46,6 +48,16 @@ jobs:
           python tests/windows/console.py "$env:TAILREMOTE_EXE"
           if ($LASTEXITCODE) { throw 'Windows console prompt failed' }
           go test -v -count=1 -timeout 90s ./tests/windows
+      - name: Package, install and remove Windows service
+        if: matrix.edition == 'weremote'
+        shell: pwsh
+        run: |
+          $env:DOTNET_ROLL_FORWARD = 'Major'
+          dotnet tool install wix --version 4.0.6 --tool-path "$env:RUNNER_TEMP\wix"
+          if ($LASTEXITCODE) { throw 'WiX installation failed' }
+          $env:PATH = "$env:RUNNER_TEMP\wix;$env:PATH"
+          $dir = (Resolve-Path .build/win-*/build.json).Path | Split-Path
+          ./integrations/tailremote/installer.ps1 -Client "$dir\cache\build-x64\Release\TailRemote.exe" -OutputDirectory $dir -Build ${{ github.run_number }} -TestInstallation
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tailremote-${{ matrix.edition }}-windows-x64-unsigned
@@ -54,5 +66,6 @@ jobs:
             .build/win-*/TailRemote-*-windows-x64.zip
             .build/win-*/build.json
             .build/win-*/ctest.xml
+            .build/win-*/WeRemote-x64.msi
           if-no-files-found: error
           retention-days: 7
