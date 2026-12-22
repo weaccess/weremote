@@ -71,6 +71,9 @@ public final class SupportActivity extends Activity {
         body=new LinearLayout(this);
         body.setPadding(dp(22),dp(34),dp(22),dp(24));
         body.setOrientation(LinearLayout.VERTICAL);
+        // Keep the scanner visible until the user actually chooses manual input.
+        body.setFocusableInTouchMode(true);
+        body.requestFocus();
         page.addView(body);
         setContentView(page);
         int blue=Color.rgb(30,83,194);

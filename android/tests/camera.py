@@ -20,9 +20,13 @@ def locate(predicate, scroll=False):
             if predicate(node.attrib):
                 return node.attrib
         if scroll and attempt==0:
-            shell('input', 'swipe', 500, 1400, 500, 400, 400)
+            view=next((v for v in tree.iter('node') if v.get('class')=='android.widget.ScrollView'),None)
+            if view is not None:
+                x,y,r,b=map(int,re.findall(r'\d+',view.get('bounds')))
+                shell('input','swipe',(x+r)//2,b-80,(x+r)//2,y+80,400)
         time.sleep(0.5)
-    raise AssertionError('Expected UI missing. Last screen: '+shell('cat','/sdcard/camera-test.xml')[:4800])
+    tree=ET.fromstring(shell('cat','/sdcard/camera-test.xml'))
+    raise AssertionError([(node.get('text'),node.get('resource-id'),node.get('bounds')) for node in tree.iter('node')])
 
 
 def tap(node):
