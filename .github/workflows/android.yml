@@ -1,0 +1,64 @@
+name: Android assistance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ci/android]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and verify pilot
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
+          echo '20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip' | sha256sum -c
+          unzip -q /tmp/gradle.zip -d /tmp
+          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot --console=plain
+          cp app/build/outputs/apk/pilot/app-pilot.apk WeRemote-Assistance.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose --print-certs WeRemote-Assistance.apk
+          "$tools/aapt" dump badging WeRemote-Assistance.apk | grep "sdkVersion:'26'"
+          sha256sum WeRemote-Assistance.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weremote-android-pilot
+          path: android/WeRemote-Assistance.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check Android lint
+        working-directory: android
+        run: JAVA_HOME="$JAVA_HOME_17_X64" /tmp/gradle-8.13/bin/gradle :app:lintPilot --console=plain
+  oreo:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: weremote-android-pilot
+      - name: Launch on Android 8.0
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sdkmanager 'system-images;android-26;default;x86' 'emulator' > /tmp/sdk.log
+          echo no | avdmanager create avd -n oreo -k 'system-images;android-26;default;x86'
+          emulator -avd oreo -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect >/tmp/emulator.log 2>&1 &
+          trap 'tail -20 /tmp/emulator.log; adb emu kill || true' EXIT
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb install WeRemote-Assistance.apk
+          adb shell am start -W -n pro.weaccess.assist.pilot/pro.weaccess.assist.SupportActivity
+          sleep 3
+          adb shell pidof pro.weaccess.assist.pilot || (adb logcat -d -b crash; exit 1)
+          adb shell uiautomator dump /sdcard/screen.xml
+          adb shell cat /sdcard/screen.xml | grep -q 'Assistance ponctuelle'

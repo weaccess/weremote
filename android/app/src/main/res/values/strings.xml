@@ -1,0 +1,10 @@
+<resources>
+    <style name="Assist" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#2156CB</item>
+        <item name="android:windowBackground">#F5F7FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <string name="gestures">WeRemote · Gestes assistés</string>
+    <string name="disclosure">Permet de proposer des appuis et glissements pendant une assistance que vous démarrez. Chaque geste doit être accepté sur ce téléphone. Le service vérifie les changements de fenêtre pour annuler les gestes en attente. Il ne consulte pas le texte de vos applications. Le partage vidéo nécessite votre accord séparé. Arrêtez la session avant toute opération sensible.</string>
+</resources>

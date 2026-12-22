@@ -10,3 +10,7 @@ __pycache__/
 .autonomous-*/
 .wan/
 .wan-*/
+android/.gradle/
+android/**/build/
+android/local.properties
+android/*.jks
