@@ -52,6 +52,19 @@ def signing_fingerprint(output):
     return digests.pop()
 
 
+def verify_contents(raw, signed):
+    # apksigner adds a signing block and, optionally, JAR signature entries.
+    # Check every original file, including the manifest and native resources.
+    with zipfile.ZipFile(raw) as before, zipfile.ZipFile(signed) as after:
+        original, final = set(before.namelist()), set(after.namelist())
+        added = final - original
+        if (len(final) != len(after.infolist()) or not original <= final or
+                any(not re.fullmatch(r"META-INF/(MANIFEST\.MF|[A-Za-z0-9_-]+\.(SF|RSA|DSA|EC))", name) for name in added) or
+                any(before.getinfo(name).file_size != after.getinfo(name).file_size or
+                    before.read(name) != after.read(name) for name in original)):
+            raise ValueError("contenu de l’APK signé différent de la diffusion validée")
+
+
 def sign(args):
     build = manifest()
     version = build["version"]
@@ -65,7 +78,9 @@ def sign(args):
         raise ValueError("nom de fichier réservé au suivi de la signature")
     if args.init and (key.exists() or history.exists()):
         raise ValueError("signature déjà initialisée, relancer sans --init")
-    if not args.init and not key.is_file():
+    if args.signed_apk and not history.is_file():
+        raise ValueError("restaurer l’historique de signature pour vérifier le certificat GitHub")
+    if not (args.init or args.signed_apk) and not key.is_file():
         raise ValueError("clé absente, restaurer la sauvegarde. --init est réservé à la première signature")
     out = args.output
     out.mkdir(parents=True, exist_ok=True)
@@ -81,9 +96,16 @@ def sign(args):
                             "-keysize", "3072", "-validity", "10000", "-alias", args.alias,
                             "-dname", "CN=WeAccess", "-keystore", str(key)], check=True)
             print(f"Sauvegarder {key} et son mot de passe séparément.", flush=True)
-        subprocess.run([args.apksigner, "sign", "--ks", str(key), "--ks-key-alias", args.alias,
-                        "--v4-signing-enabled", "false", "--out", str(signed), str(raw)], check=True)
+        if args.signed_apk:
+            if not 0 < args.signed_apk.stat().st_size <= 16_000_000:
+                raise ValueError("taille de l’APK incorrecte")
+            signed.write_bytes(args.signed_apk.read_bytes())
+        else:
+            subprocess.run([args.apksigner, "sign", "--ks", str(key), "--ks-key-alias", args.alias,
+                            "--v4-signing-enabled", "false", "--out", str(signed), str(raw)], check=True)
         cert = certificate(args.apksigner, signed)
+        if args.signed_apk:
+            verify_contents(raw, signed)
         apk = signed.read_bytes()
         current = dict(certificate=cert, versionCode=build["versionCode"], host=build["host"], sha256=sha256(apk))
         if history.exists():
@@ -107,7 +129,9 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("keystore", type=Path, nargs="?", default=Path.home() / ".weremote-signing/android.p12")
-    parser.add_argument("--init", action="store_true", help="créer la clé la première fois uniquement")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--signed-apk", type=Path, help="vérifier et importer un APK déjà signé par GitHub Actions")
+    mode.add_argument("--init", action="store_true", help="créer la clé la première fois uniquement")
     parser.add_argument("--alias", default="weremote")
     parser.add_argument("--output", type=Path, default=ROOT / ".android-release")
     parser.add_argument("--apksigner", default="apksigner")
@@ -115,5 +139,5 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=22, help="port SSH")
     try:
         sign(parser.parse_args())
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.error(str(error))

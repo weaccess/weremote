@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      unsigned_sha256: ${{ steps.unsigned.outputs.sha256 }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -44,6 +46,11 @@ jobs:
           mkdir upgrade
           cp "$previous/app/build/outputs/apk/pilot/app-pilot.apk" upgrade/upgrade-from.apk
           cp app/build/outputs/apk/androidTest/pilot/app-pilot-androidTest.apk upgrade/
+      - name: Record release APK digest
+        id: unsigned
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          echo "sha256=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weremote-android-pilot
@@ -149,5 +156,54 @@ jobs:
         with:
           name: weremote-android-play-screens
           path: play-screens/*.png
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: Sign release APK
+    needs: [build, camera]
+    if: >-
+      github.repository == 'weaccess/weremote' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.ANDROID_SIGNING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: android-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /integrations/android/
+            /android/app/build.gradle
+            /android/distribution/release.zip
+            /android/distribution/unsigned.json
+            /cmd/directory/web/android.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: weremote-android-unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Select Android build tools
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/apksigner" && test -x "$tools/aapt"
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: Sign and verify WeAccess certificate
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          UNSIGNED_SHA256: ${{ needs.build.outputs.unsigned_sha256 }}
+        run: python3 -Es integrations/android/ci_sign.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: weremote-android-signed
+          path: |
+            ${{ runner.temp }}/signed/WeRemote-Assistance-*.apk
+            ${{ runner.temp }}/signed/SHA256SUMS
           if-no-files-found: error
           retention-days: 7

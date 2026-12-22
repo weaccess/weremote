@@ -1,4 +1,5 @@
 """Exercise the actual signing and transfer path with throwaway credentials and no VPS."""
+import base64
 import io
 import json
 import os
@@ -15,8 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "integrations/android"
 sys.path.insert(0, str(TOOLS))
 import receive_release
+import setup_github_signing as github
 from release import check_update, dex_hashes, manifest, sha256
-from sign_release import signing_fingerprint
+from sign_release import signing_fingerprint, unsigned_apk, verify_contents
 
 
 class AndroidRelease(unittest.TestCase):
@@ -56,6 +58,84 @@ class AndroidRelease(unittest.TestCase):
                        dict(certificate="d"*64)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 check_update(old, dict(new, **change))
+
+    def test_environment_scope(self):
+        env = github.ENV
+        policy = {"deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}}
+        rule = {"type": "branch", "name": "main"}
+        rules = {"total_count": 1, "branch_policies": [rule]}
+        with patch.object(github, "api", side_effect=[
+                {"total_count": 0, "environments": []}, {}, policy, {"total_count": 0}, {}, rules]) as api:
+            github.restrict_environment()
+            self.assertEqual(api.call_args_list[4].kwargs, rule)
+        existing = {"environments": [{"name": env}], "total_count": 1}
+        for result in ({"deployment_branch_policy": None}, policy):
+            with patch.object(github, "api", side_effect=[
+                    existing, result, {"total_count": 1, "branch_policies": [{"type": "tag", "name": "main"}]}]):
+                with self.assertRaises(ValueError):
+                    github.restrict_environment()
+
+    def test_ci_and_import(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            secret = secrets.token_urlsafe(27)
+            key = folder / "android.p12"
+            subprocess.run(["keytool", "-genkeypair", "-keystore", key, "-alias", "weremote",
+                            "-dname", "CN=CI test", "-keyalg", "RSA", "-keysize", "2048",
+                            "-storetype", "PKCS12", "-storepass:env", "TEST_PWD", "-validity", "2"],
+                           env=dict(os.environ, TEST_PWD=secret), check=True)
+            cert = sha256(subprocess.check_output(
+                ["keytool", "-exportcert", "-keystore", key, "-alias", "weremote"], input=(secret+"\n").encode()))
+            build = manifest()
+            unsigned = folder / "unsigned/app-release-unsigned.apk"
+            unsigned.parent.mkdir()
+            unsigned.write_bytes(unsigned_apk(build))
+            output = folder / "signed"
+            env = dict(os.environ, RUNNER_TEMP=work, ANDROID_CERT_SHA256=cert,
+                       ANDROID_KEYSTORE_B64=base64.b64encode(key.read_bytes()).decode(),
+                       ANDROID_KEYSTORE_PASSWORD=secret, UNSIGNED_SHA256=sha256(unsigned.read_bytes()))
+
+            def runner(**override):
+                result = subprocess.run([sys.executable, "-Es", TOOLS / "ci_sign.py"], capture_output=True,
+                                        env={**env, **override}, timeout=30)
+                self.assertNotIn(secret.encode(), result.stdout + result.stderr)
+                self.assertNotIn(env["ANDROID_KEYSTORE_B64"].encode(), result.stdout + result.stderr)
+                self.assertEqual(list(folder.rglob("*.p12")), [key])
+                return result
+
+            for override in (dict(UNSIGNED_SHA256="0"*64), dict(ANDROID_KEYSTORE_PASSWORD=""),
+                             dict(ANDROID_CERT_SHA256="0"*64)):
+                self.assertNotEqual(runner(**override).returncode, 0)
+                self.assertFalse(output.exists() and list(output.iterdir()))
+                if output.exists():
+                    output.rmdir()
+            run = runner()
+            self.assertEqual(run.returncode, 0, run.stderr)
+            apk = output / f"WeRemote-Assistance-{build['version']}.apk"
+            self.assertEqual(set(output.iterdir()), {apk, output / "SHA256SUMS"})
+            self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256(apk.read_bytes())}  {apk.name}\n")
+
+            # A public, locally pinned certificate suffices for import. No private key.
+            key.unlink()
+            local = folder / "local"
+            history = folder / "weremote-android.json"
+            command = [sys.executable, TOOLS / "sign_release.py", key, "--output", local, "--signed-apk", apk]
+            old = dict(certificate="0"*64, versionCode=build["versionCode"]-1, host=build["host"], sha256="1"*64)
+            for previous in (None, old):
+                if previous:
+                    history.write_text(json.dumps(previous))
+                self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+                self.assertFalse((local / apk.name).exists())
+            history.write_text(json.dumps(dict(old, certificate=cert)))
+            subprocess.run(command, check=True)
+            self.assertEqual((local / apk.name).read_bytes(), apk.read_bytes())
+            self.assertEqual(json.loads(history.read_bytes())["sha256"], sha256(apk.read_bytes()))
+            tampered = folder / "another.apk"
+            tampered.write_bytes(apk.read_bytes())
+            with zipfile.ZipFile(tampered, "a") as archive:
+                archive.writestr("assets/another.txt", "modified")
+            with self.assertRaises(ValueError):
+                verify_contents(unsigned, tampered)
 
     def test_offline_signature_and_installation(self):
         with tempfile.TemporaryDirectory() as work:
