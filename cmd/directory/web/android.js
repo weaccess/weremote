@@ -3,7 +3,7 @@ import {t} from './language.js';
 const $=id=>document.getElementById(id);
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const bytes=value=>new TextEncoder().encode(value);
-const label='WeRemote Android v1 ';
+const label='WeRemote Android v2 ';
 
 // The invitation is sent out of band. Only its proof is sent to WeRemote.
 async function channel(base,id,direction,usage) {
@@ -19,38 +19,98 @@ async function channel(base,id,direction,usage) {
   };
 }
 
-// The Android encoder produces baseline JPEG. Check its dimensions before
-// asking the browser to allocate the decoded bitmap for an untrusted peer.
-function validFrame(data){
-  if(data[1]!==255 || data[2]!==216) return false;
-  const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
-  for(let i=3;i+8<data.length;){
-    if(data[i]!==255) return false;
-    const type=data[i+1], length=view.getUint16(i+2);
-    if(length<2 || i+2+length>data.length) return false;
-    if(type===192){
-      const h=view.getUint16(i+5),w=view.getUint16(i+7);
-      return w>0 && w<=1280 && h>0 && h<=1280;
-    }
-    if(type!==219 && type!==196 && type!==254 && (type<224 || type>239)) return false;
-    i+=length+2;
+const configs={
+  4:{codec:'avc1.42E01F',optimizeForLatency:true},
+  5:{codec:'hvc1.1.6.L93.B0',optimizeForLatency:true}
+};
+async function supported(format) {
+  try {return (await VideoDecoder.isConfigSupported(configs[format])).supported;}
+  catch {return false;}
+}
+
+// Each WebSocket message is a complete Annex B access unit. Timestamp links
+// the displayed image to an authenticated frame, even when decoding lags.
+function player(show,feedback,fail) {
+  let decoder,format,seq=0,avcOnly=false,watchdog,lastReport=-Infinity;
+  const meta=new Map();
+  function reset(){
+    clearTimeout(watchdog);
+    if(decoder && decoder.state!=='closed') decoder.close();
+    decoder=null;
+    meta.clear();
   }
-  return false;
+  function recover(){
+    reset();
+    if(format!==5 || avcOnly) return fail();
+    avcOnly=true;
+    feedback(seq,2);
+    watchdog=setTimeout(fail,6000);
+  }
+  function decoded(image,source){
+    try {
+      if(source!==decoder) return;
+      const n=image.timestamp, info=meta.get(n);
+      if(!info || !image.displayWidth || !image.displayHeight ||
+         Math.max(image.displayWidth,image.displayHeight)>1280) throw new Error();
+      meta.delete(n);
+      clearTimeout(watchdog);
+      show(image,n,info);
+      const now=performance.now();
+      if(now-lastReport>=150){
+        lastReport=now;
+        feedback(n,source.decodeQueueSize>3 || meta.size>5 ? 1 : 0);
+      }
+    } catch { fail(); }
+    finally {image.close();}
+  }
+  function push(data,mode){
+    const n=++seq,codec=data[1],flags=data[2],key=!!(flags&1);
+    if(data.length<11 || data[0]!==Number(mode==='touch') ||
+       (codec!==4 && codec!==5) || (flags&~15) || (mode==='view' && flags&4)) throw new Error();
+    if(codec===5 && avcOnly) return;
+    if(codec===4) avcOnly=true;
+    const rate=new DataView(data.buffer,data.byteOffset).getUint32(3);
+    if(rate<350000 || rate>4000000) throw new Error();
+    if(codec!==format){
+      reset();
+      format=codec;
+      if(!key) throw new Error();
+      try {
+        const source=new VideoDecoder({
+          output:image=>decoded(image,source),
+          error:()=>{if(source===decoder) recover();}
+        });
+        decoder=source;
+        source.configure(configs[format]);
+      } catch {recover();return;}
+      watchdog=setTimeout(recover,3000);
+    }
+    if(meta.size>=48) {recover();return;}
+    meta.set(n,{format,rate,hardware:!!(flags&2),allowed:!!(flags&4),fixed:!!(flags&8)});
+    try {
+      decoder.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:n,data:data.subarray(7)}));
+    } catch {recover();}
+  }
+  return {push,close:reset};
 }
 
 export function androidAssistance(){
   const dialog=$('androidDialog'),canvas=$('androidScreen'),copy=$('androidCopy');
   const status=message=>{$('androidStatus').textContent=t(message);};
-  let active;
+  let active,video;
   function hideCode(){
     $('androidInvite').hidden=true;
     $('androidCode').textContent='';
     copy.textContent=t('Copier le code');
   }
-  function finish(message='Le client choisit le partage seul ou les gestes avec confirmation sur son téléphone. Durée maximale de 20 minutes.'){
+  function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.'){
     const ws=active;
     active=null;
+    video?.close();
+    video=null;
     ws?.close();
+    $('androidStats').hidden=true;
+    $('androidStats').textContent='';
     canvas.onpointerdown=canvas.onpointerup=canvas.onpointercancel=null;
     canvas.width=canvas.height=0;
     canvas.classList.remove('touch');
@@ -79,14 +139,54 @@ export function androidAssistance(){
     const fail=()=>{if(active===ws) finish('Session interrompue. Créez un nouveau code pour réessayer.');};
     ws.onerror=ws.onclose=fail;
     let code=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>alphabet[v&31]).join('');
+    const automatic=$('androidCodec').value==='auto';
     ws.onopen=async()=>{
       try {
+        const [avc,hevc]=await Promise.all([supported(4),automatic && supported(5)]);
+        if(active!==ws) return;
+        if(!avc) return finish('Décodage H.264 indisponible. Utilisez une version récente de Chrome ou Edge.');
         const hash=await crypto.subtle.digest('SHA-256',bytes(label+code));
-        if(active===ws) ws.send(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join(''));
+        if(active===ws) ws.send((hevc?'5':'4')+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join(''));
       } catch { fail(); }
     };
 
-    let decrypt,encrypt,mode,frame=0,down,sending=false;
+    let decrypt,encrypt,report,mode,frame=0,down,sending=false;
+    let reports=Promise.resolve(),previous='';
+    function feedback(n,state) {
+      reports=reports.then(async()=>{
+        if(active!==ws) return;
+        const data=new DataView(new ArrayBuffer(9));
+        data.setUint32(4,n);
+        data.setUint8(8,state);
+        const packet=await report(data.buffer);
+        if(active===ws) ws.send(packet);
+      }).catch(fail);
+    }
+    function show(image,n,info){
+      if(active!==ws || n<=frame) return;
+      if(canvas.width!==image.displayWidth || canvas.height!==image.displayHeight){
+        canvas.width=image.displayWidth;
+        canvas.height=image.displayHeight;
+      }
+      canvas.getContext('2d').drawImage(image,0,0);
+      frame=n;
+      canvas.hidden=false;
+      dialog.classList.add('live');
+      const control=mode==='touch' && info.allowed;
+      canvas.classList.toggle('touch',control);
+      if(!control) down=null;
+      const state=mode==='view'?'Lecture seule · Le client garde la main.':
+        control?'Contrôle autorisé · Cliquez ou faites glisser dans l’application choisie.':
+        'Gestes suspendus · Le client doit ouvrir l’application autorisée.';
+      if(state!==previous) {status(state);previous=state;}
+      const stats=['H.26'+info.format,info.hardware?t('Matériel'):t('Logiciel'),
+        canvas.width+' × '+canvas.height,t('Cible')+' '+Math.round(info.rate/1000)+' kbit/s'];
+      if(info.fixed) stats.push(t('Débit fixe'));
+      const label=stats.join(' · ');
+      if($('androidStats').textContent!==label) $('androidStats').textContent=label;
+      $('androidStats').hidden=false;
+    }
+    video=player(show,feedback,fail);
     const point=e=>{
       const r=canvas.getBoundingClientRect();
       const x=Math.round(10000*(e.clientX-r.left)/r.width),y=Math.round(10000*(e.clientY-r.top)/r.height);
@@ -102,7 +202,7 @@ export function androidAssistance(){
       if(!down || down.id!==e.pointerId) return;
       const action=down,end=point(e);
       down=null;
-      if(!end || active!==ws || sending || frame-action.frame>8) return;
+      if(!end || active!==ws || sending || !canvas.classList.contains('touch') || frame-action.frame>60) return;
       const packet=new DataView(new ArrayBuffer(24));
       packet.setUint32(4,action.frame);
       [...action.start,...end].forEach((value,i)=>packet.setInt32(8+4*i,value));
@@ -124,6 +224,7 @@ export function androidAssistance(){
           const base=await crypto.subtle.importKey('raw',bytes(code),'HKDF',false,['deriveKey']);
           decrypt=await channel(base,id,'frames','decrypt');
           encrypt=await channel(base,id,'gestures','encrypt');
+          report=await channel(base,id,'feedback','encrypt');
           if(active!==ws) return;
           $('androidCode').textContent=code.match(/.{4}/g).join('-');
           code='';
@@ -140,29 +241,13 @@ export function androidAssistance(){
         }
         throw new Error();
       }
-      if(!mode || data.byteLength>520017) throw new Error();
+      if(!mode || data.byteLength>520023) throw new Error();
       const plain=new Uint8Array(await decrypt(data));
-      if(plain[0]!==Number(mode==='touch') || !validFrame(plain)) throw new Error();
-      const image=await createImageBitmap(new Blob([plain.subarray(1)],{type:'image/jpeg'}));
-      try {
-        if(active!==ws) return;
-        if(Math.max(image.width,image.height)>1280) throw new Error();
-        if(canvas.width!==image.width || canvas.height!==image.height){
-          canvas.width=image.width;
-          canvas.height=image.height;
-        }
-        canvas.getContext('2d').drawImage(image,0,0);
-        if(++frame===1){
-          canvas.hidden=false;
-          dialog.classList.add('live');
-          canvas.classList.toggle('touch',mode==='touch');
-          status(mode==='touch'?'Cliquez ou faites glisser. Le client valide chaque geste sur son téléphone.':'Lecture seule · Le client garde la main.');
-        }
-      } finally {image.close();}
+      if(active===ws) video.push(plain,mode);
     }
     let queue=Promise.resolve(),pending=0;
     ws.onmessage=({data})=>{
-      if(++pending>8) return fail();
+      if(++pending>48) return fail();
       queue=queue.then(()=>receive(data)).catch(fail).finally(()=>pending--);
     };
   };

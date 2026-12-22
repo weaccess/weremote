@@ -359,11 +359,17 @@
  <div class="spread"><h2 id="androidTitle">Assistance Android</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <div class="stack">
   <div class="slot" id="androidIntro">
-   <strong>Android 8.0 ou ultérieur · Pilote</strong>
+   <strong>Android 8.0 ou ultérieur · Pilote</strong> <span id="apkVersion"></span>
    <p>Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.</p>
    <button class="btn" id="apk"><span data-i="download"></span>Télécharger l’APK</button>
    <small id="apkHost"></small>
    <small>SHA-256</small><code id="apkDigest"></code>
+   <label>Codec vidéo
+    <select id="androidCodec">
+     <option value="auto">Automatique · H.265 puis H.264</option>
+     <option value="avc">H.264</option>
+    </select>
+   </label>
   </div>
   <p id="androidStatus" role="status"></p>
   <button class="btn primary" id="androidCreate">Créer un code</button>
@@ -371,6 +377,7 @@
    <code id="androidCode"></code>
    <button class="btn" id="androidCopy">Copier le code</button>
   </div>
+  <small id="androidStats" hidden></small>
   <canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas>
   <button class="btn" id="androidEnd" hidden>Terminer l’assistance</button>
  </div>

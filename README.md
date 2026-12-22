@@ -11,7 +11,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 - **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
 - **Prise en main** — accord local avec code unique ou mot de passe permanent activé sur le poste. Sélection d’écran, zoom, son et presse-papiers texte sur autorisation.
 - **Client Windows** — version portable ou [MSI avec service Windows](docs/windows-service.md). Avec le MSI, une seule fiche par poste et reprise automatique du bureau après déverrouillage. [Mise à jour manuelle depuis la console](docs/mises-a-jour.md).
-- **[Assistance Android 8.0+](docs/android.md)** — pilote sur invitation temporaire depuis la console HTTPS, partage d’écran et gestes confirmés sur le téléphone. APK réservé aux tests internes.
+- **[Assistance Android 8.0+](docs/android.md)** — pilote sur invitation temporaire depuis la console HTTPS, H.265 ou H.264 à débit adaptatif, gestes autorisés pour une application et une session. APK réservé aux tests internes.
 - **Vidéo Windows** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
 
 ## Déploiement

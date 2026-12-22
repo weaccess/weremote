@@ -8,14 +8,17 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 func TestAndroidDistribution(t *testing.T) {
 	var build struct {
-		MinSDK           int
-		Revision, SHA256 string
+		MinSDK                          int
+		Revision, SHA256, Version, Host string
 	}
-	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || !revisionRE.MatchString(build.Revision) {
+	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.2.0" ||
+		build.Host == "" || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("invalid Android manifest")
 	}
 	apk, err := assets.ReadFile("web/WeRemote-Assistance.apk")
@@ -52,5 +55,16 @@ func TestAndroidInvitation(t *testing.T) {
 	a.expires = time.Now().Add(-time.Second)
 	if !s.invite(proof, a) || s.removeInvite(proof, nil) != nil {
 		t.Fatal("accepted expired invitation")
+	}
+}
+
+func TestAndroidControlConsent(t *testing.T) {
+	for _, mode := range []string{"", "view", "touch"} {
+		for _, size := range []int{24, 25, 26, 39, 40, 41} {
+			ok := mode == "touch" && size == 40 || mode != "" && size == 25
+			if androidClientMessage(mode, websocket.MessageBinary, size) != ok || androidClientMessage(mode, websocket.MessageText, size) {
+				t.Errorf("control message %q, size %d", mode, size)
+			}
+		}
 	}
 }

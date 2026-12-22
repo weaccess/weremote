@@ -211,13 +211,40 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    jpeg=page.screenshot(type='jpeg',clip=dict(x=0,y=0,width=200,height=300))
-    for mode in ('view','touch'):
+    assert page.text_content('#apkVersion')=='0.2.0'
+    video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
+            '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
+            '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
+    split=video.index(bytes.fromhex('0000000109'),5)
+    first,delta=video[:split],video[split:]
+    def nonce(index):
+        return index.to_bytes(12,'big')
+    for scenario in ('view','fallback','touch'):
+        mode='touch' if scenario=='touch' else 'view'
+        if scenario=='fallback':
+            # Simulate a browser that advertises HEVC but cannot open the decoder.
+            # Only the HEVC failure is mocked. The AVC decoder below is real.
+            page.evaluate("""() => {
+                const supports=VideoDecoder.isConfigSupported, configure=VideoDecoder.prototype.configure;
+                VideoDecoder.isConfigSupported=function(config) {
+                    if(config.codec.startsWith('hvc1')) return Promise.resolve({supported:true});
+                    return supports.call(this,config);
+                };
+                VideoDecoder.prototype.configure=function(config) {
+                    if(config.codec.startsWith('hvc1')) throw new Error('test decoder failure');
+                    configure.call(this,config);
+                };
+                window.restoreDecoder=()=>{
+                    VideoDecoder.isConfigSupported=supports;
+                    VideoDecoder.prototype.configure=configure;
+                };
+            }""")
+        page.select_option('#androidCodec','avc' if scenario=='view' else 'auto')
         page.click('#androidCreate')
         page.wait_for_selector('#androidCode:visible')
         code=page.text_content('#androidCode').replace('-','').encode()
         assert re.fullmatch(b'[A-HJ-NP-Z2-9]{24}',code)
-        proof=hashlib.sha256(b'WeRemote Android v1 '+code).hexdigest()
+        proof=hashlib.sha256(b'WeRemote Android v2 '+code).hexdigest()
         rejected('0'*64)
         with phone(proof) as ws:
             peer=json.loads(ws.recv(timeout=4))
@@ -227,26 +254,52 @@ def check_android(page, public, tls, call, a):
             rejected(proof)
             prk=hmac.digest(peer['id'].encode(),code,'sha256')
             def channel(direction):
-                return AESGCM(hmac.digest(prk,b'WeRemote Android v1 '+direction+b'\x01','sha256'))
+                return AESGCM(hmac.digest(prk,b'WeRemote Android v2 '+direction+b'\x01','sha256'))
             ws.send(mode)
-            nonce=(1).to_bytes(12,'big')
-            frame=channel(b'frames').encrypt(nonce,bytes([mode=='touch'])+jpeg,None)
+            if scenario=='view':
+                assert peer['hevc'] is False
+            else:
+                assert peer['hevc']==page.evaluate("VideoDecoder.isConfigSupported({codec:'hvc1.1.6.L93.B0',optimizeForLatency:true}).then(c=>c.supported).catch(()=>false)")
+            def packet(index,flags,unit,codec=4):
+                header=struct.pack('>BBBI',int(mode=='touch'),codec,flags,1600000)
+                return channel(b'frames').encrypt(nonce(index),header+unit,None)
+            def gesture_data():
+                while True:
+                    message=ws.recv(timeout=3)
+                    if len(message)!=25: return message
+            start=1
+            if scenario=='fallback':
+                assert peer['hevc']
+                ws.send(packet(1,3,bytes.fromhex('000000014001'),5))
+                signal=channel(b'feedback').decrypt(nonce(1),ws.recv(timeout=3),None)
+                assert struct.unpack('>QB',signal)==(1,2)
+                page.evaluate('restoreDecoder()')
+                start=2
+            frame=packet(start,3,first)
             ws.send(frame)
             page.wait_for_selector('#androidScreen:visible')
-            assert page.evaluate('document.querySelector("#androidScreen").width')==200
+            assert page.evaluate('document.querySelector("#androidScreen").width')==208
+            assert 'H.264' in page.inner_text('#androidStats') and '1600' in page.inner_text('#androidStats')
+            ack=channel(b'feedback').decrypt(nonce(start),ws.recv(timeout=3),None)
+            assert struct.unpack('>QB',ack)==(start,0)
             page.click('#androidScreen')
             if mode=='touch':
-                gesture=channel(b'gestures').decrypt(nonce,ws.recv(timeout=3),None)
+                # The consent covers the chosen app only. Pause until it is foreground.
+                assert page.is_visible('#androidScreen:not(.touch)')
+                ws.send(packet(2,6,delta))
+                page.wait_for_selector('#androidScreen.touch')
+                page.click('#androidScreen')
+                gesture=channel(b'gestures').decrypt(nonce(1),gesture_data(),None)
                 n,*points=struct.unpack('>Qiiii',gesture)
-                assert n==1 and all(abs(x-5000)<60 for x in points)
+                assert n==2 and all(abs(x-5000)<60 for x in points)
                 box=page.locator('#androidScreen').bounding_box()
                 page.mouse.move(box['x']+50,box['y']+100)
                 page.mouse.down()
                 page.mouse.move(box['x']+150,box['y']+200)
                 page.mouse.up()
-                swipe=channel(b'gestures').decrypt((2).to_bytes(12,'big'),ws.recv(timeout=3),None)
+                swipe=channel(b'gestures').decrypt(nonce(2),gesture_data(),None)
                 n,x,y,u,v=struct.unpack('>Qiiii',swipe)
-                assert n==1 and x<u and y<v
+                assert n==2 and x<u and y<v
                 page.keyboard.press('Escape')
             else:
                 try:
@@ -268,7 +321,7 @@ def check_android(page, public, tls, call, a):
     assert len(call('GET','/api/devices',a)[1]['devices'])==1
     events={e['event'] for e in call('GET','/api/security',a)[1]}
     assert {'android_invite','android_view','android_touch','android_end'} <= events
-    print('PASS: Android APK, consent, single-use code, encrypted image and gesture, view-only mode, replay and disconnect')
+    print('PASS: Android APK, HEVC fallback, AVC IDR and delta, feedback, app-specific gestures, view-only mode, replay and disconnect')
 
 
 def check(folder, compose, env):

@@ -72,7 +72,7 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer phone.CloseNow()
-	phone.SetReadLimit(520017)
+	phone.SetReadLimit(520023)
 	select {
 	case i.joined <- phone:
 		<-i.done
@@ -92,18 +92,23 @@ type androidMessage struct {
 func androidRead(ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn, phone bool, messages chan<- androidMessage) {
 	defer cancel()
 	until := time.Now().Add(time.Second)
-	count := 0
+	count, size := 0, 0
+	limit := 30 // decoder feedback and pointer gestures
+	if phone {
+		limit = 100 // includes brief encoder/network bursts
+	}
 	for {
 		kind, data, err := ws.Read(ctx)
 		if err != nil {
 			return
 		}
 		if time.Now().After(until) {
-			count = 0
+			count, size = 0, 0
 			until = time.Now().Add(time.Second)
 		}
 		count++
-		if count > 10 {
+		size += len(data)
+		if count > limit || size > 2_000_000 {
 			return
 		}
 		select {
@@ -137,14 +142,15 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	defer browser.CloseNow()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	browser.SetReadLimit(64)
+	browser.SetReadLimit(65)
 	deadline, stop := context.WithTimeout(ctx, 5*time.Second)
 	kind, data, err := browser.Read(deadline)
 	stop()
-	if err != nil || kind != websocket.MessageText || !tokenRE.Match(data) {
+	if err != nil || kind != websocket.MessageText || len(data) != 65 || (data[0] != '4' && data[0] != '5') || !tokenRE.Match(data[1:]) {
 		return
 	}
-	proof := string(data)
+	hevc := data[0] == '5'
+	proof := string(data[1:])
 	id := randomHex(16)
 	state := func(name string) bool {
 		msg, _ := json.Marshal(map[string]string{"state": name, "id": id})
@@ -205,7 +211,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			if !valid() {
 				return
 			}
-			identity, _ := json.Marshal(map[string]string{"id": id, "operator": p.Login, "organization": p.Tenant})
+			identity, _ := json.Marshal(map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "hevc": hevc})
 			if !androidWrite(ctx, phone, websocket.MessageText, identity) || !state("connected") {
 				return
 			}
@@ -231,14 +237,23 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 					return
 				}
 			case m.phone:
-				if m.kind != websocket.MessageBinary || len(m.data) < 18 || !androidWrite(ctx, browser, m.kind, m.data) {
+				if m.kind != websocket.MessageBinary || len(m.data) < 27 || !androidWrite(ctx, browser, m.kind, m.data) {
 					return
 				}
 			default:
-				if mode != "touch" || m.kind != websocket.MessageBinary || len(m.data) != 40 || !androidWrite(ctx, phone, m.kind, m.data) {
+				// Encrypted decoder feedback (25 bytes) is distinct from gestures
+				// (40 bytes), and has its own key and sequence in both modes.
+				if !androidClientMessage(mode, m.kind, len(m.data)) || !androidWrite(ctx, phone, m.kind, m.data) {
 					return
 				}
 			}
 		}
 	}
+}
+
+func androidClientMessage(mode string, kind websocket.MessageType, size int) bool {
+	if kind != websocket.MessageBinary {
+		return false
+	}
+	return (size == 25 && (mode == "view" || mode == "touch")) || (size == 40 && mode == "touch")
 }

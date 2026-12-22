@@ -261,6 +261,7 @@ async function refresh() {
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
   $('android').hidden=!data.android;
+  $('apkVersion').textContent=data.android?.version || '';
   $('apkHost').textContent=data.android?.host || '';
   $('apkDigest').textContent=data.android?.sha256 || '';
   $('digest').textContent=data.windows.sha256;
