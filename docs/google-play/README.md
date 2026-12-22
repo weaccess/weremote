@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.7.0, code 8** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.8.1, code 10** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51154336683) · [Parcours d’assistance](../android.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51182698235) · [Parcours d’assistance](../android.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 
@@ -29,7 +29,7 @@ Partagez votre écran avec votre technicien et arrêtez la session à tout momen
 
 **Description complète**
 
-Pour recevoir une assistance sur votre téléphone ou votre tablette Android, contactez votre support. Saisissez les neuf chiffres fournis par votre technicien. Vérifiez son adresse e-mail et son organisation avant d’autoriser le partage.
+Pour recevoir une assistance sur votre téléphone ou votre tablette Android, contactez votre support. Scannez le QR code d’inscription ou ouvrez « Saisie manuelle » pour entrer le code WR ou les neuf chiffres de votre technicien. Vérifiez son adresse e-mail et son organisation avant d’autoriser le partage.
 
 En lecture seule, le technicien peut vous indiquer une zone et vous effectuez les gestes. Sur les appareils compatibles, vous pouvez aussi autoriser des appuis et des glissements dans l’application choisie pour la durée de la session. Cette option utilise le service d’accessibilité et reste facultative.
 
@@ -45,7 +45,7 @@ Share your screen with a technician and stop the session at any time.
 
 **Full description**
 
-WeRemote Assistance helps you get support for an Android phone or tablet. The Android app is currently in French. Enter the nine digits supplied by your signed-in support technician. Verify their email address and organization before sharing your screen.
+WeRemote Assistance helps you get support for an Android phone or tablet. The Android app is currently in French. Scan the registration QR code or choose “Saisie manuelle” to enter the WR code or the nine digits from your technician. Verify their email address and organization before sharing your screen.
 
 In view-only mode the technician can point out an area and you perform the actions. On compatible devices you can also allow taps and swipes in one app you select for this session. This optional feature uses Android’s accessibility service.
 

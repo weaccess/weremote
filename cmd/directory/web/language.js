@@ -1,10 +1,11 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Sur le téléphone, ouvrez « Saisie manuelle » et entrez le serveur et les neuf chiffres.": "On the phone, tap “Saisie manuelle” and enter the server and the nine digits.",
   "Serveur HTTPS": "HTTPS server",
   "Copier l’invitation complète": "Copy full invitation",
   "Saisissez le serveur et le code": "Enter the server and code manually",
-  "Scannez ce QR code dans WeRemote Assistance. Vérifiez le serveur, puis l’organisation sur le téléphone. Pour une saisie manuelle, entrez le serveur et le code.": "Scan this QR code in WeRemote Assistance. Check the server, then the organization on the phone. For manual entry, enter the server and code.",
+  "Dans WeRemote Assistance, touchez « Scanner un QR code ». Vérifiez le serveur, puis l’organisation. Sans caméra, ouvrez « Saisie manuelle » et entrez le serveur et le code WR.": "In WeRemote Assistance, tap “Scanner un QR code”. Check the server and organization. Without a camera, tap “Saisie manuelle” and enter the server and WR code.",
   ". Collez le code dans le champ « Invitation ». Vérifiez le serveur détecté avant de confirmer.": ". Paste the code into the “Invitation” field. Verify the detected server before confirming.",
   "Ancien client Windows · saisie manuelle": "Older Windows client · manual entry",
   "Copier le code seul": "Copy code only",

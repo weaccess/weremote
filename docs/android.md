@@ -6,7 +6,7 @@
 
 **Pour conserver l’inscription lors des futures mises à jour**, suivre la [procédure de diffusion signée](#signer-la-version-de-diffusion) avant de redémarrer la console. Dans le cloud comme sur site, [activer la récupération automatique des APK signés](signature-android.md#récupération-automatique-sur-le-vps). Sans cette option ni APK manuel, les commandes ci-dessous déploient le pilote par défaut.
 
-La version 0.8.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
+La version 0.8.1 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
 cd /srv/weremote
@@ -24,7 +24,7 @@ En cas d’alerte, **suspendre l’installation** et [vérifier le message de Pl
 1. Dans [la console](https://remote.weaccess.pro), ouvrir **Administration → Déploiement → Android** avec un compte propriétaire ou administrateur.
 2. Avec **l’appareil photo du téléphone**, scanner le QR code à côté de la version de WeRemote Assistance. Vérifier le domaine HTTPS de son annuaire et ouvrir le lien. Le navigateur télécharge `WeRemote-Assistance.apk` sans ADB ni connexion à la console. **Nouveau QR code** remplace immédiatement le lien précédent de cette session.
 3. Ouvrir le fichier depuis **Téléchargements** et confirmer l’installation. Si Android demande l’autorisation d’installer des applications inconnues, vérifier la provenance et les règles du parc. Accorder cette permission uniquement au navigateur utilisé le temps de l’installation, puis la retirer.
-4. Pour [inscrire le téléphone](#inscrire-un-téléphone), sélectionner **Inscrire un téléphone** et scanner ce deuxième QR code depuis **WeRemote Assistance**. Pour une [assistance ponctuelle](#assistance-ponctuelle-sans-inscription), saisir les neuf chiffres communiqués par l’administrateur connecté dans l’application.
+4. Pour [inscrire le téléphone](#inscrire-un-téléphone), sélectionner **Inscrire un téléphone** et scanner ce deuxième QR code depuis **WeRemote Assistance**. Pour une [assistance ponctuelle](#assistance-ponctuelle-sans-inscription), ouvrir **Saisie manuelle** et saisir les neuf chiffres communiqués par l’administrateur.
 
 Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinateur avec vérification SHA-256. Déplier **Serveur et empreinte** pour comparer l’empreinte au fichier reçu sur le téléphone. Si l’appareil photo ne lit pas les QR codes, transférer le fichier par un canal de confiance.
 
@@ -33,7 +33,7 @@ Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinat
 ## Inscrire un téléphone
 
 1. Dans **Ajouter un poste**, choisir **Android 8.0+**, ou cliquer sur **Déploiement → Android → Inscrire un téléphone**. Saisir si besoin un alias, un site et un groupe. Cliquer sur **Générer le code**.
-2. Le client ouvre **WeRemote Assistance → Scanner un QR code** et autorise la caméra. Le QR contient l’adresse de l’annuaire et le code à usage unique. Comparer le serveur HTTPS affiché avec celui de la console avant de toucher **Vérifier**. Sans caméra, coller l’invitation complète ou saisir le serveur et le code `WR-XXXX-XXXX-XXXX-XXXX`, puis toucher **Vérifier le code**. Garder l’invitation confidentielle.
+2. Le client ouvre **WeRemote Assistance → Scanner un QR code** et autorise la caméra. Le QR contient l’adresse de l’annuaire et le code à usage unique. Comparer le serveur HTTPS affiché avec celui de la console avant de toucher **Vérifier**. Sans QR code, ouvrir **Saisie manuelle**, puis coller l’invitation complète ou saisir le serveur et le code `WR-XXXX-XXXX-XXXX-XXXX`, puis toucher **Vérifier le code**. Garder l’invitation confidentielle.
 3. Le client vérifie l’organisation, l’adresse du demandeur et l’alias, puis choisit **Inscrire**. L’invitation est à usage unique et expire après dix minutes ou à la fermeture de la session Web du demandeur. Fermer uniquement la boîte de dialogue ne révoque pas le code.
 4. La console masque le QR et affiche la fiche. Le téléphone indique **En ligne**. Choisir **Activer** pour recevoir les demandes en arrière-plan et autoriser les notifications Android. Dans la confirmation ou dans la fiche de l’annuaire, cliquer sur **Se connecter**.
 5. Le téléphone reçoit la demande en général sous cinq secondes. Il doit la recevoir sous 45 secondes. Le client dispose ensuite de deux minutes pour autoriser le partage. **L’inscription seule ne permet ni image ni geste.**
@@ -54,11 +54,11 @@ Seul un administrateur connecté peut lancer une intervention Android. Le télé
 
 Avant le partage, vérifier l’adresse du compte et son organisation. Pendant l’intervention, utiliser **Qui voit mon écran ?** ou développer la notification. L’application protège la fenêtre d’identité contre la capture.
 
-**Code fourni par l’administrateur** — Pour inviter un téléphone depuis la console, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé le serveur HTTPS et les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client vérifie le serveur, saisit le code dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
+**Code fourni par l’administrateur** — Pour inviter un téléphone depuis la console, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé le serveur HTTPS et les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client ouvre **Saisie manuelle**, vérifie le serveur, saisit le code dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
 
 ## Quand Android demande-t-il les autorisations ?
 
-- **Caméra** — au premier clic sur **Scanner un QR code**. Après un refus, la saisie manuelle reste disponible. Si Android ne propose plus la demande, ouvrir **Paramètres → Applications → WeRemote Assistance → Autorisations → Appareil photo**.
+- **Caméra** — au premier clic sur **Scanner un QR code**. En cas de refus ou de caméra indisponible, le formulaire de saisie manuelle s’ouvre automatiquement. Si Android ne propose plus la demande, ouvrir **Paramètres → Applications → WeRemote Assistance → Autorisations → Appareil photo**.
 - **Notifications** — à l’activation de l’arrière-plan ou à la première demande d’assistance sous Android 13 ou ultérieur. Si elles sont bloquées, le bouton de partage propose d’ouvrir les réglages. Elles permettent au client d’arrêter le partage.
 - **Capture d’écran** — après confirmation du partage par le client, à chaque session. L’accessibilité est facultative et s’active manuellement pour les gestes dans l’application choisie.
 
@@ -132,7 +132,7 @@ Pour les téléphones des clients, privilégier un test contrôlé auprès d’u
 
 ## Signer la version de diffusion
 
-**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.8.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
+**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.8.1 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
 
 ### Préparer le poste de signature
 
@@ -155,7 +155,7 @@ git pull --ff-only
 git rev-parse HEAD
 ```
 
-**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.8.0](https://github.com/weaccess/weremote/actions/runs/51173037355).
+**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.8.1](https://github.com/weaccess/weremote/actions/runs/51182698235).
 
 Si l’organisation n’a **jamais** signé la version de diffusion, initialiser la clé une seule fois. Saisir le mot de passe aux invites.
 
@@ -199,7 +199,7 @@ Pour chaque nouvelle livraison, augmenter `versionCode` et modifier `versionName
 - Les interventions Windows et Android partagent les mêmes [plafonds de sessions](licences.md). Une session Android dure au maximum 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture du lecteur dans la console entraînent un arrêt. Refaire une demande depuis la fiche.
 - Le navigateur doit prendre en charge H.264 via WebCodecs. Un réseau lent peut retarder le flux WSS sur TCP. Les gestes associés à une image trop ancienne sont ignorés.
 - L’APK est en français. La console suit la langue du navigateur en français ou en anglais. Le service d’accessibilité dépend de la version Android, du constructeur, du mode d’installation et des règles du parc.
-- Le [test de mise à jour](https://github.com/weaccess/weremote/actions/runs/51173037355) sur **émulateurs Android 8 et 15** installe deux versions de test successives par `adb install -r` et vérifie l’inscription simulée, le serveur personnalisé, la préférence de disponibilité, le certificat et une signature avec la clé du téléphone après la mise à jour. La CI vérifie aussi le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
+- Le [test de mise à jour](https://github.com/weaccess/weremote/actions/runs/51182698235) sur **émulateurs Android 8 et 15** installe deux versions de test successives par `adb install -r` et vérifie l’inscription simulée, le serveur personnalisé, la préférence de disponibilité, le certificat et une signature avec la clé du téléphone après la mise à jour. La CI vérifie aussi le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
 - Garder la console sur des réseaux d’administration restreints, appliquer les correctifs du système et tester la restauration de la base. Faire revoir les autorisations, les données personnelles et le canal de distribution. Examiner les [conditions Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) avant une publication. Android 8 est une cible de compatibilité ancienne. Privilégier des appareils encore maintenus.
 
 ## Fonctionnement et vérifications
