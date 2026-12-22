@@ -1,7 +1,11 @@
 package main
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"sync"
@@ -17,7 +21,7 @@ func TestAndroidDistribution(t *testing.T) {
 		MinSDK                          int
 		Revision, SHA256, Version, Host string
 	}
-	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.3.0" ||
+	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.3.1" ||
 		build.Host == "" || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("invalid Android manifest")
 	}
@@ -55,6 +59,31 @@ func TestAndroidInvitation(t *testing.T) {
 	a.expires = time.Now().Add(-time.Second)
 	if !s.invite(proof, a) || s.removeInvite(proof, nil) != nil {
 		t.Fatal("accepted expired invitation")
+	}
+}
+
+func TestAndroidShortInvite(t *testing.T) {
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := x509.MarshalPKIXPublicKey(key.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := base64.StdEncoding.EncodeToString(raw)
+	if !validAndroidPublicKey(pub) || validAndroidPublicKey(pub+"=") || validAndroidPublicKey(base64.StdEncoding.EncodeToString(make([]byte, 91))) {
+		t.Fatal("wrong public key validation")
+	}
+	var s controlSlot
+	proof := randomHex(32)
+	i := &androidInvite{admin: "a", publicKey: pub, expires: time.Now().Add(time.Minute)}
+	if !s.invite(proof, i) || s.takeInvite(proof, nil, nil, false) != nil || s.takeInvite(proof, nil, nil, true) != i || s.takeInvite(proof, nil, nil, true) != nil {
+		t.Fatal("short invitation must require key exchange and be single-use")
+	}
+	i.publicKey = ""
+	if !s.invite(proof, i) || s.takeInvite(proof, nil, nil, true) != nil || s.takeInvite(proof, nil, nil, false) != i {
+		t.Fatal("short invitation must not claim a legacy invitation")
 	}
 }
 

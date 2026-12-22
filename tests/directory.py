@@ -190,15 +190,21 @@ def check_android(page, public, tls, call, a):
     from websockets.exceptions import ConnectionClosed, InvalidStatus
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    def phone(proof):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    def phone(proof,key):
+        headers={'Authorization':'Bearer '+proof}
+        if key is not None:
+            headers['X-WeRemote-Key']=key
         return connect(f'wss://directory.remote.test:{public}/v1/android/assist',
                        sock=socket.create_connection(("127.0.0.1",public)), ssl=tls,
                        proxy=None,compression=None,close_timeout=1,
-                       additional_headers={'Authorization':'Bearer '+proof})
+                       additional_headers=headers)
 
-    def rejected(proof):
+    def rejected(proof,key):
         try:
-            with phone(proof):
+            with phone(proof,key):
                 raise AssertionError('An invalid phone invitation was accepted')
         except InvalidStatus as e:
             assert e.response.status_code == 403
@@ -211,7 +217,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.3.0'
+    assert page.text_content('#apkVersion')=='0.3.1'
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
             '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
@@ -242,16 +248,25 @@ def check_android(page, public, tls, call, a):
         page.select_option('#androidCodec','avc' if scenario=='view' else 'auto')
         page.click('#androidCreate')
         page.wait_for_selector('#androidCode:visible')
-        code=page.text_content('#androidCode').replace('-','').encode()
-        assert re.fullmatch(b'[A-HJ-NP-Z2-9]{24}',code)
-        proof=hashlib.sha256(b'WeRemote Android v2 '+code).hexdigest()
-        rejected('0'*64)
-        with phone(proof) as ws:
+        number=page.text_content('#androidCode')
+        assert re.fullmatch(r'[0-9]{3} [0-9]{3} [0-9]{3}',number)
+        proof=hashlib.sha256(b'WeRemote Android pairing v1 '+number.replace(' ','').encode()).hexdigest()
+        private=ec.generate_private_key(ec.SECP256R1())
+        key=base64.b64encode(private.public_key().public_bytes(
+            serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
+        if scenario=='view':
+            rejected('0'*64,key)
+            rejected(proof,None)
+            rejected(proof,'invalid')
+        with phone(proof,key) as ws:
             peer=json.loads(ws.recv(timeout=4))
+            remote=serialization.load_der_public_key(base64.b64decode(peer['peer']))
+            digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),remote)).digest()
+            code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
             assert peer['organization']=='alpha' and peer['operator']=='admin@alpha.example'
             page.wait_for_selector('#androidInvite',state='hidden')
             assert not page.text_content('#androidCode') and page.is_hidden('#androidScreen')
-            rejected(proof)
+            rejected(proof,key)
             prk=hmac.digest(peer['id'].encode(),code,'sha256')
             def channel(direction):
                 return AESGCM(hmac.digest(prk,b'WeRemote Android v2 '+direction+b'\x01','sha256'))
@@ -315,13 +330,13 @@ def check_android(page, public, tls, call, a):
                 raise AssertionError('Android channel did not close')
             except ConnectionClosed:
                 pass
-        rejected(proof)
+        rejected(proof,key)
     page.wait_for_selector('#androidDialog',state='hidden')
     assert call('POST','/v1/presence',client=0)[0]==401
     assert len(call('GET','/api/devices',a)[1]['devices'])==1
     events={e['event'] for e in call('GET','/api/security',a)[1]}
     assert {'android_invite','android_view','android_touch','android_end'} <= events
-    print('PASS: Android APK, HEVC fallback, AVC IDR and delta, feedback, app-specific gestures, view-only mode, replay and disconnect')
+    print('PASS: Android APK, short code, ECDH, HEVC fallback, AVC IDR and delta, feedback, app-specific gestures, view-only mode, replay and disconnect')
 
 
 def check_registered_phone(browser,origin,public,clients,call,admin,other):

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -11,14 +12,29 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Only the hash of the out-of-band code reaches the controller. An invitation
+type androidPeer struct {
+	conn      *websocket.Conn
+	publicKey string
+}
+
+func validAndroidPublicKey(encoded string) bool {
+	if len(encoded) != 124 {
+		return false
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	return err == nil && validPhoneKey(raw)
+}
+
+// The short code locates an invitation. The endpoints exchange ephemeral
+// public keys independently of the code used to find it. An invitation
 // belongs to one open administrator socket and can be claimed exactly once.
 type androidInvite struct {
-	call    *phoneCall
-	admin   string
-	expires time.Time
-	joined  chan *websocket.Conn
-	done    <-chan struct{}
+	call      *phoneCall
+	admin     string
+	expires   time.Time
+	publicKey string
+	joined    chan androidPeer
+	done      <-chan struct{}
 }
 
 func (s *controlSlot) invite(proof string, i *androidInvite) bool {
@@ -40,17 +56,17 @@ func (s *controlSlot) invite(proof string, i *androidInvite) bool {
 }
 
 func (s *controlSlot) removeInvite(proof string, expected *androidInvite) *androidInvite {
-	return s.takeInvite(proof, expected, nil)
+	return s.takeInvite(proof, expected, nil, false)
 }
 
-func (s *controlSlot) takeInvite(proof string, expected *androidInvite, fp []byte) *androidInvite {
+func (s *controlSlot) takeInvite(proof string, expected *androidInvite, fp []byte, pairing bool) *androidInvite {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.invites[proof]
 	if i == nil || (expected != nil && i != expected) {
 		return nil
 	}
-	if expected == nil && i.call != nil && !bytes.Equal(i.call.fingerprint, fp) {
+	if expected == nil && ((i.publicKey != "") != pairing || (i.call != nil && !bytes.Equal(i.call.fingerprint, fp))) {
 		return nil
 	}
 	delete(s.invites, proof)
@@ -71,7 +87,18 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(429)
 		return
 	}
-	i := d.pilot.takeInvite(proof, nil, phoneFingerprint(r))
+	key := r.Header.Get("X-WeRemote-Key")
+	if key != "" {
+		if !d.accounts.allow("android-pair", 120) {
+			w.WriteHeader(429)
+			return
+		}
+		if !validAndroidPublicKey(key) {
+			w.WriteHeader(403)
+			return
+		}
+	}
+	i := d.pilot.takeInvite(proof, nil, phoneFingerprint(r), key != "")
 	if i == nil {
 		w.WriteHeader(403)
 		return
@@ -83,7 +110,7 @@ func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
 	defer phone.CloseNow()
 	phone.SetReadLimit(520023)
 	select {
-	case i.joined <- phone:
+	case i.joined <- androidPeer{conn: phone, publicKey: key}:
 		<-i.done
 	case <-i.done:
 	case <-time.After(5 * time.Second):
@@ -161,13 +188,23 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	hevc := data[0] == '5'
 	proof := string(data[1:65])
 	id := randomHex(16)
+	var peerKey string
 	state := func(name string) bool {
-		msg, _ := json.Marshal(map[string]string{"state": name, "id": id})
+		m := map[string]string{"state": name, "id": id}
+		if name == "connected" && peerKey != "" {
+			m["peer"] = peerKey
+		}
+		msg, _ := json.Marshal(m)
 		return androidWrite(ctx, browser, websocket.MessageText, msg)
 	}
 	token := sessionHash(r)
-	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan *websocket.Conn), done: ctx.Done()}
-	if len(data) > 65 {
+	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan androidPeer), done: ctx.Done()}
+	if len(data) > 65 && data[65] == '!' {
+		i.publicKey = string(data[66:])
+		if !validAndroidPublicKey(i.publicKey) {
+			return
+		}
+	} else if len(data) > 65 {
 		if data[65] != '.' {
 			return
 		}
@@ -231,14 +268,19 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		case <-timer.C:
 			state("expired")
 			return
-		case phone = <-i.joined:
+		case incoming := <-i.joined:
+			phone, peerKey = incoming.conn, incoming.publicKey
 			if !valid() {
 				return
 			}
 			if i.call != nil && !i.call.transition(ctx, d, p.Login, false) {
 				return
 			}
-			identity, _ := json.Marshal(map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "hevc": hevc})
+			details := map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "hevc": hevc}
+			if i.publicKey != "" {
+				details["peer"] = i.publicKey
+			}
+			identity, _ := json.Marshal(details)
 			if !androidWrite(ctx, phone, websocket.MessageText, identity) || !state("connected") {
 				return
 			}

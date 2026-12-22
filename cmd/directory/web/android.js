@@ -94,19 +94,22 @@ function player(show,feedback,fail) {
   return {push,close:reset};
 }
 
-// Only ephemeral public keys cross the directory. The one-time session
-// secret is derived independently by the browser and the registered phone.
-async function deviceOffer(device){
-  const algorithm={name:'ECDH',namedCurve:'P-256'};
-  const key=await crypto.subtle.generateKey(algorithm,false,['deriveBits']);
-  const mobile=Uint8Array.from(atob(device.androidKey),c=>c.charCodeAt(0));
+// A short, one-use number locates the invitation, never encrypts the session.
+function temporaryCode(){
+  const n=new Uint32Array(1);
+  do { crypto.getRandomValues(n); } while(n[0]>=4000000000);
+  return String(n[0]%1000000000).padStart(9,'0');
+}
+
+const algorithm={name:'ECDH',namedCurve:'P-256'};
+async function sessionSecret(key,encoded){
+  if(typeof encoded!=='string' || encoded.length!==124) throw new Error();
+  const mobile=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
   const remote=await crypto.subtle.importKey('spki',mobile,algorithm,false,[]);
   const shared=await crypto.subtle.deriveBits({name:'ECDH',public:remote},key.privateKey,256);
   const input=new Uint8Array([...bytes('WeRemote device session v1 '),...new Uint8Array(shared)]);
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',input));
-  const code=Array.from(hash.subarray(0,24),v=>alphabet[v&31]).join('');
-  const pub=new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey));
-  return {code,suffix:'.'+device.id+'.'+device.androidKey+'.'+btoa(String.fromCharCode(...pub))};
+  return Array.from(hash.subarray(0,24),v=>alphabet[v&31]).join('');
 }
 
 export function androidAssistance(){
@@ -154,16 +157,18 @@ export function androidAssistance(){
     status('Création de l’invitation…');
     const fail=()=>{if(active===ws) finish('Session interrompue. Créez un nouveau code pour réessayer.');};
     ws.onerror=ws.onclose=fail;
-    let code=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>alphabet[v&31]).join('');
+    let code='',key,sessionID;
     const automatic=$('androidCodec').value==='auto';
     ws.onopen=async()=>{
       try {
         const [avc,hevc]=await Promise.all([supported(4),automatic && supported(5)]);
         if(active!==ws) return;
         if(!avc) return finish('Décodage H.264 indisponible. Utilisez une version récente de Chrome ou Edge.');
-        let suffix='';
-        if(device) ({code,suffix}=await deviceOffer(device));
-        const hash=await crypto.subtle.digest('SHA-256',bytes(label+code));
+        key=await crypto.subtle.generateKey(algorithm,false,['deriveBits']);
+        const pub=new Uint8Array(await crypto.subtle.exportKey('spki',key.publicKey));
+        const suffix=(device?'.'+device.id+'.'+device.androidKey+'.':'!')+btoa(String.fromCharCode(...pub));
+        code=device?await sessionSecret(key,device.androidKey):temporaryCode();
+        const hash=await crypto.subtle.digest('SHA-256',bytes((device?label:'WeRemote Android pairing v1 ')+code));
         if(active===ws) ws.send((hevc?'5':'4')+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')+suffix);
       } catch { fail(); }
     };
@@ -235,27 +240,30 @@ export function androidAssistance(){
     async function receive(data){
       if(active!==ws) return;
       if(typeof data==='string'){
-        const {state,id}=JSON.parse(data);
+        const {state,id,peer}=JSON.parse(data);
         if(state==='unavailable') return finish('Téléphone indisponible. Actualisez la fiche et réessayez.');
         if(state==='busy') return finish('Une assistance est déjà en cours. Réessayez plus tard.');
         if(state==='expired') return finish('Délai expiré. Créez un nouveau code.');
-        if(state==='waiting' && code && /^[0-9a-f]{32}$/.test(id)){
-          const base=await crypto.subtle.importKey('raw',bytes(code),'HKDF',false,['deriveKey']);
-          decrypt=await channel(base,id,'frames','decrypt');
-          encrypt=await channel(base,id,'gestures','encrypt');
-          report=await channel(base,id,'feedback','encrypt');
-          if(active!==ws) return;
+        if(state==='waiting' && code && !sessionID && /^[0-9a-f]{32}$/.test(id)){
+          sessionID=id;
           if(device){
-            code='';
             return status('Demande envoyée. Gardez WeRemote ouvert sur le téléphone.');
           }
-          $('androidCode').textContent=code.match(/.{4}/g).join('-');
+          $('androidCode').textContent=code.match(/.{3}/g).join(' ');
           code='';
           $('androidInvite').hidden=false;
           return status('Transmettez ce code au client par un canal de confiance. Il est valable 5 minutes et utilisable une seule fois.');
         }
-        if(state==='connected' && decrypt){
+        if(state==='connected' && sessionID && id===sessionID && !decrypt){
           hideCode();
+          const secret=device?code:await sessionSecret(key,peer);
+          key=null;
+          code='';
+          const base=await crypto.subtle.importKey('raw',bytes(secret),'HKDF',false,['deriveKey']);
+          decrypt=await channel(base,id,'frames','decrypt');
+          encrypt=await channel(base,id,'gestures','encrypt');
+          report=await channel(base,id,'feedback','encrypt');
+          if(active!==ws) return;
           return status('Téléphone connecté. Le client dispose de 2 minutes pour autoriser le partage.');
         }
         if((state==='touch'||state==='view') && decrypt && !mode){
