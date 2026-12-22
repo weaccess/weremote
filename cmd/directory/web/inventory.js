@@ -145,6 +145,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     $('log').showModal();
   }
   $('history').onclick=()=>history();
+  $('android').onclick=()=>{closeMenu();$('androidDialog').showModal();};
   $('deploy').onclick=()=>{closeMenu();$('deployment').showModal();};
 
   function details(d){

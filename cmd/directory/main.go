@@ -102,8 +102,8 @@ func main() {
 	if d.accounts.mail != nil {
 		go d.sendNotices()
 	}
-	// The ACME TLS-ALPN challenge has no client certificate. Device endpoints
-	// require one in middleware, including on resumed connections.
+	// Windows routes verify a client certificate in middleware. The shared
+	// listener also accepts temporary phone invitations and ACME challenges.
 	config.MinVersion = tls.VersionTLS12
 	config.ClientAuth = tls.RequestClientCert
 	config.SessionTicketsDisabled = true

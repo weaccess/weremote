@@ -7,6 +7,7 @@ Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) 
 | `remote.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
 | `relay.remote.weaccess.pro` | Navigateur, TURN sur TLS | Mêmes réseaux, identifiants éphémères pendant une intervention |
 | `directory.remote.weaccess.pro` | Agent Windows, HTTPS et WebSocket sécurisé | Certificat du poste et code unique à l’inscription, puis certificat enregistré |
+| `directory.remote.weaccess.pro` | [Assistance Android](android.md), WebSocket sécurisé sur `/v1/android/assist` | Empreinte du code à usage unique, puis accord local avant toute image |
 | `annuaire.weaccess.pro` (facultatif) | Agents déjà inscrits | Même traitement que l’entrée des agents |
 
 Dans la zone OVH `weaccess.pro`, saisir les sous-domaines relatifs `remote`, `directory.remote` et `relay.remote` pour les trois enregistrements A. Utiliser un TTL de 300 secondes pendant la bascule. Conserver `annuaire` pour les postes déjà inscrits.

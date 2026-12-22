@@ -248,6 +248,7 @@
   <h2 class="section">Administration</h2>
   <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>
   <button class="side-button" id="organize"><span data-i="folder"></span>Sites et groupes</button>
+  <button class="side-button" id="android" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>Assistance Android</button>
   <button class="side-button" id="deploy"><span data-i="download"></span>Déploiement</button>
  </nav>
  <div class="base">
@@ -353,6 +354,26 @@
  <div class="spread"><h2 id="logTitle">Historique</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <p>Les 100 dernières ouvertures du relais de prise en main.</p>
  <div id="entries"></div>
+</dialog>
+<dialog id="androidDialog" aria-labelledby="androidTitle">
+ <div class="spread"><h2 id="androidTitle">Assistance Android</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <div class="stack">
+  <div class="slot" id="androidIntro">
+   <strong>Android 8.0 ou ultérieur · Pilote</strong>
+   <p>Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.</p>
+   <button class="btn" id="apk"><span data-i="download"></span>Télécharger l’APK</button>
+   <small id="apkHost"></small>
+   <small>SHA-256</small><code id="apkDigest"></code>
+  </div>
+  <p id="androidStatus" role="status"></p>
+  <button class="btn primary" id="androidCreate">Créer un code</button>
+  <div id="androidInvite" class="stack" hidden>
+   <code id="androidCode"></code>
+   <button class="btn" id="androidCopy">Copier le code</button>
+  </div>
+  <canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas>
+  <button class="btn" id="androidEnd" hidden>Terminer l’assistance</button>
+ </div>
 </dialog>
 <dialog id="deployment">
  <div class="spread"><h2>Déployer TailRemote</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>

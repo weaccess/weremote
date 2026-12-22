@@ -11,7 +11,8 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 - **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
 - **Prise en main** — accord local avec code unique ou mot de passe permanent activé sur le poste. Sélection d’écran, zoom, son et presse-papiers texte sur autorisation.
 - **Client Windows** — version portable ou [MSI avec service Windows](docs/windows-service.md). Avec le MSI, une seule fiche par poste et reprise automatique du bureau après déverrouillage. [Mise à jour manuelle depuis la console](docs/mises-a-jour.md).
-- **Vidéo** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
+- **[Assistance Android 8.0+](docs/android.md)** — pilote sur invitation temporaire depuis la console HTTPS, partage d’écran et gestes confirmés sur le téléphone. APK réservé aux tests internes.
+- **Vidéo Windows** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
 
 ## Déploiement
 
@@ -20,7 +21,7 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 | Nom DNS | Usage | Transport |
 | --- | --- | --- |
 | `remote.weaccess.pro` | Console des opérateurs | HTTPS |
-| `directory.remote.weaccess.pro` | Inscription et connexion des postes | HTTPS et WSS, certificat client dès l’inscription |
+| `directory.remote.weaccess.pro` | Appareils Windows et Android | HTTPS et WSS, certificat Windows ou invitation Android à usage unique |
 | `relay.remote.weaccess.pro` | Relais WebRTC du navigateur | TURN sur TLS, identifiants par session |
 
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).
@@ -29,6 +30,6 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 ## Développement
 
-[Étude Android](docs/android.md) · [Guide de la console](docs/console.md) · [Branche Windows](https://github.com/weaccess/tailremote/tree/weremote) · [Intégration de TailRemote 2.4.0](docs/tailremote-2.4.0.md) · [Suivi de TailRemote](docs/audit-tailremote.md) · [Tests et laboratoires](docs/laboratoires.md)
+[Pilote Android](docs/android.md) · [Guide de la console](docs/console.md) · [Branche Windows](https://github.com/weaccess/tailremote/tree/weremote) · [Intégration de TailRemote 2.4.0](docs/tailremote-2.4.0.md) · [Suivi de TailRemote](docs/audit-tailremote.md) · [Tests et laboratoires](docs/laboratoires.md)
 
 WeRemote intègre des composants de **TailRemote v2.4.0** (AGPL-3.0) et **Pion TURN** (MIT). Voir les [licences et attributions](docs/laboratoires.md#licences-des-composants).

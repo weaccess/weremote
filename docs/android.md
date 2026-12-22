@@ -1,13 +1,65 @@
-# WeRemote sur Android
+# Dépanner un téléphone Android depuis WeRemote
 
-**Recommandation pour le pilote** — Commencer par une application Web installable (PWA) pour piloter un PC Windows depuis Android. Tester séparément le partage d’écran d’un téléphone avec accord local. Ces deux rôles demandent des développements différents.
+Ce pilote vise une intervention ponctuelle en présence du client à partir d’**Android 8.0 (API 26)**. Il ne crée ni compte client ni fiche permanente. Le client voit l’organisation et l’adresse du demandeur avant de partager son écran. Les gestes sont facultatifs et chacun nécessite une confirmation sur le téléphone.
 
-| Besoin | Faisabilité | Première livraison proposée |
-|---|---|---|
-| Android pilote Windows | Bonne | Console installable depuis Chrome, gestes tactiles, clavier et arrêt de session |
-| Un technicien voit l’écran Android | Bonne avec consentement à chaque partage | Application Android native, affichage seul et arrêt local |
-| Un technicien manipule Android | Variable selon le matériel et les règles de distribution | Évaluer les API des constructeurs sur le parc concerné |
-| Déverrouiller un téléphone sans intervention | Hors périmètre du pilote | Aucun accès permanent à l’écran via les API ordinaires de projection |
+**Essais internes uniquement.** L’APK porte une signature de développement temporaire. Réserver les premiers essais à des téléphones de test, sans données personnelles. Android 8 est une cible de compatibilité ancienne. Privilégier un appareil qui reçoit encore les correctifs de sécurité.
+
+L’[essai de l’APK 0.1.0 sous Android 8.0](https://github.com/weaccess/weremote/actions/runs/51074439072) vérifie son installation, son démarrage et l’affichage du formulaire de code sur un émulateur x86. L’affichage distant et les gestes restent à valider sur téléphone physique.
+
+## Mettre à jour la console
+
+Le pilote requiert [la console HTTPS sur le port partagé](port-partage.md). Avec la configuration WeAccess déjà en place, attendre la fin des interventions puis exécuter sur le VPS
+
+```sh
+cd /srv/weremote
+git pull --ff-only
+./directory.sh start
+./directory.sh status
+```
+
+Aucun nouveau port, compte VPS, certificat d’appareil ou service supplémentaire. La console reste soumise à la liste des IP autorisées. Le téléphone doit pouvoir joindre `directory.remote.weaccess.pro` en WebSocket sécurisé sur TCP 443, y compris depuis le réseau mobile. Il ne doit pas être ajouté à la liste des IP de la console.
+
+## Faire un premier essai
+
+1. Depuis un compte propriétaire ou administrateur, ouvrir **Administration → Assistance Android** sur [remote.weaccess.pro](https://remote.weaccess.pro). Les techniciens limités à un site n’ont pas accès à ces téléphones sans site.
+2. Télécharger **WeRemote-Assistance.apk**. La console vérifie le SHA-256 du paquet. Transmettre le fichier au téléphone de test par un canal de confiance. Vérifier son empreinte après transfert. Respecter les restrictions d’installation du téléphone.
+3. Quand le client est prêt, cliquer sur **Créer un code** et lui transmettre les six groupes de quatre caractères par un canal privé convenu avec lui. Ne jamais conserver le code dans un ticket. L’invitation expire après cinq minutes et disparaît à la première connexion.
+4. Le client ouvre **WeRemote Assistance**, saisit ou colle le code et choisit **Vérifier le code**. Il vérifie l’organisation et l’adresse e-mail. Si elles sont inattendues, il arrête la session. Il dispose de deux minutes pour autoriser le partage.
+5. Pour le premier essai, laisser les gestes décochés. Le client autorise les notifications, masque les notifications privées, ferme ses applications sensibles et appuie sur **Partager mon écran**. Il confirme dans l’application puis dans la fenêtre Android. Il ouvre ensuite l’application à dépanner. L’écran de WeRemote et les fenêtres protégées peuvent apparaître en noir.
+6. Fermer le partage par **Arrêter** dans la notification ou par **Terminer l’assistance** dans la console. L’ancien code doit être inutilisable. Vérifier les événements dans le journal de sécurité.
+
+### Essayer les gestes
+
+Recommencer avec un nouveau code. Avant de partager, le client coche **Autoriser les gestes avec confirmation à chaque fois** et lit les informations affichées. Si Android l’autorise, il active **WeRemote · Gestes assistés** dans les réglages d’accessibilité puis revient à l’application. Si le téléphone bloque ce service, conserver la lecture seule et guider le client oralement. Ne pas contourner les protections du téléphone.
+
+Dans une application de test ordinaire, cliquer ou faire glisser sur l’image. Un cercle bleu indique la cible sur le téléphone. Pour un glissement, le grand cercle indique le départ et le petit cercle indique l’arrivée. Le client choisit **Appliquer**, **Refuser** ou **Arrêter**. Une proposition sans réponse est abandonnée après six secondes. Un seul geste est proposé à la fois. Les écrans système, les réglages et certaines zones proches des barres système sont exclus par précaution. Le filtrage des applications varie selon le constructeur. Ne jamais saisir de secret ou valider un paiement pendant le partage.
+
+La fin de session demande la désactivation du service d’accessibilité. Vérifier son état après un arrêt brutal de l’application. Il ne peut pas exécuter de geste hors session. Aucun accès permanent, frappe de texte, presse-papiers, transfert de fichiers, déverrouillage ou partage sonore.
+
+## Limites du pilote
+
+- Une seule intervention active par contrôleur, Windows et Android confondus. La limite Android est de 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture de la fenêtre d’assistance entraînent un arrêt. Recommencer avec une nouvelle invitation.
+- L’application partage des images JPEG de 1 280 pixels au maximum sur le grand côté, au plus cinq fois par seconde. La consommation de données dépend du contenu. Ce flux convient surtout à des écrans d’application peu animés.
+- L’APK est en français. La console suit la langue du navigateur en français ou en anglais. Le service d’accessibilité dépend de la version Android, du constructeur, du mode d’installation et des règles du parc.
+- Avant diffusion aux clients, vérifier sur des appareils physiques Android 8 et récents, d’abord en Wi-Fi puis sur réseau mobile. Tester l’accord, le refus, les gestes et leur précision, la notification d’arrêt, la révocation de session, les coupures réseau et les écrans protégés. Examiner la confidentialité et les [conditions Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) pour l’accessibilité. Préparer une clé de signature durable et une distribution maîtrisée. Une compilation signée avec une autre clé exige de désinstaller le pilote précédent.
+
+## Fonctionnement et vérifications
+
+Le navigateur crée un code aléatoire de 120 bits. Le contrôleur ne reçoit que son empreinte et conserve l’invitation en mémoire. Le canal opérateur `/android/assist` exige le cookie de session, la bonne origine et les droits d’administration. Les droits sont contrôlés de nouveau à la connexion, au début du partage et périodiquement. Seule la route `GET /v1/android/assist` du nom principal des agents accepte le code Android sans certificat client. Les routes Windows conservent leur authentification.
+
+Le [client Android](../android/app/src/main/java/pro/weaccess/assist/) utilise [MediaProjection](https://developer.android.com/media/grow/media-projection) et un service de premier plan. Le [lecteur](../cmd/directory/web/android.js) et le téléphone dérivent deux clés avec HKDF-SHA-256 à partir du code et de l’identifiant de session. Les images et propositions de gestes sont chiffrées séparément par AES-256-GCM avec compteurs ordonnés. Le [contrôleur](../cmd/directory/android.go) relaie les messages sans les enregistrer. Il connaît les identités et le mode de partage. Le navigateur doit faire confiance au code Web servi par la console. Les événements du journal comprennent l’opérateur, son IP et le type d’intervention.
+
+Le [workflow Android](../.github/workflows/android.yml) compile avec Java 17, Gradle 8.13 et le SDK 36. Il vérifie les tests unitaires, Android Lint, la signature APK, le niveau minimal et le lancement sous Android 8.0. Pour un autre domaine, reconstruire avec `gradle -p android :app:assemblePilot -PdirectoryHost=directory.exemple.fr`. L’hôte de l’APK fourni est fixé à la compilation. Vérifier la provenance du paquet, le nom d’hôte, la signature et le SHA-256 avant de l’intégrer. Le script [package_console.py](../integrations/android/package_console.py) vérifie l’empreinte de l’archive GitHub Actions et extrait l’APK avec son manifeste pour la console.
+
+L’application s’appuie sur [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio) et la bibliothèque standard [Kotlin](https://github.com/JetBrains/kotlin), sous licence Apache 2.0. Prévoir les licences et mentions de ces dépendances avec toute distribution.
+
+Le test suivant utilise PostgreSQL, Chromium, des certificats de laboratoire et un téléphone **simulé**. Il contrôle l’invitation, le téléchargement, les deux modes, l’échange chiffré, le rejet d’un rejeu et la fermeture. Il ne valide pas les gestes sur un appareil physique. Voir les [prérequis du test Compose](securite-console.md).
+
+```sh
+python3 -m pip install -r tests/requirements.txt
+make test
+WEREMOTE_CONTROL_TEST=1 WEREMOTE_SHARED_TEST=1 python3 tests/directory.py
+```
 
 ## Piloter un poste depuis Android
 
@@ -23,11 +75,3 @@ La [console](../cmd/directory/web/) possède déjà l’annuaire adaptatif, les 
 4. **Mobilité** — Libérer les touches et boutons lors d’une interruption. Sur perte de session, fermer le lecteur et demander une nouvelle connexion autorisée. Tester au moins deux appareils physiques, en Wi-Fi puis 4G/5G, avec rotation, verrouillage, retour au premier plan, H.264 et H.265 si disponible. Mesurer le délai entre accord et première image effectivement affichée. Vérifier la révocation et l’isolation des organisations.
 
 Pour Google Play, envisager ensuite une [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity/overview) signée. Chaque origine doit prouver son association avec l’application via Digital Asset Links. La PWA reste plus simple à distribuer sur des domaines clients indépendants. Le dépôt TailRemote 2.4.0 examiné ne contient aucun projet Android Gradle réutilisable.
-
-## Assister un téléphone Android
-
-Développer une application Kotlin. Conserver le code d’inscription à usage unique et le certificat client avec une clé privée dans [Android Keystore](https://developer.android.com/privacy-and-security/keystore). Étendre l’annuaire avec la plateforme et des capacités distinctes pour le partage en lecture seule et la commande. Le [contrôleur actuel](../cmd/directory/consent.go) attend `control-v2` pour la prise en main. Un téléphone qui partage seulement sa vidéo doit refuser les entrées côté agent.
-
-Le premier prototype peut relier [MediaProjection](https://developer.android.com/media/grow/media-projection) à un encodeur H.264 et tester le portage de TailRTC via le NDK avec le transport WSS existant. Les points à valider sont la compatibilité du flux encodé, les changements d’orientation et la consommation. Le partage nécessite un accord Android par session et un [service de premier plan](https://developer.android.com/develop/background-work/services/fgs/service-types) de type `mediaProjection`, avec notification et arrêt local. Libérer les ressources à l’arrêt. À partir d’Android 15 QPR1, le verrouillage interrompt la projection. Les fenêtres [protégées](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_SECURE) doivent le rester.
-
-La projection ne donne aucun droit de commande. Pour un parc géré, vérifier les fonctions de support distant du constructeur avec les modèles et licences prévus. Avant toute publication, valider les déclarations de confidentialité et de service de premier plan. Si un [service d’accessibilité](https://developer.android.com/guide/topics/ui/accessibility/service) est envisagé, examiner séparément son adéquation et les [règles Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) en vigueur. L’acceptation sur le magasin reste à confirmer.

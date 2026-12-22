@@ -436,3 +436,13 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #eventList li{border-top:1px solid var(--outline);padding:10px 0;font-weight:600;overflow-wrap:anywhere}
 #eventList small,#security .stack>small{display:block;color:var(--sub);font-weight:400;line-height:1.55}
 #loginCode[inputmode=text]{font-family:monospace;letter-spacing:normal}
+
+#androidDialog{width:min(510px,95vw);max-height:95dvh}
+#androidDialog.live{width:min(960px,95vw)}
+#androidIntro p{margin:8px 0 14px}
+#androidIntro small{margin-top:14px}
+#apkDigest{overflow-wrap:anywhere;display:block;font-size:12px}
+#androidCode{text-align:center;background:var(--soft);border-radius:8px;padding:12px;user-select:all;overflow-wrap:anywhere;font-weight:bold;font-size:clamp(14px,3vw,20px)}
+#androidScreen{align-self:center;max-width:100%;max-height:calc(95dvh - 220px);width:auto;height:auto;object-fit:contain;display:block;background:#10131a;touch-action:none}
+#androidScreen.touch{cursor:crosshair}
+#androidEnd{color:var(--link)}

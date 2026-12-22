@@ -1,0 +1,9 @@
+{
+  "revision": "7b6629126c3a36432a9096dedc145bc8708bdf43",
+  "run": 51074439072,
+  "host": "directory.remote.weaccess.pro",
+  "version": "0.1.0",
+  "minSdk": 26,
+  "sha256": "ff16ac0ed9d9a638e8bdb309a9b66788cda5ee2ab516bf466a34bc52decc23ad",
+  "artifact": "sha256:855ec8a729ffa045962ddc4583280b55f3f89c35b7414922d4ce4864c7ba3b5a"
+}

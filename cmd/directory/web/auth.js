@@ -243,6 +243,8 @@ export function authentication(signedIn,refresh,devices){
     }));
   }
   const eventLabels={
+    android_invite:'Invitation Android créée',android_view:'Partage Android en lecture seule',
+    android_touch:'Assistance Android avec gestes',android_end:'Assistance Android terminée',
     signin_totp:'Connexion par application',signin_email:'Connexion par e-mail',signin_backup:'Connexion par code de secours',
     signin_trusted:'Connexion depuis un navigateur de confiance',signin_passkey:'Connexion par clé d’accès',
     signin_failed:'Connexion refusée',mfa_failed:'Second facteur refusé',backup_failed:'Code de secours refusé',

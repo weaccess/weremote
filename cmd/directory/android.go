@@ -1,0 +1,244 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// Only the hash of the out-of-band code reaches the controller. An invitation
+// belongs to one open administrator socket and can be claimed exactly once.
+type androidInvite struct {
+	admin   string
+	expires time.Time
+	joined  chan *websocket.Conn
+	done    <-chan struct{}
+}
+
+func (s *controlSlot) invite(proof string, i *androidInvite) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.invites == nil {
+		s.invites = make(map[string]*androidInvite)
+	}
+	if len(s.invites) >= 32 || s.invites[proof] != nil {
+		return false
+	}
+	for _, other := range s.invites {
+		if other.admin == i.admin {
+			return false
+		}
+	}
+	s.invites[proof] = i
+	return true
+}
+
+func (s *controlSlot) removeInvite(proof string, expected *androidInvite) *androidInvite {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.invites[proof]
+	if i == nil || (expected != nil && i != expected) {
+		return nil
+	}
+	delete(s.invites, proof)
+	if !time.Now().Before(i.expires) {
+		return nil
+	}
+	return i
+}
+
+func (d directory) androidJoin(w http.ResponseWriter, r *http.Request) {
+	proof, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || !tokenRE.MatchString(proof) || r.URL.RawQuery != "" || r.Header.Get("Origin") != "" ||
+		!strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		w.WriteHeader(403)
+		return
+	}
+	if !d.accounts.allow("android-ip:"+peerIP(r), 20) {
+		w.WriteHeader(429)
+		return
+	}
+	i := d.pilot.removeInvite(proof, nil)
+	if i == nil {
+		w.WriteHeader(403)
+		return
+	}
+	phone, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer phone.CloseNow()
+	phone.SetReadLimit(520017)
+	select {
+	case i.joined <- phone:
+		<-i.done
+	case <-i.done:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+type androidMessage struct {
+	phone bool
+	kind  websocket.MessageType
+	data  []byte
+}
+
+// No buffering or dropping individual ciphertexts. A missing message would
+// desynchronise the authenticated counters, so end the entire pair on error.
+func androidRead(ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn, phone bool, messages chan<- androidMessage) {
+	defer cancel()
+	until := time.Now().Add(time.Second)
+	count := 0
+	for {
+		kind, data, err := ws.Read(ctx)
+		if err != nil {
+			return
+		}
+		if time.Now().After(until) {
+			count = 0
+			until = time.Now().Add(time.Second)
+		}
+		count++
+		if count > 10 {
+			return
+		}
+		select {
+		case messages <- androidMessage{phone, kind, data}:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func androidWrite(ctx context.Context, ws *websocket.Conn, kind websocket.MessageType, data []byte) bool {
+	deadline, stop := context.WithTimeout(ctx, 4*time.Second)
+	defer stop()
+	return ws.Write(deadline, kind, data) == nil
+}
+
+func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ string) {
+	if d.shared == nil || r.Method != "GET" || r.TLS == nil || r.URL.RawQuery != "" || r.Header.Get("Origin") != d.accounts.origin.String() {
+		w.WriteHeader(403)
+		return
+	}
+	p := current(r)
+	if !d.accounts.allow("android:"+p.ID, 6) {
+		w.WriteHeader(429)
+		return
+	}
+	browser, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer browser.CloseNow()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	browser.SetReadLimit(64)
+	deadline, stop := context.WithTimeout(ctx, 5*time.Second)
+	kind, data, err := browser.Read(deadline)
+	stop()
+	if err != nil || kind != websocket.MessageText || !tokenRE.Match(data) {
+		return
+	}
+	proof := string(data)
+	id := randomHex(16)
+	state := func(name string) bool {
+		msg, _ := json.Marshal(map[string]string{"state": name, "id": id})
+		return androidWrite(ctx, browser, websocket.MessageText, msg)
+	}
+	i := &androidInvite{p.ID, time.Now().Add(5 * time.Minute), make(chan *websocket.Conn), ctx.Done()}
+	if !d.pilot.invite(proof, i) {
+		state("busy")
+		return
+	}
+	defer d.pilot.removeInvite(proof, i)
+	d.audit(p.ID, "android_invite", peerIP(r))
+	if !state("waiting") {
+		return
+	}
+	token := sessionHash(r)
+	valid := func() bool {
+		check, end := context.WithTimeout(ctx, 3*time.Second)
+		defer end()
+		var ok bool
+		return d.db.QueryRowContext(check, `SELECT EXISTS(SELECT 1`+validSession+` AND a.id=$2 AND a.tenant=$3 AND a.role<>'technician')`, token, p.ID, p.Tenant).Scan(&ok) == nil && ok
+	}
+	messages := make(chan androidMessage)
+	go androidRead(ctx, cancel, browser, false, messages)
+	go func() {
+		defer cancel()
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if !valid() {
+					return
+				}
+				ping, end := context.WithTimeout(ctx, 5*time.Second)
+				err := browser.Ping(ping)
+				end()
+				if err != nil {
+					return
+				}
+			}
+		}
+	}()
+	var phone *websocket.Conn
+	var mode string
+	timer := time.NewTimer(time.Until(i.expires))
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			state("expired")
+			return
+		case phone = <-i.joined:
+			if !valid() {
+				return
+			}
+			identity, _ := json.Marshal(map[string]string{"id": id, "operator": p.Login, "organization": p.Tenant})
+			if !androidWrite(ctx, phone, websocket.MessageText, identity) || !state("connected") {
+				return
+			}
+			timer.Reset(2 * time.Minute)
+			go androidRead(ctx, cancel, phone, true, messages)
+		case m := <-messages:
+			switch {
+			case m.phone && mode == "":
+				mode = string(m.data)
+				if m.kind != websocket.MessageText || (mode != "view" && mode != "touch") || !valid() {
+					return
+				}
+				if !d.pilot.busy.CompareAndSwap(false, true) {
+					state("busy")
+					return
+				}
+				defer d.pilot.busy.Store(false)
+				d.audit(p.ID, "android_"+mode, peerIP(r))
+				defer d.audit(p.ID, "android_end", peerIP(r))
+				defer cancel() // Disconnect both peers before recording the end of the session.
+				timer.Reset(20 * time.Minute)
+				if !state(mode) {
+					return
+				}
+			case m.phone:
+				if m.kind != websocket.MessageBinary || len(m.data) < 18 || !androidWrite(ctx, browser, m.kind, m.data) {
+					return
+				}
+			default:
+				if mode != "touch" || m.kind != websocket.MessageBinary || len(m.data) != 40 || !androidWrite(ctx, phone, m.kind, m.data) {
+					return
+				}
+			}
+		}
+	}
+}

@@ -1,4 +1,5 @@
 import {t,locale} from './language.js';
+import {androidAssistance} from './android.js';
 import {authentication} from './auth.js';
 import {inventory} from './inventory.js';
 import {openViewer} from './viewer.js';
@@ -157,7 +158,9 @@ $('cancelRequest').onclick = () => {
   if (d && ['pending','confirming','approved'].includes(d.decision)) cancelRequest(d);
   else clearRequest();
 };
+const android=androidAssistance();
 function abandon() {
+  android.close();
   if (!tracked?.ticket) return;
   tracked.viewer?.close();
   fetch('/api/devices/' + tracked.device + '/requests/' + tracked.id + '/cancel', {
@@ -202,7 +205,7 @@ async function api(path, method='GET', extra={}, body=undefined) {
       return;
     }
     if (!res.ok) throw Error();
-    const data = ['windows','installer'].includes(path) ? await res.blob() : res.status === 204 ? true : await res.json();
+    const data = ['windows','installer','android-package'].includes(path) ? await res.blob() : res.status === 204 ? true : await res.json();
     if (generation === request) return data;
   } catch {
     if (generation === request) error(t('Mise à jour impossible. Vérifiez la connexion au contrôleur.'));
@@ -217,10 +220,10 @@ const fleet=inventory({
 });
 function render() {fleet.render(devices);}
 
-for(const button of document.querySelectorAll('.download,#installer')) button.onclick=async()=>{
+for(const button of document.querySelectorAll('.download,#installer,#apk')) button.onclick=async()=>{
   button.disabled=true;
-  const installer=button.id==='installer';
-  const file=await api(installer?'installer':'windows');
+  const installer=button.id==='installer', apk=button.id==='apk';
+  const file=await api(apk?'android-package':installer?'installer':'windows');
   button.disabled=false;
   if(!file) {
     button.textContent=t('Échec du téléchargement. Réessayer');
@@ -232,13 +235,13 @@ for(const button of document.querySelectorAll('.download,#installer')) button.on
   }
   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
   const actual=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
-  if(actual!==$(installer?'installerDigest':'digest').textContent){
+  if(actual!==$(apk?'apkDigest':installer?'installerDigest':'digest').textContent){
     button.textContent=t('Version modifiée. Actualisez la console.');
     return;
   }
   const link=document.createElement('a');
   link.href=URL.createObjectURL(file);
-  link.download=installer?'WeRemote-x64.msi':'TailRemote.exe';
+  link.download=apk?'WeRemote-Assistance.apk':installer?'WeRemote-x64.msi':'TailRemote.exe';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
@@ -257,6 +260,9 @@ async function refresh() {
   account.show(data.account,data.tenant);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
+  $('android').hidden=!data.android;
+  $('apkHost').textContent=data.android?.host || '';
+  $('apkDigest').textContent=data.android?.sha256 || '';
   $('digest').textContent=data.windows.sha256;
   $('installerDigest').textContent=data.windows.installerSha256;
   for (const d of devices) Object.assign(d,{lockAllowed:data.account.owner && data.account.recent,owner:data.account.owner});

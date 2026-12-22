@@ -20,9 +20,11 @@ import (
 // The pilot has a single active TURN allocation service.
 // The slot is shared across organizations, never its credentials.
 type controlSlot struct {
-	active atomic.Pointer[control]
-	mu     sync.Mutex
-	ready  chan struct{}
+	active  atomic.Pointer[control]
+	busy    atomic.Bool
+	invites map[string]*androidInvite
+	mu      sync.Mutex
+	ready   chan struct{}
 }
 
 func (s *controlSlot) nextReady() <-chan struct{} {
@@ -114,6 +116,11 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND lock_phase=$3
           AND CASE WHEN lock_phase='screen' THEN service_fp ELSE fingerprint END=$2 AND decision='approved'`, id, fp, phase)
 	}()
+	if !d.pilot.busy.CompareAndSwap(false, true) {
+		w.WriteHeader(409)
+		return
+	}
+	defer d.pilot.busy.Store(false)
 	var relay *gateway.Relay
 	var ice gateway.ICE
 	if d.shared != nil {

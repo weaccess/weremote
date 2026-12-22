@@ -1,4 +1,4 @@
-// The public listener only serves authenticated device operations. The separate admin
+// The public listener serves authenticated devices and temporary Android invitations. The separate admin
 // listener is private unless the restricted shared TLS mode is enabled.
 package main
 
@@ -22,6 +22,9 @@ import (
 
 //go:embed schema.sql
 var schema string
+
+//go:embed web/android.json
+var androidBuild json.RawMessage
 
 //go:embed web/windows.json
 var windowsBuild json.RawMessage
@@ -128,13 +131,17 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		devices = append(devices, dev)
 	}
 	if !internal(w, rows.Err()) {
-		reply(w, map[string]any{"tenant": tenant, "devices": devices, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
+		var android json.RawMessage
+		if d.shared != nil && current(r).Role != "technician" {
+			android = androidBuild
+		}
+		reply(w, map[string]any{"tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "auth.js", "language.js", "app.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"
@@ -153,6 +160,16 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
 	mux.HandleFunc("GET /api/history", auth(d.history))
+	mux.HandleFunc("GET /android/assist", auth(d.androidOperator))
+	mux.HandleFunc("GET /api/android-package", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
+		if d.shared == nil {
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-Assistance.apk"`)
+		http.ServeFileFS(w, r, assets, "web/WeRemote-Assistance.apk")
+	}))
 	mux.HandleFunc("GET /api/installer", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-x64.msi"`)
@@ -227,6 +244,9 @@ func (d directory) admin() http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+		if d.shared != nil && d.accounts != nil {
+			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; connect-src 'self' wss://"+d.accounts.origin.Host)
+		}
 		if r.URL.Path == "/" && r.URL.Query().Get("signup") == "1" && d.accounts != nil && d.accounts.policy.SiteKey != "" {
 			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com")
 		}
@@ -252,6 +272,11 @@ func (d directory) public() http.Handler {
 	mux.HandleFunc("POST /v1/share", d.share)
 	mux.HandleFunc("POST /v1/decline", d.decide)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A temporary Android invitation is never a credential for a Windows route.
+		if d.shared != nil && r.TLS != nil && r.TLS.ServerName == d.shared.agent && r.Method == "GET" && r.URL.Path == "/v1/android/assist" && r.URL.RawPath == "" {
+			d.androidJoin(w, r)
+			return
+		}
 		// TLS proves possession. Trust is established only by enrollment or the
 		// exact previously enrolled DER fingerprint, never by a subject or issuer.
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {

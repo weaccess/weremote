@@ -184,6 +184,93 @@ def accounts_ui(browser,origin,mail):
     print('PASS: signup, TOTP sign-in, verified WebAuthn enrollment, sign-in and removal')
 
 
+def check_android(page, public, tls, call, a):
+    import socket
+    from websockets.sync.client import connect
+    from websockets.exceptions import ConnectionClosed, InvalidStatus
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    def phone(proof):
+        return connect(f'wss://directory.remote.test:{public}/v1/android/assist',
+                       sock=socket.create_connection(("127.0.0.1",public)), ssl=tls,
+                       proxy=None,compression=None,close_timeout=1,
+                       additional_headers={'Authorization':'Bearer '+proof})
+
+    def rejected(proof):
+        try:
+            with phone(proof):
+                raise AssertionError('An invalid phone invitation was accepted')
+        except InvalidStatus as e:
+            assert e.response.status_code == 403
+
+    assert call('GET','/android/assist',a,extra={'Origin':'https://other.test'})[0]==403
+    assert call('GET','/api/android-package')[0]==401
+    assert call('GET','/WeRemote-Assistance.apk',a)[0]==404
+    page.click('#android')
+    with page.expect_download() as downloaded:
+        page.click('#apk')
+    assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
+    assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
+    jpeg=page.screenshot(type='jpeg',clip=dict(x=0,y=0,width=200,height=300))
+    for mode in ('view','touch'):
+        page.click('#androidCreate')
+        page.wait_for_selector('#androidCode:visible')
+        code=page.text_content('#androidCode').replace('-','').encode()
+        assert re.fullmatch(b'[A-HJ-NP-Z2-9]{24}',code)
+        proof=hashlib.sha256(b'WeRemote Android v1 '+code).hexdigest()
+        rejected('0'*64)
+        with phone(proof) as ws:
+            peer=json.loads(ws.recv(timeout=4))
+            assert peer['organization']=='alpha' and peer['operator']=='admin@alpha.example'
+            page.wait_for_selector('#androidInvite',state='hidden')
+            assert not page.text_content('#androidCode') and page.is_hidden('#androidScreen')
+            rejected(proof)
+            prk=hmac.digest(peer['id'].encode(),code,'sha256')
+            def channel(direction):
+                return AESGCM(hmac.digest(prk,b'WeRemote Android v1 '+direction+b'\x01','sha256'))
+            ws.send(mode)
+            nonce=(1).to_bytes(12,'big')
+            frame=channel(b'frames').encrypt(nonce,bytes([mode=='touch'])+jpeg,None)
+            ws.send(frame)
+            page.wait_for_selector('#androidScreen:visible')
+            assert page.evaluate('document.querySelector("#androidScreen").width')==200
+            page.click('#androidScreen')
+            if mode=='touch':
+                gesture=channel(b'gestures').decrypt(nonce,ws.recv(timeout=3),None)
+                n,*points=struct.unpack('>Qiiii',gesture)
+                assert n==1 and all(abs(x-5000)<60 for x in points)
+                box=page.locator('#androidScreen').bounding_box()
+                page.mouse.move(box['x']+50,box['y']+100)
+                page.mouse.down()
+                page.mouse.move(box['x']+150,box['y']+200)
+                page.mouse.up()
+                swipe=channel(b'gestures').decrypt((2).to_bytes(12,'big'),ws.recv(timeout=3),None)
+                n,x,y,u,v=struct.unpack('>Qiiii',swipe)
+                assert n==1 and x<u and y<v
+                page.keyboard.press('Escape')
+            else:
+                try:
+                    ws.recv(timeout=0.25)
+                    raise AssertionError('Unexpected gesture in view-only mode')
+                except TimeoutError:
+                    pass
+                # A replay fails authentication with the next frame counter.
+                ws.send(frame)
+                page.wait_for_selector('#androidCreate:visible')
+            try:
+                ws.recv(timeout=3)
+                raise AssertionError('Android channel did not close')
+            except ConnectionClosed:
+                pass
+        rejected(proof)
+    page.wait_for_selector('#androidDialog',state='hidden')
+    assert call('POST','/v1/presence',client=0)[0]==401
+    assert len(call('GET','/api/devices',a)[1]['devices'])==1
+    events={e['event'] for e in call('GET','/api/security',a)[1]}
+    assert {'android_invite','android_view','android_touch','android_end'} <= events
+    print('PASS: Android APK, consent, single-use code, encrypted image and gesture, view-only mode, replay and disconnect')
+
+
 def check(folder, compose, env):
     import socket
     server, _ = certificate(folder, 'server')
@@ -529,6 +616,8 @@ def check(folder, compose, env):
     assert call('PATCH',path,tech,body=change)[0]==403
     assert call('POST',path+'/revoke',tech)[0]==403
     assert call('GET','/api/team',tech)[0]==403
+    assert call('GET','/api/android-package',tech)[0]==403
+    assert call('GET','/android/assist',tech)[0]==403
     sql("UPDATE devices SET team='Other' WHERE tenant='alpha'")
     assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
     sql("UPDATE devices SET team='Compta' WHERE tenant='alpha'")
@@ -789,6 +878,9 @@ def check(folder, compose, env):
         ready()
         page.reload()
         page.wait_for_selector('#directory:visible')
+        if shared:
+            check_android(page,public,clients[0],call,a)
+            ready()
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             from websockets.sync.client import connect
             from websockets.exceptions import ConnectionClosed, InvalidStatus
