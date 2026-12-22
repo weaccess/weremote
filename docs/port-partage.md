@@ -102,7 +102,7 @@ DIRECTORY_DB_CA=./.secrets/postgres-ca.pem
 
 ### Console et relais
 
-- **Console, API des agents et relais** partagent aujourd’hui un processus et une seule intervention simultanée. Le pont WSS et TURN échangent sur la boucle locale. Changer les enregistrements DNS seuls ne suffit pas à les séparer.
+- **Console, API des agents et relais** partagent un processus avec des [plafonds de sessions simultanées](licences.md). Chaque intervention Windows reçoit ses propres identifiants TURN et ses propres sockets. Le pont WSS et TURN échangent sur la boucle locale. Changer les enregistrements DNS seuls ne suffit pas à les séparer.
 - **Évolution proposée** — garder l’annuaire et les comptes dans le contrôleur, puis répartir les interventions entre des serveurs qui hébergent chacun le pont WSS et TURN. Le contrôleur devra transmettre une autorisation limitée à la session via un canal authentifié, gérer sa révocation et diriger les deux extrémités vers le même serveur. Une seconde IP n’est pas nécessaire pour le pilote.
 
 Cette configuration est destinée à des réseaux d’opérateurs connus. Voir les [limites de sécurité](securite-console.md) avant d’élargir l’accès.

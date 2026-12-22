@@ -243,3 +243,8 @@ CREATE TABLE IF NOT EXISTS android_downloads (
 ALTER TABLE tenants
   ADD COLUMN IF NOT EXISTS console_networks text[] NOT NULL DEFAULT '{}' CHECK (cardinality(console_networks)<=64),
   ADD COLUMN IF NOT EXISTS network_version bigint NOT NULL DEFAULT 0;
+
+-- Signed entitlement only. The signing key is never deployed here.
+ALTER TABLE tenants
+  ADD COLUMN IF NOT EXISTS session_license text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS license_revision bigint NOT NULL DEFAULT 0;

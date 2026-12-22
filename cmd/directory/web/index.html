@@ -86,6 +86,24 @@
  <p id="loginError" class="authError" role="alert"></p>
  <button class="authLink" id="switchAuth">Créer un compte</button>
 </section>
+<dialog id="licensePanel" aria-labelledby="licenseTitle">
+ <div class="spread"><h2 id="licenseTitle">Licence et sessions</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <div class="stack">
+  <p id="licenseState"></p>
+  <div class="spread meter"><span>Sessions de l’organisation</span><strong id="licenseTotal"></strong></div>
+  <div class="spread meter"><span>Mes sessions</span><strong id="licenseMine"></strong></div>
+  <p id="licenseReason" role="status"></p>
+  <small>Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.</small>
+  <a class="authLink" href="/" target="_blank" rel="noopener">Ouvrir la console dans un autre onglet</a>
+ </div>
+ <form id="licenseForm" class="stack" hidden>
+  <label for="licenseToken">Activer une licence pour cette organisation</label>
+  <textarea id="licenseToken" required rows="3" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Collez la licence signée ici"></textarea>
+  <small id="licenseFresh" hidden>Action refusée. Reconnectez-vous avec un code temporaire.</small>
+  <p role="status" id="licenseResult"></p>
+  <button id="licenseSubmit" class="btn primary">Activer la licence</button>
+ </form>
+</dialog>
 <dialog id="networks" aria-labelledby="networksTitle">
  <div class="spread"><h2 id="networksTitle">Accès réseau</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <form id="networkForm" class="stack">
@@ -192,6 +210,7 @@
   <h2 class="section">Administration</h2>
   <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>
   <button class="side-button" id="networkAccess" hidden aria-haspopup="dialog" aria-controls="networks"><span data-i="shield"></span>Accès réseau</button>
+  <button class="side-button" id="licenseButton" hidden aria-haspopup="dialog" aria-controls="licensePanel"><span data-i="activity"></span>Licence et sessions<span class="count" id="sessionCount"></span></button>
   <button class="side-button" id="organize"><span data-i="folder"></span>Sites et groupes</button>
   <button class="side-button" id="deploy" aria-haspopup="dialog" aria-controls="deployment"><span data-i="download"></span>Déploiement</button>
  </nav>

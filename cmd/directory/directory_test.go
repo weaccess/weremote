@@ -31,6 +31,8 @@ func TestListenerBoundaries(t *testing.T) {
 		{d.public(), "POST", "/v1/decline", "", "", future, 403},
 		{d.public(), "POST", "/api/devices/a/requests", "", "", valid, 404},
 		{d.admin(), "POST", "/api/devices/a/requests", "", "", valid, 401},
+		{d.admin(), "POST", "/api/license", "{}", "", nil, 401},
+		{d.public(), "POST", "/api/license", "{}", "", valid, 404},
 		{d.admin(), "POST", "/api/devices/a/requests/b/cancel", "", "", nil, 401},
 		{d.admin(), "POST", "/v1/approve", "", "", valid, 404},
 		{d.public(), "POST", "/v1/presence", "", "", expired, 403},

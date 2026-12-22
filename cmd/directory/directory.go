@@ -33,6 +33,7 @@ var windowsBuild json.RawMessage
 var assets embed.FS
 
 type directory struct {
+	limits          sessionLimits
 	shared          *sharedPort
 	db              *sql.DB
 	pilot           *controlSlot
@@ -145,13 +146,13 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		if d.shared != nil && current(r).Role != "technician" {
 			android = d.androidMetadata()
 		}
-		reply(w, map[string]any{"tenant": tenant, "guests": d.shared != nil && d.shared.guests, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
+		reply(w, map[string]any{"capacity": d.pilot.seats.status(d.limits, current(r), false), "tenant": tenant, "guests": d.shared != nil && d.shared.guests, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "networks.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, "web/"+path) })
 	}
@@ -181,6 +182,7 @@ func (d directory) admin() http.Handler {
 			}))
 		}
 	}
+	mux.HandleFunc("POST /api/license", auth(d.activateLicense))
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
 	mux.HandleFunc("DELETE /api/devices/{id}", auth(d.deleteDevice))

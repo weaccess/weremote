@@ -81,13 +81,6 @@ func visitorPath(r *http.Request) bool {
 	return false
 }
 
-func (s *sharedPort) currentControl() *control {
-	if s.slot == nil {
-		return nil
-	}
-	return s.slot.active.Load()
-}
-
 // Check again at the actual TURN handoff. A different session may have
 // replaced the one seen at the start of the TLS handshake.
 func (s *sharedPort) relayPermitted(addr net.Addr, c *control) bool {
@@ -172,6 +165,9 @@ func (d directory) visitor(w http.ResponseWriter, r *http.Request) {
 	}
 	b := &d.pilot.guests
 	if r.URL.Path == visitorRoot {
+		if rejectLimit(w, d.pilot.seats.status(d.limits, principal{}, true).Reason) {
+			return
+		}
 		if r.ContentLength != 0 || !b.limits.allow("visitor-start:"+ip, 4) || !b.limits.allow("visitor-starts", 40) {
 			w.WriteHeader(429)
 			return

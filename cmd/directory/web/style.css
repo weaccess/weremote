@@ -519,9 +519,21 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #networks .check input{width:17px;height:17px;flex-shrink:0;accent-color:var(--accent)}
 #networkRules{margin-top:0;gap:7px}
 #networkRules .spread{flex-wrap:wrap;font-size:14px}
-#networkList{width:100%;display:block;padding:11px 13px;border:1px solid var(--outline);color:var(--ink);background:var(--bg);border-radius:8px;resize:vertical;font:14px/1.6 ui-monospace,monospace;min-height:96px}
-#networkList:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#networkList,#licenseToken{width:100%;display:block;padding:11px 13px;border:1px solid var(--outline);color:var(--ink);background:var(--bg);border-radius:8px;resize:vertical;font:14px/1.6 ui-monospace,monospace;min-height:96px}
+#networkList:focus-visible,#licenseToken:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #networkList::placeholder{color:var(--sub)}
 #networks #networkStatus{font-size:14px;color:var(--link)}
 #networkStatus:empty{display:none}
 #networks .btn{justify-content:center}
+
+#sessionCount{white-space:nowrap}
+#licensePanel{width:min(490px,94vw)}
+#licensePanel .stack{gap:14px}
+#licensePanel p,#licensePanel small{color:var(--sub);font-weight:400;line-height:1.55;overflow-wrap:anywhere}
+#licensePanel .meter{padding:12px 15px;border-radius:10px;background:var(--soft);font-size:14px}
+#licensePanel .meter strong{color:var(--link);font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#licensePanel #licenseResult,#licensePanel #licenseReason{color:var(--link);font-size:14px}
+#licensePanel p:empty{display:none}
+#licenseForm{border-top:1px solid var(--line);padding-top:17px}
+#licenseForm button{justify-content:center}
+#licenseToken{min-height:78px}

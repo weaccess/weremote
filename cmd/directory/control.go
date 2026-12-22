@@ -17,11 +17,11 @@ import (
 	"github.com/weaccess/weremote/integrations/tailremote"
 )
 
-// The pilot has a single active TURN allocation service.
-// The slot is shared across organizations, never its credentials.
+// All transports share the same admission policy. Each intervention has a
+// separate hub, TURN allocation filter and credentials.
 type controlSlot struct {
-	active  atomic.Pointer[control]
-	busy    atomic.Bool
+	seats   reservations
+	relays  relayRegistry
 	invites map[string]*androidInvite
 	guests  guestBook
 	mu      sync.Mutex
@@ -48,7 +48,7 @@ func (s *controlSlot) notifyReady() {
 
 type control struct {
 	visitorIP          string
-	turn               *handoff
+	relay              *gateway.Relay
 	tenant, device, id string
 	viewer, session    []byte
 	hub                *agent.Hub
@@ -103,21 +103,37 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	seat, reason := d.admit(ctx, id, c.session, false, phase == "desktop")
 	defer func() {
 		end, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		defer stop()
 		// This defer runs after the old relay and history entry have closed.
 		// An abrupt disconnect alone can never authorize the user desktop.
+		if seat != nil {
+			if phase == "screen" && negotiated.Load() {
+				d.pilot.seats.transfer(seat)
+			} else {
+				defer d.pilot.seats.release(seat)
+			}
+		}
 		if phase == "screen" && negotiated.Load() {
-			d.db.ExecContext(end, `UPDATE devices SET lock_phase='switching',decision_until=least(decision_until,now()+interval '5 seconds')
+			updated, err := d.db.ExecContext(end, `UPDATE devices SET lock_phase='switching',decision_until=least(decision_until,now()+interval '5 seconds')
              WHERE request_id=$1 AND service_fp=$2 AND lock_phase='screen' AND decision='approved'
              AND password_ready AND password_session AND control_used AND ready_until>now()
              AND decision_until>now() AND revoked IS NULL AND expires>now()`, id, fp)
+			if err != nil {
+				d.pilot.seats.release(seat)
+			} else if n, _ := updated.RowsAffected(); n != 1 {
+				d.pilot.seats.release(seat)
+			}
 			return
 		}
 		d.db.ExecContext(end, `UPDATE devices SET decision='cancelled' WHERE request_id=$1 AND lock_phase=$3
           AND CASE WHEN lock_phase='screen' THEN service_fp ELSE fingerprint END=$2 AND decision='approved'`, id, fp, phase)
 	}()
+	if rejectLimit(w, reason) {
+		return
+	}
 	valid := func(check context.Context) bool {
 		var one int
 		return d.db.QueryRowContext(check, `SELECT 1 FROM devices WHERE `+permitted, id, fp).Scan(&one) == nil
@@ -126,34 +142,20 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d directory) relayControl(w http.ResponseWriter, r *http.Request, c *control, ctx context.Context, cancel context.CancelFunc, negotiated *atomic.Bool, valid func(context.Context) bool) {
-	var err error
 	id := c.id
-	if !d.pilot.busy.CompareAndSwap(false, true) {
-		w.WriteHeader(409)
-		return
-	}
-	defer d.pilot.busy.Store(false)
-	var relay *gateway.Relay
-	var ice gateway.ICE
+	uri := "turn:127.0.0.1:28789?transport=tcp"
 	if d.shared != nil {
-		c.turn = newHandoff(r.Context().Value(http.LocalAddrContextKey).(net.Addr))
-		defer c.turn.Close()
-		relay, ice, err = gateway.StartTLS(c.turn, net.JoinHostPort(d.shared.relay, d.shared.port))
-	} else {
-		relay, ice, err = gateway.Start(28789)
+		uri = "turns:" + net.JoinHostPort(d.shared.relay, d.shared.port) + "?transport=tcp"
 	}
-	if err != nil {
-		w.WriteHeader(409)
-		return
-	}
+	relay, ice := gateway.NewChannel(uri)
 	defer relay.Close()
-	c.ice = ice
+	c.relay, c.ice = relay, ice
 	c.display = displayFromHeader(r.Header.Get("X-WeRemote-Display"))
-	if !d.pilot.active.CompareAndSwap(nil, c) {
+	if !d.pilot.relays.publish(c) {
 		w.WriteHeader(409)
 		return
 	}
-	defer d.pilot.active.Store(nil)
+	defer d.pilot.relays.remove(c)
 	if c.device != "" {
 		if _, err := d.db.ExecContext(ctx, `INSERT INTO connections(tenant,device,request,operator_name)
  SELECT d.tenant,d.id,d.request_id,coalesce(a.email,a.login) FROM devices d JOIN console_sessions s ON d.console_session=s.token_hash
@@ -221,20 +223,28 @@ func (d directory) relayControl(w http.ResponseWriter, r *http.Request, c *contr
 }
 
 func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
-	c := d.pilot.active.Load()
+	c := d.pilot.relays.find(r.PathValue("request"))
 	// The agent may still be opening its mTLS socket. Subscribe before checking
 	// readiness to avoid missing the transition. Always re-check the full grant.
 	if r.Method == "GET" && r.Header.Get("X-WeRemote-Wait") == "1" {
-		ready := d.pilot.nextReady()
-		c = d.pilot.active.Load()
-		if c == nil || !c.hub.Available() {
+		deadline := time.NewTimer(time.Second)
+		defer deadline.Stop()
+	wait:
+		for {
+			ready := d.pilot.nextReady()
+			c = d.pilot.relays.find(r.PathValue("request"))
+			if c != nil && c.hub.Available() {
+				break
+			}
 			select {
 			case <-r.Context().Done():
 				return
-			case <-time.After(time.Second):
+			case <-deadline.C:
+				c = d.pilot.relays.find(r.PathValue("request"))
+				break wait
 			case <-ready:
+				// Another intervention may have become ready first.
 			}
-			c = d.pilot.active.Load()
 		}
 	}
 	session := sessionHash(r)

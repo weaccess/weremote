@@ -247,6 +247,7 @@ export function authentication(signedIn,refresh,devices){
     }));
   }
   const eventLabels={
+    license_activated:'Licence activée',license_rejected:'Licence refusée',
     network_updated:'Règles d’accès réseau modifiées',network_disabled:'Filtre réseau de l’organisation désactivé',
     network_denied:'Accès refusé par le filtre réseau',
     device_deleted:'Fiche révoquée supprimée',apk_download:'Téléchargement de l’APK par QR code',

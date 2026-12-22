@@ -23,6 +23,7 @@ type ICE struct {
 }
 
 type Relay struct {
+	ice     ICE
 	server  *turn.Server
 	mu      sync.Mutex
 	closed  bool
@@ -106,7 +107,9 @@ func (r *Relay) Close() {
 	r.closed = true
 	sockets := r.sockets
 	r.mu.Unlock()
-	r.server.Close()
+	if r.server != nil {
+		r.server.Close()
+	}
 	for _, s := range sockets {
 		s.Close()
 	}
@@ -165,7 +168,9 @@ type filtered struct {
 // TURN may drop an allocation before the reservation ends. Revoke its
 // source port before the kernel can reassign it to a new UDP socket.
 func (f *filtered) Close() error {
-	f.closed.Store(true)
+	if f.closed.Swap(true) {
+		return nil
+	}
 	return f.PacketConn.Close()
 }
 

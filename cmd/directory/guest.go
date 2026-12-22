@@ -278,6 +278,9 @@ func (d directory) guestOperator(w http.ResponseWriter, r *http.Request, _ strin
 	}
 	p := current(r)
 	if r.PathValue("request") == "" {
+		if rejectLimit(w, d.pilot.seats.status(d.limits, p, false).Reason) {
+			return
+		}
 		if !d.pilot.guests.limits.allow("guest-account:"+p.ID, 6) || !d.pilot.guests.limits.allow("guest-ip:"+peerIP(r), 18) ||
 			!d.pilot.guests.limits.allow("guest-claims", 90) {
 			w.WriteHeader(429)
@@ -337,6 +340,11 @@ func (d directory) guestWindows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &control{visitorIP: g.visitorIP, id: g.id, session: g.session, viewer: g.viewer, hub: agent.NewHub(ctx), offers: make(chan string, 1), answer: make(chan string, 1), done: ctx.Done()}
+	seat, reason := d.admit(ctx, g.id, g.session, g.visitorIP != "", false)
+	if rejectLimit(w, reason) {
+		return
+	}
+	defer d.pilot.seats.release(seat)
 	d.audit(g.account, "guest_windows_consent", g.visitorIP)
 	defer d.audit(g.account, "guest_windows_end", "")
 	d.relayControl(w, r, c, ctx, cancel, &atomic.Bool{}, valid)

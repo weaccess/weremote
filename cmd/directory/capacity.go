@@ -1,0 +1,255 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/weaccess/weremote/internal/license"
+)
+
+type sessionLimits struct {
+	server, tenant, user, visitors int
+	public                         ed25519.PublicKey
+	required                       bool
+	origin                         string
+}
+
+func loadLimits(origin string) (sessionLimits, error) {
+	cfg := sessionLimits{server: 50, tenant: 10, user: 3, visitors: 5, origin: origin}
+	for name, field := range map[string]*int{"DIRECTORY_MAX_SESSIONS": &cfg.server, "DIRECTORY_MAX_ORG_SESSIONS": &cfg.tenant, "DIRECTORY_MAX_USER_SESSIONS": &cfg.user, "DIRECTORY_MAX_GUEST_SESSIONS": &cfg.visitors} {
+		if s := os.Getenv(name); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 0 || (n == 0 && field != &cfg.visitors) || n > license.MaxSessions {
+				return cfg, fmt.Errorf("invalid %s", name)
+			}
+			*field = n
+		}
+	}
+	if s := os.Getenv("DIRECTORY_LICENSE_PUBLIC_KEY"); s != "" {
+		key, err := license.PublicKey(s)
+		if err != nil {
+			return cfg, errors.New("invalid DIRECTORY_LICENSE_PUBLIC_KEY")
+		}
+		cfg.public = key
+	}
+	switch os.Getenv("DIRECTORY_LICENSE_REQUIRED") {
+	case "", "false":
+	case "true":
+		if len(cfg.public) == 0 {
+			return cfg, errors.New("DIRECTORY_LICENSE_REQUIRED needs a public key")
+		}
+		cfg.required = true
+	default:
+		return cfg, errors.New("invalid DIRECTORY_LICENSE_REQUIRED")
+	}
+	return cfg, nil
+}
+
+type usage struct {
+	Used      int    `json:"used"`
+	Limit     int    `json:"limit"`
+	Mine      int    `json:"mine"`
+	PerUser   int    `json:"perUser"`
+	Status    string `json:"status"`
+	Revision  int64  `json:"revision"`
+	Expires   int64  `json:"expires,omitempty"`
+	CanImport bool   `json:"canImport,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
+	u := usage{Limit: min(cfg.tenant, cfg.server), Status: "default", Revision: p.LicenseRevision, CanImport: len(cfg.public) > 0 && p.Role == "admin"}
+	u.PerUser = min(cfg.user, u.Limit)
+	if p.License == "" && p.LicenseRevision == 0 && !cfg.required {
+		return u
+	}
+	t, err := license.Verify(cfg.public, p.License, p.Tenant, cfg.origin, now)
+	if err == nil && t.Revision == p.LicenseRevision {
+		u.Status = "licensed"
+		u.Limit = min(t.Sessions, u.Limit)
+		u.PerUser = min(t.PerUser, u.PerUser, u.Limit)
+		u.Expires = t.Expires
+		return u
+	}
+	u.Status = "invalid"
+	if p.License == "" && p.LicenseRevision == 0 {
+		u.Status = "required"
+	}
+	if errors.Is(err, license.ErrExpired) && t.Revision == p.LicenseRevision {
+		u.Status = "expired"
+		u.Expires = t.Expires
+	}
+	u.Reason = "quota_license"
+	u.Limit, u.PerUser = 0, 0
+	return u
+}
+
+// All channels share a single atomic admission decision. No IP, organization
+// name, user ID or session count supplied by a client can select a budget.
+type reservations struct {
+	mu   sync.Mutex
+	live map[string]*reservation
+}
+type reservation struct {
+	id, tenant, account string
+	token               []byte
+	handover            bool
+}
+
+func (s *reservations) statusLocked(cfg sessionLimits, p principal, visitor bool) usage {
+	var u usage
+	if visitor {
+		u.Limit = min(cfg.visitors, cfg.server)
+	} else {
+		u = cfg.entitlement(p, time.Now())
+	}
+	for _, r := range s.live {
+		if r.tenant == p.Tenant {
+			u.Used++
+			if r.account == p.ID {
+				u.Mine++
+			}
+		}
+	}
+	switch {
+	case u.Reason != "":
+	case len(s.live) >= cfg.server:
+		u.Reason = "quota_server"
+	case visitor && u.Used >= u.Limit:
+		u.Reason = "quota_guest"
+	case !visitor && u.Used >= u.Limit:
+		u.Reason = "quota_tenant"
+	case !visitor && u.Mine >= u.PerUser:
+		u.Reason = "quota_user"
+	}
+	return u
+}
+
+func (s *reservations) status(cfg sessionLimits, p principal, visitor bool) usage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.statusLocked(cfg, p, visitor)
+}
+
+func (s *reservations) reserve(cfg sessionLimits, p principal, visitor bool, id string, token []byte, resume bool) (*reservation, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.live == nil {
+		s.live = make(map[string]*reservation)
+	}
+	if visitor {
+		p = principal{}
+	} else if p.ID == "" || p.Tenant == "" {
+		return nil, "unavailable"
+	}
+	if old := s.live[id]; old != nil {
+		// Lock screen and desktop are two transports for the same intervention.
+		if visitor || !resume || !old.handover || old.account != p.ID || old.tenant != p.Tenant || !bytes.Equal(old.token, token) {
+			return nil, "unavailable"
+		}
+	} else if reason := s.statusLocked(cfg, p, visitor).Reason; reason != "" {
+		return nil, reason
+	}
+	slot := &reservation{id: id, tenant: p.Tenant, account: p.ID, token: token}
+	s.live[id] = slot
+	return slot, ""
+}
+
+func (s *reservations) release(r *reservation) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.live[r.id] == r {
+		delete(s.live, r.id)
+	}
+}
+
+func (s *reservations) transfer(r *reservation) {
+	s.mu.Lock()
+	r.handover = true
+	s.mu.Unlock()
+	// The database enforces the five-second desktop grant. Never let a timer
+	// for the original relay evict its replacement.
+	time.AfterFunc(6*time.Second, func() { s.release(r) })
+}
+
+// Read the authoritative session and entitlement together under a tenant
+// lock. A renewal cannot race a new booking using stale terms.
+func (d directory) admit(ctx context.Context, id string, token []byte, visitor, resume bool) (*reservation, string) {
+	var p principal
+	if !visitor {
+		tx, err := d.db.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, "unavailable"
+		}
+		defer tx.Rollback()
+		err = tx.QueryRowContext(ctx, `SELECT a.id,t.slug,t.session_license,t.license_revision FROM tenants t
+    JOIN admins a ON a.tenant=t.slug JOIN console_sessions s ON s.admin_id=a.id
+    WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled FOR SHARE OF t,s,a`, token).
+			Scan(&p.ID, &p.Tenant, &p.License, &p.LicenseRevision)
+		if err != nil {
+			return nil, "unavailable"
+		}
+	}
+	return d.pilot.seats.reserve(d.limits, p, visitor, id, token, resume)
+}
+
+func rejectLimit(w http.ResponseWriter, reason string) bool {
+	if reason == "" {
+		return false
+	}
+	w.Header().Set("X-WeRemote-Limit", reason)
+	w.WriteHeader(http.StatusConflict)
+	return true
+}
+
+func (d directory) activateLicense(w http.ResponseWriter, r *http.Request, tenant string) {
+	p := current(r)
+	if p.Role != "admin" || !p.Recent || len(d.limits.public) == 0 {
+		w.WriteHeader(403)
+		return
+	}
+	in, ok := readSignIn(w, r)
+	if !ok {
+		return
+	}
+	tx, err := d.db.BeginTx(r.Context(), nil)
+	if internal(w, err) {
+		return
+	}
+	defer tx.Rollback()
+	if authorizeTx(tx, r, tenant) != nil {
+		w.WriteHeader(401)
+		return
+	}
+	terms, err := license.Verify(d.limits.public, in.Token, tenant, d.limits.origin, time.Now())
+	if err != nil {
+		tx.Rollback()
+		d.audit(p.ID, "license_rejected", peerIP(r))
+		w.WriteHeader(400)
+		return
+	}
+	var revision int64
+	err = tx.QueryRowContext(r.Context(), `UPDATE tenants SET session_license=$1,license_revision=$2
+  WHERE slug=$3 AND license_revision<$2 RETURNING license_revision`, in.Token, terms.Revision, tenant).Scan(&revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(409)
+		return
+	}
+	if internal(w, err) {
+		return
+	}
+	_, err = tx.ExecContext(r.Context(), "INSERT INTO security_events(admin_id,event,ip) VALUES($1,'license_activated',NULLIF($2,'')::inet)", p.ID, peerIP(r))
+	if internal(w, err) || internal(w, tx.Commit()) {
+		return
+	}
+	w.WriteHeader(204)
+}

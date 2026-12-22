@@ -222,6 +222,10 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 		return androidWrite(ctx, browser, websocket.MessageText, msg)
 	}
 	token := sessionHash(r)
+	if reason := d.pilot.seats.status(d.limits, p, visitor).Reason; reason != "" {
+		state(reason)
+		return
+	}
 	i := &androidInvite{admin: p.ID, expires: time.Now().Add(5 * time.Minute), joined: make(chan androidPeer), done: ctx.Done()}
 	var guestID, ticket string
 	if visitor || r.URL.Path == "/android/guest" {
@@ -355,11 +359,12 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 				if m.kind != websocket.MessageText || (mode != "view" && mode != "touch" && mode != "guide") || !valid() {
 					return
 				}
-				if !d.pilot.busy.CompareAndSwap(false, true) {
-					state("busy")
+				seat, reason := d.admit(ctx, id, token, visitor, false)
+				if reason != "" {
+					state(reason)
 					return
 				}
-				defer d.pilot.busy.Store(false)
+				defer d.pilot.seats.release(seat)
 				if i.call != nil && !i.call.transition(ctx, d, p.Login, true) {
 					return
 				}

@@ -20,6 +20,8 @@ type principal struct {
 	Passkeys                             int
 	Networks                             pq.StringArray
 	NetworkVersion                       int64
+	License                              string
+	LicenseRevision                      int64
 }
 type principalKey struct{}
 
@@ -49,8 +51,9 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.tenant,coalesce(a.email,a.login),a.owner,a.role,a.scope_site,a.scope_team,
     s.method IN ('totp','email','backup') AND s.created>now()-interval '5 minutes',
     (SELECT count(*) FROM passkeys WHERE admin_id=a.id),
-    (SELECT console_networks FROM tenants WHERE slug=a.tenant),
-    (SELECT network_version FROM tenants WHERE slug=a.tenant)`+validSession, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion)
+    t.console_networks,t.network_version,t.session_license,t.license_revision
+    FROM console_sessions s JOIN admins a ON s.admin_id=a.id JOIN tenants t ON t.slug=a.tenant
+    WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled`, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion, &p.License, &p.LicenseRevision)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
 			return

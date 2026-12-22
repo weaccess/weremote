@@ -1,6 +1,6 @@
 # Pilote de prise en main depuis l’annuaire
 
-Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le partage de ses écrans, du clavier et de la souris. Le pilote accepte une seule session à la fois sur le contrôleur, toutes organisations confondues. La prise en main s’arrête au plus tard à l’expiration de la session Web de quatre heures. Le code à usage unique reste valable 60 secondes. Utiliser un poste de test, une session Windows interactive non élevée et un opérateur identifié de vive voix. Chaque opérateur utilise un [compte individuel](comptes.md).
+Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le partage de ses écrans, du clavier et de la souris. Ouvrir chaque intervention dans un onglet distinct, dans la limite des [places disponibles](licences.md). La prise en main s’arrête au plus tard à l’expiration de la session Web de quatre heures. Le code à usage unique reste valable 60 secondes. Utiliser un poste de test, une session Windows interactive non élevée et un opérateur identifié de vive voix. Chaque opérateur utilise un [compte individuel](comptes.md).
 
 En [mode HTTPS sur une IP](port-partage.md), ouvrir la console sur `https://remote.weaccess.pro` puis aller directement à [Poste Windows](#poste-windows). Les deux sections suivantes concernent le mode privé par tunnel SSH.
 
@@ -25,7 +25,7 @@ Remplacer le tunnel SSH précédent par un tunnel avec deux redirections. Conser
 ssh -N -o ExitOnForwardFailure=yes -p 32133 -L 28788:127.0.0.1:28788 -L 28789:127.0.0.1:28789 codex@adresse-du-vps
 ```
 
-Si le tunnel 28788 est déjà actif, ajouter uniquement la redirection 28789 dans une seconde connexion. Le navigateur doit toujours joindre TURN sur 127.0.0.1:28789. Le serveur TURN ne démarre qu’après autorisation du poste.
+Si le tunnel 28788 est déjà actif, ajouter uniquement la redirection 28789 dans une seconde connexion. Le navigateur doit toujours joindre TURN sur 127.0.0.1:28789. Le point d’écoute est permanent. Le relais ferme les connexions en l’absence de partage et exige les identifiants propres à chaque intervention.
 
 ## Poste Windows
 

@@ -19,6 +19,11 @@ var confirmation = regexp.MustCompile(`^[0-9]{6}$`)
 
 func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string) {
 	var grant string
+	if r.PathValue("kind") == "control" || r.PathValue("kind") == "password" {
+		if rejectLimit(w, d.pilot.seats.status(d.limits, current(r), false).Reason) {
+			return
+		}
+	}
 	if r.PathValue("kind") == "password" {
 		grant = d.checkPassword(w, r, tenant)
 		if grant == "" {

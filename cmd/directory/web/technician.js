@@ -1,4 +1,4 @@
-import {t} from './language.js';
+import {t,limitMessage} from './language.js';
 import {openViewer} from './viewer.js';
 import {androidAssistance} from './android.js';
 
@@ -96,7 +96,7 @@ create.onclick=async()=>{
     const res=await fetch(root,{method:'POST',headers:{'X-WeRemote':'1','X-WeRemote-Challenge':token},
       redirect:'error',signal:AbortSignal.timeout(10000)});
     if(!res.ok){
-      status(res.status===429?'Trop de tentatives. Patientez une minute.':res.status===403?'Vérification indisponible.':'Service indisponible.');
+      status(limitMessage(res.headers.get('X-WeRemote-Limit')) || (res.status===429?'Trop de tentatives. Patientez une minute.':res.status===403?'Vérification indisponible.':'Service indisponible.'));
       return resetChallenge();
     }
     const {id,ticket,code}=await res.json();

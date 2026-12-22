@@ -47,6 +47,10 @@ func main() {
 	if err = d.accounts.configure(); err != nil {
 		log.Fatal(err)
 	}
+	d.limits, err = loadLimits(d.accounts.origin.String())
+	if err != nil {
+		log.Fatal(err)
+	}
 	if d.accounts.mail == nil {
 		log.Print("SMTP non configuré, inscriptions et invitations indisponibles")
 	}
@@ -133,6 +137,11 @@ func main() {
 		}
 		log.Fatal(d.shared.serve(ln, config, d.pilot, admin, d.public()))
 	}
+	ln, err := net.Listen("tcp4", "0.0.0.0:3478")
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() { log.Fatal(d.pilot.servePrivateTURN(ln)) }()
 	go func() { log.Fatal(server(":8080", d.admin()).ListenAndServe()) }()
 	public := server(":8443", d.public())
 	public.TLSConfig = config

@@ -110,7 +110,7 @@ func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
 			return agent, nil
 		}
 		if name == s.relay {
-			if !s.relayPermitted(h.Conn.RemoteAddr(), s.currentControl()) {
+			if !s.mayRelay(h.Conn.RemoteAddr()) {
 				return nil, errors.New("network not allowed")
 			}
 			return relay, nil
@@ -155,8 +155,7 @@ func (s *sharedPort) handler(web, agent http.Handler) http.Handler {
 	})
 }
 
-// An unbuffered handoff ties the lifetime of an incoming connection to
-// exactly one running server. The TURN listener exists only during a grant.
+// Hand HTTPS connections to the HTTP server after TLS and SNI validation.
 type handoff struct {
 	addr  net.Addr
 	ready chan net.Conn
@@ -196,6 +195,7 @@ func (s *sharedPort) serve(ln net.Listener, base *tls.Config, slot *controlSlot,
 	defer srv.Close()
 	go func() { _ = srv.Serve(https); ln.Close() }()
 	workers := make(chan struct{}, 64)
+	pendingTURN := make(chan struct{}, 64)
 	for {
 		raw, err := ln.Accept()
 		if err != nil {
@@ -222,12 +222,7 @@ func (s *sharedPort) serve(ln net.Listener, base *tls.Config, slot *controlSlot,
 			}
 			conn.SetDeadline(time.Time{})
 			if strings.EqualFold(state.ServerName, s.relay) {
-				active := slot.active.Load()
-				if active == nil || active.turn == nil || !s.relayPermitted(raw.RemoteAddr(), active) {
-					conn.Close()
-					return
-				}
-				active.turn.offer(conn)
+				slot.relays.serve(conn, s, pendingTURN)
 				return
 			}
 			https.offer(conn)

@@ -2,11 +2,12 @@
 
 WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis Chrome ou Edge. L’agent utilise le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote) sans dépendre de Tailscale ni de Headscale.
 
-> **Pilote à accès restreint** · Une intervention simultanée par contrôleur, toutes organisations confondues. Le client Windows est encore non signé. Consulter la [revue de sécurité](docs/securite-console.md) avant toute exposition.
+> **Pilote à accès restreint** · Le client Windows est encore non signé. Consulter la [revue de sécurité](docs/securite-console.md) avant toute exposition.
 
 ## Fonctionnalités
 
 - **[Assistance invitée](docs/assistance-invite.md)** — le technicien ouvre la console sans compte et dicte huit chiffres au client sur Windows ou Android. Le client confirme sur son appareil. Mode facultatif, indépendant des organisations.
+- **[Sessions simultanées et licences](docs/licences.md)** — une intervention par onglet, compteurs en direct et plafonds par serveur, organisation, compte et mode invité. Licences signées facultatives, vérifiables hors ligne.
 - **Annuaire multi-tenant** — alias, site et groupe dès l’inscription, favoris, présence et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, [filtrage IPv4 et IPv6 par organisation](docs/comptes.md#accès-réseau-par-organisation), double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
 - **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.

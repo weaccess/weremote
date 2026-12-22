@@ -78,6 +78,13 @@ def accounts_ui(browser,origin,mail,sql):
     page.fill('#confirmCode',otp(seed))
     page.click('#verify button')
     page.wait_for_selector('#directory:visible')
+    page.click('#licenseButton')
+    assert page.inner_text('#licenseTitle')=='License and sessions'
+    assert 'License required' in page.inner_text('#licenseState')
+    assert page.inner_text('#licenseTotal')=='0 / 0' and page.is_enabled('#licenseToken')
+    assert 'A valid license' in page.inner_text('#licenseReason')
+    page.click('#licensePanel [data-close]')
+    print('PASS: new account can access English activation panel under mandatory licensing')
     page.click('#account')
     page.on('dialog',lambda dialog:dialog.accept())
     page.click('#generateBackup')
@@ -259,7 +266,7 @@ def synthetic_desktop(page,ws,offer):
             probe.terminate()
 
 
-def visitor_code(page,call,platform):
+def visitor_code(page,call,platform,replay=True):
     with page.expect_response(lambda r:r.url.endswith('/assistance/support')) as res:
         page.click('#visitCreate')
     assert res.value.status==200, res.value.status
@@ -276,7 +283,7 @@ def visitor_code(page,call,platform):
     path='/v1/guest/join/'+platform
     status,headers=call('POST',path,client=0,extra=code)
     assert status==204 and headers['X-WeRemote-Request']==data['id']
-    assert call('POST',path,client=0,extra=code)[0]==404
+    if replay: assert call('POST',path,client=0,extra=code)[0]==404
     auth={'X-WeRemote-Guest':'1','X-WeRemote-Request':data['id'],'X-WeRemote-Grant':headers['X-WeRemote-Grant']}
     for _ in range(50):
         status,answer=call('POST','/v1/guest/status',client=0,extra=auth)
@@ -309,10 +316,10 @@ def check_visitor(page,origin,public,tls,call):
         page.set_viewport_size({'width':1280,'height':800})
     h=visitor_code(page,call,'windows')
     assert page.is_hidden('#viewer')
-    def connect_pc():
-        return connect(f'wss://directory.remote.test:{public}/v1/guest/control/'+h['X-WeRemote-Request'],
+    def connect_pc(grant=h):
+        return connect(f'wss://directory.remote.test:{public}/v1/guest/control/'+grant['X-WeRemote-Request'],
             sock=socket.create_connection(('127.0.0.1',public)),ssl=tls,
-            additional_headers=h,proxy=None,compression=None,close_timeout=1)
+            additional_headers=grant,proxy=None,compression=None,close_timeout=1)
     try:
         with connect_pc():
             raise AssertionError('missing Windows consent')
@@ -326,6 +333,26 @@ def check_visitor(page,origin,public,tls,call):
         if os.getenv('WEREMOTE_CONTROL_TEST'):
             with synthetic_desktop(page,ws,offer) as ended:
                 page.click('#pinBarButton')
+                second=page.context.new_page()
+                second.set_default_timeout(6500)
+                second.goto(origin+'/assistance/technicien')
+                other=visitor_code(second,call,'windows',replay=False)
+                other['X-WeRemote-Consent']='screen-input'
+                with connect_pc(other) as ws2:
+                    with synthetic_desktop(second,ws2,ws2.recv(timeout=9)) as ended2:
+                        status,headers=call('POST','/assistance/support')
+                        assert status==409 and headers['X-WeRemote-Limit']=='quota_guest'
+                        assert not ended.is_set() and not ended2.is_set()
+                        second.click('#pinBarButton')
+                        second.click('#leave')
+                        assert ended2.wait(4)
+                second.wait_for_selector('#visitorHome:visible')
+                check_android(second,public,tls,call,None,visitor=True,alongside_windows=True)
+                second.close()
+                page.bring_to_front()
+                page.wait_for_function("() => new Promise(resolve => document.querySelector('video').requestVideoFrameCallback(()=>resolve(true)))")
+                assert not ended.is_set()
+                print('PASS: two live Windows streams, one IP, guest ceiling, isolated stop and continued video')
                 page.click('#leave')
                 assert ended.wait(4)
         else:
@@ -333,7 +360,8 @@ def check_visitor(page,origin,public,tls,call):
     page.wait_for_selector('#visitorHome:visible')
     assert call('POST','/v1/guest/status',client=0,extra=h)[0]==404
     print('PASS: anonymous Windows technician, unlisted network, attended viewer, single-use code and stop')
-    check_android(page,public,tls,call,None,visitor=True)
+    if not os.getenv('WEREMOTE_CONTROL_TEST'):
+        check_android(page,public,tls,call,None,visitor=True)
     page.click('#visitCreate')
     page.wait_for_selector('#visitCode:visible')
     code=page.text_content('#visitCode').replace(' ','')
@@ -382,10 +410,10 @@ def check_guest_windows(page,public,tls,call,a,b):
     headers,data=claim_guest(page,call,'windows')
     rid=data['id']
     viewer={'X-WeRemote-Viewer':data['ticket']}
-    url=f'wss://directory.remote.test:{public}/v1/guest/control/'+rid
-    def connect_pc():
+    def connect_pc(grant=headers):
+        url=f'wss://directory.remote.test:{public}/v1/guest/control/'+grant['X-WeRemote-Request']
         return connect(url,sock=socket.create_connection(('127.0.0.1',public)),ssl=tls,
-                       additional_headers=headers,proxy=None,compression=None,close_timeout=1)
+                       additional_headers=grant,proxy=None,compression=None,close_timeout=1)
     assert call('GET','/api/guest/'+rid,b,extra=viewer)[0]==404
     assert call('GET','/api/guest/control/'+rid,a,extra=viewer)[0]==404
     page.wait_for_selector('#consent:visible')
@@ -395,11 +423,38 @@ def check_guest_windows(page,public,tls,call,a,b):
             raise AssertionError('missing Windows consent')
     except InvalidStatus as e:
         assert e.response.status_code==403
+    assert call('GET','/api/devices',a)[1]['capacity']['used']==0
     headers['X-WeRemote-Consent']='screen-input'
     with connect_pc() as ws:
         page.wait_for_selector('#viewer:visible')
         assert 'm=video ' in ws.recv(timeout=9)
+        capacity=call('GET','/api/devices',a)[1]['capacity']
+        assert capacity['used']==capacity['mine']==capacity['limit']==1 and capacity['reason']=='quota_tenant'
+        denied,limit=call('POST','/api/guest',a,extra={'X-WeRemote-Code':'123456789'})
+        assert denied==409 and limit['X-WeRemote-Limit']=='quota_tenant'
+        assert call('GET','/api/devices',b)[1]['capacity']['used']==0
         assert call('GET','/api/guest/control/'+rid,b,extra=viewer)[0]==404
+        # A full organization must not block a different organization on the same controller.
+        status,invite=call('POST','/v1/guest/windows',client=0,extra={'X-WeRemote-Guest':'1'})
+        assert status==204
+        status,other=call('POST','/api/guest',b,extra={'X-WeRemote-Code':invite['X-WeRemote-Code']})
+        assert status==200 and other['id']==invite['X-WeRemote-Request']
+        grant={'X-WeRemote-Guest':'1','X-WeRemote-Request':other['id'],
+               'X-WeRemote-Grant':invite['X-WeRemote-Grant']}
+        status,pending=call('POST','/v1/guest/status',client=0,extra=grant)
+        assert status==204 and pending['X-WeRemote-State']=='pending'
+        grant['X-WeRemote-Consent']='screen-input'
+        ticket={'X-WeRemote-Viewer':other['ticket'],'X-WeRemote-Wait':'1'}
+        path='/api/guest/control/'+other['id']
+        with connect_pc(grant):
+            assert call('GET',path,b,extra=ticket)[0]==200
+            assert call('GET',path,b,extra=viewer)[0]==404
+            assert call('GET',path,a,extra=ticket)[0]==404
+            assert call('GET','/api/devices',b)[1]['capacity']['used']==1
+            assert call('GET','/api/devices',a)[1]['capacity']==capacity
+            assert call('DELETE','/api/guest/'+other['id'],b,extra=ticket)[0]==204
+        assert call('GET','/api/devices',a)[1]['capacity']==capacity
+        print('PASS: independent simultaneous Windows grants and counts across two organizations')
         page.click('#cancelRequest')
         try:
             ws.recv(timeout=4)
@@ -408,10 +463,11 @@ def check_guest_windows(page,public,tls,call,a,b):
             pass
     assert call('POST','/v1/guest/status',client=0,extra=headers)[0]==404
     assert len(call('GET','/api/devices',a)[1]['devices'])==1
+    assert call('GET','/api/devices',a)[1]['capacity']['used']==0
     print('PASS: guest Windows, anonymous code, operator identity, consent before SDP, session isolation and cancellation')
 
 
-def check_android(page, public, tls, call, a,visitor=False):
+def check_android(page, public, tls, call, a,visitor=False,alongside_windows=False):
     import socket
     from websockets.sync.client import connect
     from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -556,6 +612,13 @@ def check_android(page, public, tls, call, a,visitor=False):
             frame=packet(start,3,first)
             ws.send(frame)
             page.wait_for_selector('#androidScreen:visible')
+            if alongside_windows:
+                status,limit=call('POST','/assistance/support')
+                assert status==409 and limit['X-WeRemote-Limit']=='quota_guest'
+                print('PASS: Android reuses a Windows slot and shares the guest ceiling with a live Windows stream')
+            elif not visitor:
+                capacity=call('GET','/api/devices',a)[1]['capacity']
+                assert capacity['used']==capacity['mine']==1 and capacity['reason']=='quota_tenant'
             assert page.evaluate('document.querySelector("#androidScreen").width')==208
             assert 'H.264' in page.inner_text('#androidStats') and '1600' in page.inner_text('#androidStats')
             ack=channel(b'feedback').decrypt(nonce(start),ws.recv(timeout=3),None)
@@ -831,7 +894,7 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     print('PASS: phone enrollment QR read from Chromium, certificate, tenant and session binding, AVC, history, live revocation')
 
 
-def check(folder, compose, env):
+def check(folder, compose, env, offline):
     import socket
     server, _ = certificate(folder, 'server')
     clients = []
@@ -842,6 +905,18 @@ def check(folder, compose, env):
         clients.append(ctx)
     (folder/'mail').mkdir()
     subprocess.run(['go','build','-o',folder/'smtp-test','tests/testdata/smtp.go'],check=True,env=dict(os.environ,CGO_ENABLED='0'))
+    issuer=offline/'issuer'
+    key=offline/'issuer.wrkey'
+    subprocess.run(['go','build','-o',issuer,'./cmd/weremote-license'],check=True)
+    public_key=subprocess.check_output([issuer,'keygen','-key',key],text=True).strip().split('=',1)[1]
+    env.update(DIRECTORY_LICENSE_PUBLIC_KEY=public_key,DIRECTORY_LICENSE_REQUIRED='false',
+               DIRECTORY_MAX_SESSIONS='50',DIRECTORY_MAX_USER_SESSIONS='3',DIRECTORY_MAX_ORG_SESSIONS='10')
+    def issue(tenant,revision=1):
+        return subprocess.check_output([issuer,'issue','-key',key,'-origin',origin,'-tenant',tenant,
+            '-revision',str(revision),'-sessions','1','-per-user','1','-until','2099-12-31'],text=True).strip()
+    def activate(account,token):
+        return call('POST','/api/license',account,body=json.dumps({'token':token}).encode(),
+                    extra={'Content-Type':'application/json'})[0]
     compose('up', '--build', '-d', '--wait')
     public, private = (int(compose('port', 'weremote', port).split(':')[-1])
                        for port in ('8443', '8080'))
@@ -1060,6 +1135,7 @@ def check(folder, compose, env):
     assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
     sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
     assert network_change(a,[current['ip']])[0]==403
+    assert activate(a,issue('alpha'))==403
     assert open_lock(a)==409
     sql("UPDATE console_sessions SET created=now() WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
     assert open_lock(a)==200
@@ -1187,6 +1263,8 @@ def check(folder, compose, env):
     print('PASS: tenant isolation of shared site, group, favorite and alias')
     tech=signup('alpha','tech',join_token(a,'alpha','tech','technician','Lyon','Compta'))
     assert len(devices(tech))==1
+    assert activate(tech,issue('alpha'))==403
+    assert not call('GET','/api/devices',tech)[1]['capacity'].get('canImport')
     assert {x['account'] for x in call('GET','/api/security',tech)[1]}=={address('alpha','tech')}
     assert call('POST','/api/invitations',tech)[0]==403
     assert call('PATCH',path,tech,body=change)[0]==403
@@ -1370,10 +1448,11 @@ def check(folder, compose, env):
             launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
             assert call('GET','/assistance/technicien')[0]==403
             env['DIRECTORY_GUEST_TECHNICIANS']='true'
+            env['DIRECTORY_MAX_GUEST_SESSIONS']='2'
             compose('up','--no-build','--wait','-d','weremote')
             external=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
             try:
-                check_visitor(external.new_page(locale='fr-FR'),origin,public,clients[0],call)
+                check_visitor(external.new_context(locale='fr-FR').new_page(),origin,public,clients[0],call)
             finally:
                 external.close()
             env['DIRECTORY_ALLOWED_CIDRS']=allowed
@@ -1402,6 +1481,25 @@ def check(folder, compose, env):
         assert page.get_attribute('html','lang')=='fr'
         assert page.inner_text('#org') == 'alpha'
         assert page.inner_text('.machine strong')=='<Écran>'
+        signed=issue('alpha')
+        assert activate(a,issue('bravo'))==400
+        assert any(e['event']=='license_rejected' for e in call('GET','/api/security',a)[1])
+        page.click('#licenseButton')
+        assert page.inner_text('#licenseTotal')=='0 / 10' and page.inner_text('#licenseMine')=='0 / 3'
+        page.fill('#licenseToken',signed)
+        page.click('#licenseSubmit')
+        page.wait_for_selector('#licenseState:has-text("Licence active")')
+        assert page.inner_text('#licenseTotal')=='0 / 1' and not page.input_value('#licenseToken')
+        if os.getenv('WEREMOTE_SCREENSHOTS'):
+            page.screenshot(path='.build/visitor/license.png')
+        page.click('#licensePanel [data-close]')
+        assert activate(a,signed)==409
+        assert activate(a,issue('alpha',2))==204 and activate(a,signed)==409
+        listing=call('GET','/api/devices',a)[1]
+        assert listing['capacity']['revision']==2 and 'wr1.' not in json.dumps(listing)
+        assert call('GET','/api/devices',new_b)[1]['capacity']['status']=='default'
+        assert any(e['event']=='license_activated' for e in call('GET','/api/security',a)[1])
+        print('PASS: offline license, account permissions, organization isolation, UI import, renewal and rollback rejection')
         page.click('#networkAccess')
         page.wait_for_selector('#networkEnabled:enabled')
         page.check('#networkEnabled')
@@ -1624,6 +1722,10 @@ def check(folder, compose, env):
                         latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
                         assert latency and int(latency[1])>0
                         print('First frame with test source (ms):', latency[1])
+                        capacity=call('GET','/api/devices',a)[1]['capacity']
+                        assert capacity['used']==capacity['mine']==capacity['limit']==1
+                        status,limit=call('POST',control,a)
+                        assert status==409 and limit['X-WeRemote-Limit']=='quota_tenant'
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
                             page.click('#expand')
@@ -1816,11 +1918,18 @@ def check(folder, compose, env):
     print('PASS: network enforcement on active sessions, login, pending MFA, agents and tenant isolation')
     # Force the long-lived throttle to its threshold without flooding the service.
     sql("UPDATE signin_limits SET attempts=15")
-    compose('restart', 'weremote')
+    env['DIRECTORY_LICENSE_REQUIRED']='true'
     compose('up', '-d', '--wait', '--no-build')
     # Docker can reassign ephemeral ports after a restart.
     public, private = (int(compose('port','weremote',port).split(':')[-1]) for port in ('8443','8080'))
     assert any(d['alias']=='Accueil' and d['site']=='Lyon' for d in devices(a))
+    licensed=call('GET','/api/devices',a)[1]['capacity']
+    assert licensed['revision']==2 and licensed['status']=='licensed' and licensed['used']==0
+    unlicensed=call('GET','/api/devices',new_b)[1]['capacity']
+    assert unlicensed['status']=='required' and unlicensed['limit']==0
+    status,headers=call('POST','/api/devices/'+bravo[0]['id']+'/control',new_b)
+    assert status==409 and headers['X-WeRemote-Limit']=='quota_license'
+    print('PASS: persisted terms and mandatory licensing after restart, unlicensed users keep console access')
     if os.getenv('WEREMOTE_CONTROL_TEST'):
         events=call('GET','/api/history',a)[1]
         assert len(events)==1 and events[0]['operator']==address('alpha') and events[0]['ended'] and not events[0]['active']
@@ -1884,6 +1993,7 @@ if __name__ == '__main__':
             return subprocess.check_output([*base, *args], env=env, text=True).strip()
 
         try:
-            check(folder, docker, env)
+            with tempfile.TemporaryDirectory() as offline:
+                check(folder, docker, env, Path(offline))
         finally:
             docker('down', '--volumes')

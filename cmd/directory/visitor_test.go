@@ -22,7 +22,8 @@ func TestVisitorIsolation(t *testing.T) {
 	}
 	s.guests = true
 	s.slot = &controlSlot{}
-	d := directory{shared: s, pilot: s.slot, accounts: &authService{origin: origin}}
+	limits := sessionLimits{server: 10, visitors: 5}
+	d := directory{limits: limits, shared: s, pilot: s.slot, accounts: &authService{origin: origin}}
 	h := s.handler(d.admin(), d.public())
 	const outsider = "198.51.100.4:4412"
 	var cookie *http.Cookie
@@ -200,11 +201,14 @@ func TestVisitorRelay(t *testing.T) {
 	if permitted(outside) {
 		t.Fatal("idle relay")
 	}
-	s.slot.active.Store(&control{visitorIP: outside})
+	visitor := &control{id: "guest", visitorIP: outside}
+	visitor.ice.Username = "guest-user"
+	s.slot.relays.publish(visitor)
 	if !permitted(outside) || permitted("198.51.100.5") || permitted("192.0.2.1") {
 		t.Fatal("visitor relay scope")
 	}
-	s.slot.active.Store(&control{})
+	s.slot.relays.remove(visitor)
+	s.slot.relays.publish(&control{id: "managed"})
 	if permitted(outside) || !permitted("192.0.2.1") {
 		t.Fatal("managed relay scope")
 	}

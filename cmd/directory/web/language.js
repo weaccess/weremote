@@ -1,6 +1,30 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Licence et sessions": "License and sessions",
+  "Sessions de l’organisation": "Organization sessions",
+  "Mes sessions": "My sessions",
+  "Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.": "Each active session uses one slot. Pending invitations do not count. Lowering a limit allows ongoing sessions to finish.",
+  "Ouvrir la console dans un autre onglet": "Open the console in another tab",
+  "Activer une licence pour cette organisation": "Activate a license for this organization",
+  "Collez la licence signée ici": "Paste the signed license here",
+  "Activer la licence": "Activate license",
+  "Licence activée": "License activated",
+  "Licence refusée": "License rejected",
+  "Licence activée.": "License activated.",
+  "Limites du serveur": "Server limits",
+  "Licence active": "Active license",
+  "Licence requise": "License required",
+  "Licence expirée": "Expired license",
+  "Licence invalide": "Invalid license",
+  "Utilisez une révision plus récente.": "Use a newer revision.",
+  "Licence refusée. Vérifiez la signature, le domaine, l’organisation et la date.": "License rejected. Check the signature, domain, organization and date.",
+  "Valable jusqu’au": "Valid through",
+  "Le serveur a atteint sa limite de sessions. Réessayez plus tard.": "The server has reached its session limit. Try again later.",
+  "Toutes les places d’assistance sans compte sont occupées. Réessayez plus tard.": "All guest support slots are in use. Try again later.",
+  "Vous avez atteint votre limite de sessions simultanées.": "You have reached your concurrent session limit.",
+  "Toutes les places de votre organisation sont occupées.": "All of your organization’s session slots are in use.",
+  "Une licence valide est nécessaire pour démarrer une intervention. Contactez votre administrateur.": "A valid license is required to start a session. Contact your administrator.",
   "Accès réseau": "Network access",
   "Limitez l’accès à la console pour tous les membres de cette organisation, y compris les administrateurs et le propriétaire.": "Restrict console access for every member of this organization, including administrators and the owner.",
   "Votre adresse IP actuelle": "Your current IP address",
@@ -477,3 +501,12 @@ if(!french){
     for(const node of document.querySelectorAll('['+name+']')) node.setAttribute(name,t(node.getAttribute(name)));
   }
 }
+
+const limits={
+  "quota_server": "Le serveur a atteint sa limite de sessions. Réessayez plus tard.",
+  "quota_guest": "Toutes les places d’assistance sans compte sont occupées. Réessayez plus tard.",
+  "quota_user": "Vous avez atteint votre limite de sessions simultanées.",
+  "quota_tenant": "Toutes les places de votre organisation sont occupées.",
+  "quota_license": "Une licence valide est nécessaire pour démarrer une intervention. Contactez votre administrateur."
+};
+export const limitMessage=reason=>Object.hasOwn(limits,reason)?t(limits[reason]):'';

@@ -14,5 +14,10 @@
 !gateway/**
 !integrations/
 !integrations/**
+!internal/
+!internal/license/
+!internal/license/**
 
 **/*_test.go
+**/*.wrkey
+**/*.wrlicense

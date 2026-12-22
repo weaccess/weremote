@@ -1,4 +1,5 @@
-import {t,locale} from './language.js';
+import {licensePanel} from './license.js';
+import {t,locale,limitMessage} from './language.js';
 import {denied} from './networks.js';
 import {androidAssistance} from './android.js';
 import {authentication} from './auth.js';
@@ -203,8 +204,8 @@ $('guestForm').onsubmit=async e=>{
   const g=await api('guest','POST',{'X-WeRemote-Code':code});
   requesting=$('guestSubmit').disabled=false;
   if(!g || g.error) {
-    guestStatus(g?.error===429?'Trop de tentatives. Patientez une minute.':
-      g?.error===404?'Code incorrect, expiré ou déjà utilisé.':'Service indisponible.');
+    guestStatus(g?.limit || (g?.error===429?'Trop de tentatives. Patientez une minute.':
+      g?.error===404?'Code incorrect, expiré ou déjà utilisé.':'Service indisponible.'));
     input.focus();
     return;
   }
@@ -316,6 +317,7 @@ function logout() {
   clearRequest();
   generation++;
   account.reset();
+  licenses.reset();
   devices = [];
   fleet.reset();
   $('access').close();
@@ -340,6 +342,12 @@ async function api(path, method='GET', extra={}, body=undefined) {
       const blocked=res.headers.get('X-WeRemote-Denied')==='network';
       if (!$('directory').hidden) {logout();error(t(blocked?denied:'Session expirée. Reconnectez-vous.'));}
       if(blocked) $('loginError').textContent=t(denied);
+      return;
+    }
+    const limit=limitMessage(res.headers.get('X-WeRemote-Limit'));
+    if(limit){
+      if(path==='guest') return {error:res.status,limit};
+      error(limit);
       return;
     }
     if (!res.ok && (path==='guest'||path.startsWith('guest/'))) return {error:res.status};
@@ -426,6 +434,7 @@ async function refresh() {
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
   account.show(data.account,data.tenant);
+  licenses.show(data.capacity,data.account,data.tenant);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
   $('guestStart').hidden=!data.guests;
@@ -444,6 +453,7 @@ async function refresh() {
   $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();
 }
+const licenses=licensePanel(refresh);
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
 account.start();
 let invitationNumber=0,pendingPhone;

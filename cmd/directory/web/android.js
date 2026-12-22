@@ -1,4 +1,4 @@
-import {t} from './language.js';
+import {t,limitMessage} from './language.js';
 
 const $=id=>document.getElementById(id);
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -270,6 +270,7 @@ export function androidAssistance(onVisitorEnd=null){
       if(typeof data==='string'){
         const {state,id,peer}=JSON.parse(data);
         if(state==='unavailable') return finish('Téléphone indisponible. Actualisez la fiche et réessayez.');
+        if(limitMessage(state)) return finish(limitMessage(state));
         if(state==='busy') return finish('Une assistance est déjà en cours. Réessayez plus tard.');
         if(state==='expired') return finish('Délai expiré. Créez un nouveau code.');
         if(state==='waiting' && (code || guest) && !sessionID && /^[0-9a-f]{32}$/.test(id)){
