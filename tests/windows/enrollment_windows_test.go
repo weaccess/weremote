@@ -69,9 +69,41 @@ func TestNativeEnrollment(t *testing.T) {
 	var proof string
 	gui := ""
 	requestID := strings.Repeat("b", 32)
+	guestClosed := false
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/v1/guest/") {
+			if len(r.TLS.PeerCertificates) != 0 || r.Header.Get("X-WeRemote-Guest") != "1" || r.Method != "POST" || device != nil {
+				t.Error("guest must not use a device credential")
+				w.WriteHeader(403)
+				return
+			}
+			w.Header().Set("X-WeRemote-Organization", "test")
+			switch r.URL.Path {
+			case "/v1/guest/windows":
+				w.Header().Set("X-WeRemote-Grant", strings.Repeat("a", 64))
+				w.Header().Set("X-WeRemote-Code", "045678901")
+				w.Header().Set("X-WeRemote-Request", requestID)
+			case "/v1/guest/status", "/v1/guest/end":
+				if r.Header.Get("X-WeRemote-Grant") != strings.Repeat("a", 64) || r.Header.Get("X-WeRemote-Request") != requestID {
+					t.Error("guest request not bound")
+				}
+				guestClosed = r.URL.Path == "/v1/guest/end"
+				w.Header().Set("X-WeRemote-State", "pending")
+				w.Header().Set("X-WeRemote-Operator", "support@example.org")
+			default:
+				t.Error("guest started sharing without approval")
+				w.WriteHeader(403)
+				return
+			}
+			w.WriteHeader(204)
+			return
+		}
+		if len(r.TLS.PeerCertificates) == 0 {
+			w.WriteHeader(401)
+			return
+		}
 		cert := r.TLS.PeerCertificates[0]
 		body, _ := io.ReadAll(r.Body)
 		t.Log(r.Method, r.URL.Path, len(body))
@@ -162,7 +194,7 @@ func TestNativeEnrollment(t *testing.T) {
 		}
 		w.WriteHeader(403)
 	}))
-	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, ClientAuth: tls.RequireAnyClientCert}
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, ClientAuth: tls.RequestClientCert}
 	server.StartTLS()
 	defer server.Close()
 	run := func(success bool, args ...string) {
@@ -193,6 +225,9 @@ func TestNativeEnrollment(t *testing.T) {
 	run(true, "forget")
 	mu.Lock()
 	defer mu.Unlock()
+	if !guestClosed {
+		t.Fatal("guest offer not withdrawn")
+	}
 	if !upgraded {
 		t.Fatal("no approved WebSocket connection")
 	}

@@ -125,6 +125,24 @@ def dialog(register):
                 assert startup() is None
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
             fill(6101, sys.argv[2])
+            # Guest code and refusal use no profile and no remote screen.
+            assert user.PostMessageW(item(6129), 0xF5, 0, 0)
+            def guest():
+                return user.FindWindowExW(None, None, '#32770', 'WeRemote · Assistance ponctuelle')
+            wait(guest, 'guest dialog')
+            def gi(control):
+                return user.GetDlgItem(guest(), control)
+            def label(control):
+                buf = c.create_unicode_buffer(256)
+                user.SendMessageW(gi(control), 0x0D, len(buf), c.addressof(buf))
+                return buf.value
+            user.SendMessageW(gi(6107), 0xF5, 0, 0)
+            wait(lambda: label(6118).replace(' ', '')=='045678901', 'guest code '+label(6105))
+            wait(lambda: 'support@example.org' in label(6105), 'identity before consent')
+            assert not label(6118)
+            user.SendMessageW(gi(2), 0xF5, 0, 0)
+            wait(lambda: not guest(), 'guest refused')
+            assert visible(6102)
             fill(6102, 'a' * 64)
             click(6103)
             wait(lambda: visible(6122), 'enrollment')
