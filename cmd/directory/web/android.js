@@ -255,7 +255,7 @@ export function androidAssistance(){
         if(state==='waiting' && code && !sessionID && /^[0-9a-f]{32}$/.test(id)){
           sessionID=id;
           if(device){
-            return status('Demande envoyée. Gardez WeRemote ouvert sur le téléphone.');
+            return status('Demande envoyée. Sur le téléphone, ouvrez la notification ou WeRemote pour répondre.');
           }
           $('androidCode').textContent=code.match(/.{3}/g).join(' ');
           code='';

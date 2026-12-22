@@ -1,7 +1,9 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -103,4 +105,43 @@ func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string
 	if !internal(w, rows.Err()) {
 		reply(w, records)
 	}
+}
+
+// A separate operation after revocation. Lock the exact tenant/device pair
+// before deleting its intervention history and enrollment in one transaction.
+func (d directory) deleteDevice(w http.ResponseWriter, r *http.Request, tenant string) {
+	ctx := r.Context()
+	tx, err := d.db.BeginTx(ctx, nil)
+	if internal(w, err) {
+		return
+	}
+	defer tx.Rollback()
+	if err = authorizeTx(tx, r, tenant); errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if internal(w, err) {
+		return
+	}
+	var id string
+	err = tx.QueryRowContext(ctx, `SELECT id FROM devices
+		WHERE tenant=$1 AND id=$2 AND revoked IS NOT NULL AND NOT locked_access FOR UPDATE`,
+		tenant, r.PathValue("id")).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if internal(w, err) {
+		return
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM connections WHERE tenant=$1 AND device=$2", tenant, id)
+	if internal(w, err) {
+		return
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM devices WHERE tenant=$1 AND id=$2 AND revoked IS NOT NULL", tenant, id)
+	if internal(w, err) || internal(w, tx.Commit()) {
+		return
+	}
+	d.audit(current(r).ID, "device_deleted", peerIP(r))
+	w.WriteHeader(http.StatusNoContent)
 }

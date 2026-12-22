@@ -1,6 +1,6 @@
 # Pilote Windows x64 avec service
 
-Le MSI installe le même client que le téléchargement portable sous `%ProgramFiles%\WeRemote`, un raccourci **WeRemote** et le service **WeRemoteLock**. Le service démarre avec Windows, avec l’accès désactivé. L’activation est réservée à l’administrateur local. Le pilote vise une session utilisateur déjà ouverte sur la console physique et verrouillée avec **Windows + L**.
+Le MSI installe le même client que le téléchargement portable sous `%ProgramFiles%\WeRemote`, des raccourcis **WeRemote** sur le bureau et dans le menu Démarrer et le service **WeRemoteLock**. Le service démarre avec Windows, avec l’accès désactivé. L’activation est réservée à l’administrateur local. Le pilote vise une session utilisateur déjà ouverte sur la console physique et verrouillée avec **Windows + L**.
 
 Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le panneau utilisateur garde son certificat et associe la clé locale du service à sa fiche. Le service fonctionne sous LocalSystem pour l’écran verrouillé. Le partage du bureau reprend dans le panneau utilisateur avec ses droits habituels. Le son et le presse-papiers restent désactivés pour cette prise en main par mot de passe.
 
@@ -8,7 +8,7 @@ Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le p
 
 Mettre à jour le contrôleur, puis le client MSI. Les postes déjà inscrits conservent leur fiche ordinaire et leurs affectations. L’ancienne invitation spéciale et les identités dédiées au verrouillage sont hors service. Ces anciennes fiches sont exclues de la liste sans effacer leur historique ni fusionner des postes sur leur nom Windows. Une ancienne inscription de service seule ne suffit pas pour autoriser le bureau. Inscrire le profil utilisateur dans ce cas.
 
-Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51069885169) est basé sur TailRemote **2.4.0**, révision WeRemote **a74a5c23**, MSI **2.4.22**. Voir les [empreintes](../cmd/directory/web/windows.json).
+Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51098521157) est basé sur TailRemote **2.4.0**, révision WeRemote **4af257b0**, MSI **2.4.24**. Voir les [empreintes](../cmd/directory/web/windows.json).
 
 ## Essai sur WIN10-TEST
 
@@ -25,11 +25,22 @@ Get-ItemPropertyValue 'HKLM:\Software\WeRemote\Lock' Enabled
 
 Le service doit être en cours d’exécution et la valeur doit être **0**. Si la politique Windows bloque l’installation, attendre une version signée. Conserver les protections du poste.
 
-4. Ouvrir **WeRemote** depuis le menu Démarrer avec le même profil Windows. Vérifier la fiche habituelle et réactiver le lancement à l’ouverture de session si souhaité.
+4. Ouvrir **WeRemote** depuis le bureau ou le menu Démarrer avec le même profil Windows. Vérifier la fiche habituelle et réactiver le lancement à l’ouverture de session si souhaité.
 5. Pour un PC neuf, utiliser **Ajouter un poste** une seule fois puis l’inscrire dans WeRemote. Pour un poste existant, réutiliser sa fiche. Partage arrêté, configurer le mot de passe permanent du poste si nécessaire. Choisir un secret distinct des identifiants Windows.
 6. Cocher **Déverr. à distance**, valider l’élévation Windows et vérifier l’adresse du contrôleur avant de confirmer l’association. Activer la disponibilité WeRemote. Vérifier la mention **Déverrouillage activé** dans la fiche. Le panneau peut rester réduit dans la zone de notification. Une sortie complète ou le retrait de disponibilité interrompt l’accès.
 7. Terminer tout partage et verrouiller le PC avec **Windows + L**. Depuis un autre appareil, se connecter à la console avec le compte propriétaire, par mot de passe et second facteur. Dans les cinq minutes, ouvrir la fiche habituelle marquée **Écran verrouillé** et choisir **Mot de passe**. Saisir le mot de passe WeRemote.
 8. Utiliser un compte Windows de test. Vérifier que Windows demande toujours ses propres identifiants. Le même lecteur doit afficher le bureau après une courte interruption, sans autre action dans la console, y compris en plein écran. Vérifier le bouton **Retirer** sur le PC et la présence d’une seule intervention dans l’historique.
+
+## Rouvrir le client ou réinscrire un poste révoqué
+
+Pour rouvrir le panneau avec **Windows + R**, saisir `"%ProgramFiles%\WeRemote\TailRemote.exe" --weremote`. Le service Windows assure le déverrouillage. Le panneau s’ouvre dans la session de l’utilisateur.
+
+Réinstaller le MSI conserve l’inscription du profil Windows. Après une révocation, utiliser le même compte Windows et procéder ainsi.
+
+1. Terminer l’intervention et désactiver la disponibilité. Si le service est associé à ce profil, décocher **Déverr. à distance** et confirmer la désactivation avec les droits administrateur.
+2. Cliquer sur **Réinitialiser…** et confirmer. Le client retire la clé locale, le certificat, l’autorisation liée au mot de passe permanent et la reprise automatique de disponibilité. Les autres profils Windows restent inchangés.
+3. Dans la console, révoquer l’ancienne fiche si nécessaire. Sa suppression définitive est facultative.
+4. Dans **Ajouter un poste**, générer une nouvelle invitation Windows. Vérifier le serveur dans le panneau, saisir le nouveau code et inscrire le poste. Configurer à nouveau le mot de passe et le déverrouillage si souhaité.
 
 ### Conditions de reprise automatique
 

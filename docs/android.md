@@ -4,7 +4,7 @@
 
 ## Mettre à jour la console et le téléphone
 
-La version 0.3.1 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
+La version 0.4.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
 cd /srv/weremote
@@ -24,33 +24,39 @@ Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port s
 
 Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinateur avec vérification SHA-256. Déplier **Serveur et empreinte** pour comparer l’empreinte au fichier reçu sur le téléphone. Si l’appareil photo ne lit pas les QR codes, transférer le fichier par un canal de confiance.
 
-**Pour les tests internes**, si le pilote 0.3.0 était inscrit, retirer sa fiche avant de le désinstaller et d’installer le pilote 0.3.1. La désinstallation efface la clé de l’appareil. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
+**Pour les tests internes**, si un pilote précédent était inscrit, retirer sa fiche avant de le désinstaller et d’installer le pilote 0.4.0. La désinstallation efface la clé de l’appareil. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
 
 ## Inscrire un téléphone
 
 1. Dans **Ajouter un poste**, choisir **Android 8.0+**, ou cliquer sur **Déploiement → Android → Inscrire un téléphone**. Saisir si besoin un alias, un site et un groupe. Cliquer sur **Générer le code**.
 2. Le client ouvre **WeRemote Assistance → Scanner un QR code** et autorise la caméra. Sans caméra, saisir le code de la forme `WR-XXXX-XXXX-XXXX-XXXX` et toucher **Vérifier le code**. Le QR contient uniquement le même code. Le traiter comme un secret, sans capture ni copie dans un ticket.
 3. Le client vérifie l’organisation, l’adresse du demandeur et l’alias, puis choisit **Inscrire**. L’invitation est à usage unique et expire après dix minutes ou à la fermeture de la session Web du demandeur. Fermer uniquement la boîte de dialogue ne révoque pas le code.
-4. La console masque le QR et affiche la fiche. Le téléphone indique **En ligne**. Garder l’application ouverte pendant l’attente. Dans la confirmation ou dans la fiche de l’annuaire, cliquer sur **Se connecter**.
+4. La console masque le QR et affiche la fiche. Le téléphone indique **En ligne**. Choisir **Activer** pour recevoir les demandes en arrière-plan et autoriser les notifications Android. Dans la confirmation ou dans la fiche de l’annuaire, cliquer sur **Se connecter**.
 5. Le téléphone reçoit la demande en général sous cinq secondes. Il doit la recevoir sous 45 secondes. Le client dispose ensuite de deux minutes pour autoriser le partage. **L’inscription seule ne permet ni image ni geste.**
 
-La présence est renouvelée toutes les cinq secondes au premier plan. Une fois l’application fermée hors partage, la disponibilité expire sous vingt secondes, auxquelles peut s’ajouter le délai d’actualisation de la console. Rouvrir l’application suffit pour les interventions suivantes. Aucun service d’attente au démarrage et aucun accès sans accord.
+### Recevoir les demandes en arrière-plan
+
+Le téléphone inscrit propose cette option au premier contact avec l’annuaire. Elle reste ensuite disponible avec **Activer les demandes en arrière-plan**. Une notification **WeRemote · Disponible** indique que le service écoute. Le client peut réduire la fenêtre ou la balayer depuis les applications récentes. Chaque demande déclenche une notification avec **Examiner** et **Refuser**. **Examiner** ouvre la vérification de l’interlocuteur. Aucun partage d’écran ne commence avant l’accord du client et la confirmation Android.
+
+La notification permanente et l’application permettent de désactiver l’arrière-plan. Le téléphone reste alors disponible tant que l’application est au premier plan. La présence est renouvelée toutes les cinq secondes et expire sous vingt secondes en l’absence de renouvellement. Le mode d’économie d’énergie, la veille profonde, certaines surcouches et les restrictions de notifications peuvent retarder ou interrompre la réception. Après un redémarrage ou un arrêt forcé, rouvrir WeRemote. Une session interrompue exige toujours un nouvel accord.
+
+Le [service de disponibilité](../android/app/src/main/java/pro/weaccess/assist/AvailabilityService.java) reste distinct du service de capture. Depuis Android 14 il utilise le type de service de premier plan `specialUse` pour la réception de demandes sur un annuaire auto-hébergé. Vérifier la déclaration et son acceptation par Google Play avant toute diffusion sur le magasin.
 
 Pour dissocier le téléphone, choisir **Retirer ce téléphone** dans l’application connectée, ou révoquer sa fiche dans la console. La révocation est contrôlée pendant le partage, toutes les cinq secondes. Après une réinstallation, une perte du téléphone ou un changement du pilote vers la version de diffusion, révoquer l’ancienne fiche avant toute nouvelle inscription. L’inscription est valable au maximum un an et dans la limite de la validité du certificat.
 
 ## Assistance ponctuelle sans inscription
 
-Mettre à jour la console et le téléphone vers la version 0.3.1 pour utiliser les codes courts. Pour dépanner un téléphone non inscrit, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
+Pour dépanner un téléphone non inscrit, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
 
 ## Quand Android demande-t-il les autorisations ?
 
 - **Caméra** — au premier clic sur **Scanner un QR code**. Après un refus, la saisie manuelle reste disponible. Si Android ne propose plus la demande, ouvrir **Paramètres → Applications → WeRemote Assistance → Autorisations → Appareil photo**.
-- **Notifications** — à la réception de la demande d’assistance sous Android 13 ou ultérieur. Si elles sont bloquées, le bouton de partage propose d’ouvrir les réglages. Elles permettent au client d’arrêter le partage.
+- **Notifications** — à l’activation de l’arrière-plan ou à la première demande d’assistance sous Android 13 ou ultérieur. Si elles sont bloquées, le bouton de partage propose d’ouvrir les réglages. Elles permettent au client d’arrêter le partage.
 - **Capture d’écran** — après confirmation du partage par le client, à chaque session. L’accessibilité est facultative et s’active manuellement pour les gestes dans l’application choisie.
 
 ## Partager et arrêter
 
-Le client vérifie l’identité de l’opérateur, masque ses notifications privées et ferme les applications sensibles. Pour un premier essai, laisser les gestes décochés. Il autorise les notifications, appuie sur **Partager mon écran**, confirme dans WeRemote puis dans la fenêtre Android. Les écrans protégés peuvent apparaître en noir. L’arrêt est disponible dans la notification et via **Terminer l’assistance** dans la console.
+Le client vérifie l’identité de l’opérateur, masque ses notifications privées et ferme les applications sensibles. Pour un premier essai, laisser les gestes décochés. Il autorise les notifications, appuie sur **Partager mon écran**, confirme dans WeRemote puis dans la fenêtre Android. Pendant le partage, la console peut afficher la vue **WeRemote · Partage en cours**. Les codes et les détails du compte restent masqués. Les écrans protégés par Android ou une autre application peuvent toujours apparaître en noir. Fermer la fenêtre Android laisse le partage autorisé en cours. L’arrêt reste disponible dans la notification, avec **Arrêter le partage** dans l’application et avec **Terminer l’assistance** dans la console.
 
 ### Autoriser les gestes pour une session
 
@@ -70,11 +76,11 @@ La console privilégie **H.265** en mode automatique si WebCodecs annonce le dé
 
 La ligne au-dessus de l’écran affiche le codec utilisé, le type d’encodeur du téléphone, la résolution et le débit cible. Sous Android 8 et 9, le type d’encodeur est estimé d’après son nom. À partir d’Android 10, il est signalé par Android. La disponibilité du H.265 côté navigateur dépend aussi du système, du GPU et de ses pilotes.
 
-MediaCodec reçoit directement la surface capturée. La cible est de 30 images/s pendant le mouvement, avec un grand côté limité à 1 280 pixels. La cadence réelle dépend de l’encodeur et du contenu. Le débit démarre à 1,6 Mbit/s et évolue entre 350 kbit/s et 4 Mbit/s selon la file d’envoi, le délai de retour des images décodées et la charge du décodeur. Si l’encodeur refuse les changements, la console signale un débit fixe. La cible affichée peut différer du débit mesuré. Comparer un défilement en Wi-Fi et sur réseau mobile.
+MediaCodec reçoit directement la surface capturée. La cible est de 30 images/s pendant le mouvement, avec un grand côté allant jusqu’à 1 920 pixels sur encodeur matériel, dans la limite de 1 920 × 1 080 pixels au total. Le profil de repli et les encodeurs logiciels sont limités à 1 280 pixels sur le grand côté. L’encodeur demande une image clé supplémentaire environ 1,2 seconde après son démarrage si la liaison le permet. La cadence réelle dépend de l’encodeur et du contenu. Le débit démarre à 3,2 Mbit/s et évolue entre 350 kbit/s et 4 Mbit/s selon la file d’envoi, le délai de retour des images décodées et la charge du décodeur. Si l’encodeur refuse les changements, la console signale un débit fixe. La cible affichée peut différer du débit mesuré. Comparer un défilement en Wi-Fi et sur réseau mobile.
 
 ## Signer la version de diffusion
 
-L’[archive de diffusion](../android/distribution/unsigned.json) provient de la même [compilation 0.3.1](https://github.com/weaccess/weremote/actions/runs/51091613839) que le pilote. Elle contient un APK non signé et non débogable. La clé de signature de l’éditeur est indépendante des clés créées par chaque téléphone. Elle reste sur un poste de signature de confiance, hors du dépôt, du VPS et de la CI.
+L’[archive de diffusion](../android/distribution/unsigned.json) provient de la même [compilation 0.4.0](https://github.com/weaccess/weremote/actions/runs/51099392894) que le pilote. Elle contient un APK non signé et non débogable. La clé de signature de l’éditeur est indépendante des clés créées par chaque téléphone. Elle reste sur un poste de signature de confiance, hors du dépôt, du VPS et de la CI.
 
 Sur un poste Linux de confiance avec une copie vérifiée du dépôt, installer Python 3, le JDK et les outils Android. Si l’organisation possède déjà une clé pour `pro.weaccess.assist`, la réutiliser. Sinon, **une seule fois**, créer la clé et sauvegarder le fichier et son mot de passe séparément, dans des emplacements protégés. Les mots de passe sont demandés de manière interactive.
 
@@ -95,7 +101,7 @@ python3 integrations/android/sign_release.py "$HOME/.weremote-signing/android.p1
 
 Le [script](../integrations/android/sign_release.py) vérifie l’archive, l’identifiant, l’hôte et le code compilé avant la signature. Il lance ensuite `apksigner verify`. Conserver l’empreinte du **certificat de signature** pour comparaison aux futures versions. La dernière ligne `DIRECTORY_ANDROID_SHA256=…` contient l’empreinte du **fichier APK**, différente à chaque livraison.
 
-Sur le VPS, créer le répertoire de diffusion. Depuis le poste de signature, transférer uniquement le fichier `.android-release/WeRemote-Assistance-0.3.1.apk` vers ce répertoire via un canal authentifié. Ne jamais envoyer le fichier PKCS12.
+Sur le VPS, créer le répertoire de diffusion. Depuis le poste de signature, transférer uniquement le fichier `.android-release/WeRemote-Assistance-0.4.0.apk` vers ce répertoire via un canal authentifié. Ne jamais envoyer le fichier PKCS12.
 
 ```sh
 cd /srv/weremote
@@ -107,8 +113,8 @@ Après transfert, vérifier les droits pour l’UID 10001 du conteneur et compar
 ```sh
 cd /srv/weremote
 chmod 755 .android-release
-chmod 644 .android-release/WeRemote-Assistance-0.3.1.apk
-sha256sum .android-release/WeRemote-Assistance-0.3.1.apk
+chmod 644 .android-release/WeRemote-Assistance-0.4.0.apk
+sha256sum .android-release/WeRemote-Assistance-0.4.0.apk
 nano .env.directory
 ./directory.sh start
 ./directory.sh status
@@ -118,10 +124,10 @@ Avec cette variable, Compose monte le répertoire en lecture seule. Le contrôle
 
 ## Limites et validation avant diffusion
 
-- Le contrôleur accepte une intervention active à la fois, Windows et Android confondus, toutes organisations confondues. Une session Android dure au maximum 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture de la fenêtre d’assistance entraînent un arrêt. Refaire une demande depuis la fiche.
+- Le contrôleur accepte une intervention active à la fois, Windows et Android confondus, toutes organisations confondues. Une session Android dure au maximum 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture du lecteur dans la console entraînent un arrêt. Refaire une demande depuis la fiche.
 - Le navigateur doit prendre en charge H.264 via WebCodecs. Un réseau lent peut retarder le flux WSS sur TCP. Les gestes associés à une image trop ancienne sont ignorés.
 - L’APK est en français. La console suit la langue du navigateur en français ou en anglais. Le service d’accessibilité dépend de la version Android, du constructeur, du mode d’installation et des règles du parc.
-- La CI sur **émulateurs Android 8 et 15** vérifie le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
+- La CI sur **émulateurs Android 8 et 15** vérifie le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité. **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, les gestes, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit.
 - Garder la console sur des réseaux d’administration restreints, appliquer les correctifs du système et tester la restauration de la base. Faire revoir les autorisations, les données personnelles et le canal de distribution. Examiner les [conditions Google Play](https://support.google.com/googleplay/android-developer/answer/10964491) avant une publication. Android 8 est une cible de compatibilité ancienne. Privilégier des appareils encore maintenus.
 
 ## Fonctionnement et vérifications

@@ -175,7 +175,8 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>
       ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+t('Modifier la fiche')+'</button>':''}
       ${join && !d.android && !d.lockedAccess?'<button class="side-button request" '+disabled+'>'+icon('shield')+t('Test d’accord')+'</button>':''}
-      ${!inactive(d)?'<button class="side-button danger">'+t('Révoquer le poste')+'</button>':''}`;
+      ${d.state==='revoked'?'<button class="side-button danger removeDevice">'+t('Supprimer définitivement')+'</button>':
+        '<button class="side-button danger revoke">'+t('Révoquer le poste')+'</button>'}`;
     bindFavorite(panel,d);
     bindConnect(panel,d);
     $('dismiss').onclick=()=>select(null);
@@ -185,7 +186,16 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     bind('password',()=>password(d));
     bind('cancel',()=>cancel(d));
     bind('request',el=>{if(mobile.matches) select(null);request(d,el);});
-    bind('danger',async()=>{
+    bind('removeDevice',async el=>{
+      if(!confirm(t('Supprimer définitivement la fiche de ')+title(d)+' ('+d.id+')'+t(' dans ')+$('org').textContent+
+          t(' ?')+'\n\n'+t('Son historique d’interventions sera également effacé. Cette action est irréversible.'))) return;
+      el.disabled=true;
+      if(await api('devices/'+d.id,'DELETE')) {
+        select(null);
+        await refresh();
+      } else el.disabled=false;
+    });
+    bind('revoke',async()=>{
       if(!confirm(t('Révoquer définitivement ')+d.name+' ('+d.id+')'+t(' dans ')+$('org').textContent+t(' ?'))) return;
       if(await api('devices/'+d.id+'/revoke','POST')) await refresh();
     });

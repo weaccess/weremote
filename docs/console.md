@@ -12,6 +12,12 @@ Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la
 - **Sessions actives** liste les demandes et accords en cours. **Historique** montre les 100 dernières ouvertures du relais pour l’organisation, ou pour le poste depuis **Dernières interventions**. Chaque ligne commence à l’ouverture du relais, avant la première image. Une interruption brutale du contrôleur peut laisser une fin inconnue. Cet historique débute avec cette version. Les heures de début et de fin sont conservées en base sans purge automatique. Aucun contenu du bureau ni du presse-papiers n’est archivé.
 - Chaque nouvelle intervention indique l’identifiant du compte utilisé. Les anciennes lignes restent sans identifiant. Le contrôleur accepte une seule prise en main simultanée.
 
+## Révoquer et supprimer un poste
+
+**Révoquer le poste** interrompt son accès et conserve sa fiche. Depuis **Inactifs**, sélectionner la fiche révoquée, choisir **Supprimer définitivement** et confirmer pour effacer aussi ses interventions. L’action est irréversible et réservée aux administrateurs de l’organisation. Le journal de sécurité enregistre l’auteur et la date de la suppression, sans les données de la fiche.
+
+Pour [réinscrire un PC Windows](windows-service.md#rouvrir-le-client-ou-réinscrire-un-poste-révoqué), réinitialiser son inscription dans l’application et utiliser une nouvelle invitation. La suppression de la fiche côté serveur reste facultative.
+
 ## Ajouter un poste
 
 1. Vérifier l’organisation affichée puis choisir **Ajouter un poste**. Renseigner les champs facultatifs **Alias**, **Site** et **Groupe**. Le filtre de site préremplit le site. Les suggestions de groupe suivent le site saisi. Changer de site efface le groupe pour éviter une affectation involontaire. Les nouveaux noms sont acceptés.

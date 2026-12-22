@@ -169,6 +169,7 @@ func (d directory) admin() http.Handler {
 	}
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
+	mux.HandleFunc("DELETE /api/devices/{id}", auth(d.deleteDevice))
 	mux.HandleFunc("GET /api/history", auth(d.history))
 	mux.HandleFunc("POST /api/android-invitations", auth(d.phoneInvitation))
 	mux.HandleFunc("GET /android/assist", auth(d.androidOperator))

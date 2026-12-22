@@ -229,7 +229,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.3.1'
+    assert page.text_content('#apkVersion')=='0.4.0'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -289,7 +289,7 @@ def check_android(page, public, tls, call, a):
             if scenario=='view':
                 assert peer['hevc'] is False
             else:
-                assert peer['hevc']==page.evaluate("VideoDecoder.isConfigSupported({codec:'hvc1.1.6.L93.B0',optimizeForLatency:true}).then(c=>c.supported).catch(()=>false)")
+                assert peer['hevc']==page.evaluate("VideoDecoder.isConfigSupported({codec:'hvc1.1.6.L120.B0',optimizeForLatency:true}).then(c=>c.supported).catch(()=>false)")
             def packet(index,flags,unit,codec=4):
                 header=struct.pack('>BBBI',int(mode=='touch'),codec,flags,1600000)
                 return channel(b'frames').encrypt(nonce(index),header+unit,None)
@@ -502,10 +502,12 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         ws.send('view')
         prk=hmac.digest(invitation['id'].encode(),code,'sha256')
         cipher=AESGCM(hmac.digest(prk,b'WeRemote Android v2 frames\x01','sha256'))
-        first=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=blue:size=208x304:rate=30',
+        first=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=blue:size=864x1920:rate=30',
             '-frames:v','1','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency','-f','h264','-'])
-        ws.send(cipher.encrypt((1).to_bytes(12,'big'),struct.pack('>BBBI',0,4,3,1600000)+first,None))
+        ws.send(cipher.encrypt((1).to_bytes(12,'big'),struct.pack('>BBBI',0,4,3,3200000)+first,None))
         page.wait_for_selector('#androidScreen:visible')
+        assert page.eval_on_selector('#androidScreen','c=>[c.width,c.height]')==[864,1920]
+        assert '3200' in page.inner_text('#androidStats')
         assert len(ws.recv(timeout=3))==25
         assert call('GET','/api/history',admin)[1][0]['active']
         assert call('POST','/api/devices/'+device+'/revoke',admin)[0]==204
@@ -516,7 +518,8 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
             pass
     assert ready()[0]==410
     assert call('GET','/api/devices',admin)[1]['devices'][0]['state']=='revoked'
-    page.close()
+    page.reload()
+    page.wait_for_selector('#panel .removeDevice:visible')
     def invitation_proof():
         status, invite=call('POST','/api/android-invitations',admin)
         assert status==200
@@ -526,6 +529,22 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     # Revoked certificate cannot be re-used or consume another invitation.
     token=invitation_proof()
     assert call('POST','/v1/android/enroll',token,5,b'Android-old')[0]==409
+    # Declining leaves the revoked record and its history intact.
+    assert call('DELETE','/api/devices/'+device,other)[0]==404
+    page.once('dialog',lambda dialog:dialog.dismiss())
+    page.click('#panel .removeDevice')
+    assert call('GET','/api/history',admin)[1] and call('GET','/api/devices',admin)[1]['devices']
+    prompts=[]
+    page.once('dialog',lambda dialog:(prompts.append(dialog.message),dialog.accept()))
+    page.click('#panel .removeDevice')
+    page.wait_for_selector('#empty:visible')
+    assert 'historique' in prompts[0] and 'irréversible' in prompts[0]
+    assert not call('GET','/api/devices',admin)[1]['devices']
+    assert not call('GET','/api/history',admin)[1]
+    assert any(e['event']=='device_deleted' for e in call('GET','/api/security',admin)[1])
+    assert call('DELETE','/api/devices/'+device,admin)[0]==404 and ready()[0]==410
+    page.close()
+    print('PASS: confirmed permanent deletion of revoked phone and history, cross-tenant refusal and audit')
     assert call('POST','/v1/android/enroll',token,6,b'Android-new')[0]==200
     assert call('POST','/v1/android/ready',client=6,body=pub)[0]==200
     assert call('POST','/v1/android/unlink',client=6)[0]==204
@@ -893,6 +912,8 @@ def check(folder, compose, env):
     assert call('POST','/api/invitations',tech)[0]==403
     assert call('PATCH',path,tech,body=change)[0]==403
     assert call('POST',path+'/revoke',tech)[0]==403
+    assert call('DELETE',path,tech)[0]==403
+    assert call('DELETE',path,a)[0]==404
     assert call('GET','/api/team',tech)[0]==403
     assert call('GET','/api/android-package',tech)[0]==403
     assert call('POST','/api/android-package/qr',tech)[0]==403
@@ -1484,6 +1505,13 @@ def check(folder, compose, env):
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204
+    revoked_path='/api/devices/'+alpha[0]['id']
+    assert call('DELETE',revoked_path,new_b)[0]==404
+    assert call('DELETE',revoked_path,a)[0]==204
+    assert call('DELETE',revoked_path,a)[0]==404
+    assert not call('GET','/api/history',a)[1] and len(devices(a))==1 and devices(a)[0]['id']==registered['id']
+    assert presence(winner)==403 and presence(other)==204
+    print('PASS: revoked Windows record erased, old certificate refused and other devices unaffected')
     assert auth('login',email=address('bravo'),password=updated)[0]==429
     assert any(e['event']=='password_reset' for e in call('GET','/api/security',new_b)[1])
     print('PASS: persistent sign-in limit and security log after restart')
