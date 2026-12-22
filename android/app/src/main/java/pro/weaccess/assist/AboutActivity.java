@@ -73,7 +73,7 @@ public final class AboutActivity extends Activity {
             line("Demander de l’aide",27,INK,true);
             line("L’assistance ponctuelle fonctionne sans compte et sans inscription du téléphone.",16,BODY,false);
             card("1   Contactez votre support","Demandez un code invité dans WeRemote. Donnez les neuf chiffres uniquement au support que vous avez contacté.");
-            card("2   Vérifiez la demande","Contrôlez le nom de l’organisation et l’identité de l’interlocuteur. Vous pouvez refuser sans partager votre écran.");
+            card("2   Vérifiez la demande","Vérifiez l’adresse e-mail du technicien avec lui. Vous pouvez refuser sans partager votre écran.");
             card("3   Gardez la main","Commencez en lecture seule. Le support peut indiquer une zone à regarder. Arrêtez la session depuis la notification.");
             button("Mes données et mes choix",()->startActivity(new Intent(this,AboutActivity.class).putExtra("privacy",true)));
         } else {
