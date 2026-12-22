@@ -14,6 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.view.Gravity;
+import android.view.inputmethod.InputMethodManager;
 import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
@@ -30,7 +35,9 @@ public final class SupportActivity extends Activity {
     private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43, BACKGROUND_PERMISSION=44;
     private ScrollView page, livePage;
     private LinearLayout onAir;
-    private Button scan,unlink,availability,guideButton,learn;
+    private boolean manualExpanded;
+    private TextView serverLabel;
+    private Button scan,manual,unlink,availability,guideButton,learn;
     private AlertDialog operatorDialog;
     private LinearLayout body;
     private TextView status, help;
@@ -66,6 +73,26 @@ public final class SupportActivity extends Activity {
         b.setFilterTouchesWhenObscured(true);
         b.setOnClickListener(v->action.run());
         return b;
+    }
+    private void styleAction(Button b,int background,int foreground) {
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(background);
+        shape.setCornerRadius(dp(16));
+        b.setBackgroundTintList(null);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x27000000),shape,null));
+        b.setTextColor(foreground);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        b.setMinHeight(dp(52));
+        b.setPadding(dp(16),dp(12),dp(16),dp(12));
+    }
+    private void showManual(boolean show) {
+        manualExpanded=show;
+        if (!show) {
+            body.requestFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(body.getWindowToken(),0);
+        }
+        directory.render();
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -131,12 +158,32 @@ public final class SupportActivity extends Activity {
         livePage.setVisibility(View.GONE);
         root.addView(livePage);
         setContentView(root);
-        int blue=Color.rgb(30,83,194);
-        text("WeRemote",18,true).setTextColor(blue);
+        int blue=0xff2455cc;
+        TextView brand=text("WeRemote",19,true);
+        brand.setTextColor(blue);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        brand.setCompoundDrawablesWithIntrinsicBounds(R.drawable.mark,0,0,0);
+        brand.setCompoundDrawablePadding(dp(10));
         text("Assistance Android",28,true);
-        text("Uniquement si vous avez demandé de l’aide. Fermez vos applications sensibles et masquez les notifications privées.",16,false);
+        text("Continuez uniquement si vous avez demandé de l’aide. Votre écran reste privé jusqu’à votre accord.",16,false)
+            .setTextColor(0xff415572);
         directory=PhoneDirectory.get(this);
+        scan=button("Scanner un QR code",blue,this::scan);
+        styleAction(scan,blue,Color.WHITE);
+        scan.setTextSize(20);
+        scan.setTypeface(Typeface.DEFAULT_BOLD);
+        scan.setCompoundDrawablesWithIntrinsicBounds(0,R.drawable.scan_qr,0,0);
+        scan.setCompoundDrawablePadding(dp(10));
+        scan.setMinHeight(dp(122));
+        status=text("",16,true);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        manual=button("Saisie manuelle",blue,()->showManual(!manualExpanded));
+        styleAction(manual,0xffe5edff,0xff1a45a1);
+        manual.setTextSize(16);
+        serverLabel=text("Adresse du serveur HTTPS",14,true);
         server=add(new EditText(this));
+        server.setId(View.generateViewId());
+        serverLabel.setLabelFor(server.getId());
         server.setHint("Serveur HTTPS · nom DNS");
         server.setSingleLine();
         server.setTextSize(15);
@@ -144,17 +191,17 @@ public final class SupportActivity extends Activity {
         server.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         server.setSaveEnabled(false);
         server.setText(directory.server());
-        status=text("",17,true);
         code=add(new EditText(this));
-        code.setHint("9 chiffres du support ou code WR-…");
+        code.setHint("Code WR-… ou 9 chiffres du support");
         code.setSaveEnabled(false);
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(301)});
         verify=button("Vérifier le code",blue,this::join);
-        scan=button("Scanner un QR code",0xff405577,this::scan);
-        learn=button("Fonctionnement et confidentialité",0xff405577,()->startActivity(new Intent(this,AboutActivity.class)));
+        styleAction(verify,blue,Color.WHITE);
+        learn=button("Fonctionnement et confidentialité",blue,()->startActivity(new Intent(this,AboutActivity.class)));
+        styleAction(learn,Color.TRANSPARENT,0xff415572);
         availability=button("Activer les demandes en arrière-plan",blue,()->{
             if (directory.background()) directory.background(false);
             else enableBackground();
@@ -180,21 +227,32 @@ public final class SupportActivity extends Activity {
             if (Session.active!=null) Session.active.end("Assistance terminée.");
         });
         Session s=Session.active;
-        if (s==null) ended("Entrez le code communiqué par votre technicien. La saisie ne partage pas votre écran.");
+        if (s==null) ended(directory.linked()?"Connexion à l’annuaire…":"Utilisez le QR code d’inscription fourni par votre support.");
         else attach(s);
     }
     void directoryStatus(String message) {status.setText(message);}
     void directoryState(boolean linked,boolean busy,boolean background) {
         boolean idle=Session.active==null;
         if (linked && !server.getText().toString().equals(directory.server())) server.setText(directory.server());
-        server.setEnabled(idle && !linked && !busy);
+        boolean enrolling=idle && !linked;
+        if (!enrolling) manualExpanded=false;
+        scan.setVisibility(enrolling?View.VISIBLE:View.GONE);
+        manual.setVisibility(scan.getVisibility());
+        scan.setEnabled(!busy);
+        manual.setEnabled(!busy);
+        scan.setAlpha(busy?0.6f:1f);
+        manual.setText(manualExpanded?"Masquer la saisie manuelle":"Saisie manuelle");
+        // Preserve the read-only server address for phones already enrolled.
+        server.setVisibility(idle && (linked || manualExpanded)?View.VISIBLE:View.GONE);
+        serverLabel.setVisibility(server.getVisibility());
+        server.setEnabled(enrolling && !busy);
         learn.setVisibility(idle?View.VISIBLE:View.GONE);
         unlink.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         unlink.setEnabled(!busy);
         availability.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         availability.setText(background?"Désactiver les demandes en arrière-plan":"Activer les demandes en arrière-plan");
-        for (View input:new View[]{code,verify,scan}) {
-            input.setVisibility(idle && !linked?View.VISIBLE:View.GONE);
+        for (View input:new View[]{code,verify}) {
+            input.setVisibility(manualExpanded?View.VISIBLE:View.GONE);
             input.setEnabled(!busy);
         }
     }
@@ -217,8 +275,9 @@ public final class SupportActivity extends Activity {
         directory.background(true);
     }
     private void scan() {
-        if (Session.active!=null || isFinishing()) return;
+        if (Session.active!=null || directory.linked() || isFinishing()) return;
         if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            showManual(true);
             status.setText("Caméra indisponible. Saisissez le code d’inscription.");
             return;
         }
@@ -232,6 +291,7 @@ public final class SupportActivity extends Activity {
                 .setOrientationLocked(false).setBarcodeImageEnabled(false)
                 .setPrompt("Scannez le QR code d’inscription WeRemote").initiateScan();
         } catch (RuntimeException unavailable) {
+            showManual(true);
             status.setText("Impossible d’ouvrir la caméra. Saisissez le code d’inscription.");
         }
     }
@@ -256,6 +316,7 @@ public final class SupportActivity extends Activity {
             if (allowed && checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) {
                 scan();
             } else {
+                showManual(true);
                 status.setText("Caméra refusée. Vous pouvez saisir le code manuellement.");
                 if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
                     appSettings("Autorisez la caméra dans les réglages pour scanner un QR ou saisissez le code manuellement.",false);
@@ -397,7 +458,7 @@ public final class SupportActivity extends Activity {
         String choice=allow?packages.get(target.getSelectedItemPosition()):"";
         String label=allow?target.getSelectedItem().toString():"";
         new AlertDialog.Builder(this).setTitle("Autoriser ce partage ?")
-            .setMessage(s.identity+"\n\nVotre écran sera visible pendant 20 minutes au maximum. Ne saisissez aucun mot de passe. "+
+            .setMessage(s.identity+"\n\nVotre écran sera visible pendant 20 minutes au maximum. Fermez les applications sensibles et masquez les notifications privées. Ne saisissez aucun mot de passe. "+
                 (allow?"Le support pourra appuyer et faire glisser sans nouvelle confirmation dans "+label+". Les autres applications resteront visibles. Arrêtez à tout moment depuis la notification.":"Affichage seul, sans gestes. Le support pourra indiquer une zone de votre écran."))
             .setNegativeButton("Annuler",null).setPositiveButton("Continuer",(dialog,which)->{
                 if (s!=Session.active || s.sharing) return;
@@ -452,8 +513,6 @@ public final class SupportActivity extends Activity {
             if (Session.active==active && active!=null && active.sharing && !isDestroyed() && !isFinishing())
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }));
-        code.setVisibility(View.GONE);
-        verify.setVisibility(View.GONE);
         share.setVisibility(View.GONE);
         touch.setVisibility(View.GONE);
         stop.setVisibility(View.VISIBLE);
@@ -466,8 +525,6 @@ public final class SupportActivity extends Activity {
         onAir.setVisibility(View.GONE);
         page.setVisibility(View.VISIBLE);
         pending=null;
-        code.setVisibility(View.VISIBLE);
-        verify.setVisibility(View.VISIBLE);
         touch.setChecked(false);
         target.setAdapter(null);
         packages.clear();

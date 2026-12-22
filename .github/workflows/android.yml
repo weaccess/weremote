@@ -148,7 +148,7 @@ jobs:
           adb shell uiautomator dump /sdcard/screen.xml
           adb shell cat /sdcard/screen.xml > /tmp/screen.xml
           grep -q 'Assistance Android' /tmp/screen.xml || (head -c 1000 /tmp/screen.xml; exit 1)
-          grep -q 'Vérifier le code' /tmp/screen.xml
+          grep -q 'Scanner un QR code' /tmp/screen.xml
           python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
           adb shell am instrument -w -e notClass "$upgrade" "$runner" | tee /tmp/probe.log
           grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)

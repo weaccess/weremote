@@ -72,7 +72,7 @@ public final class AboutActivity extends Activity {
         if (!privacy) {
             line("Demander de l’aide",27,INK,true);
             line("Seul un technicien connecté à la console de votre organisation peut lancer une demande.",16,BODY,false);
-            card("1   Contactez votre support","Saisissez les neuf chiffres fournis par votre support. Aucun partage à cette étape.");
+            card("1   Connectez votre téléphone","Scannez le QR code d’inscription. Sans QR code, ouvrez « Saisie manuelle » pour entrer le serveur et le code WR ou les neuf chiffres du support.");
             card("2   Vérifiez la demande","Vérifiez l’adresse e-mail du technicien et son organisation. Refusez toute demande inattendue.");
             card("3   Gardez la main","Commencez en lecture seule. Le support peut indiquer une zone à regarder. Arrêtez la session depuis la notification.");
             button("Mes données et mes choix",()->startActivity(new Intent(this,AboutActivity.class).putExtra("privacy",true)));
