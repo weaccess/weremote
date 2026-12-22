@@ -16,6 +16,7 @@ user.GetDlgItem.restype = w.HWND
 user.GetDlgItem.argtypes = [w.HWND, c.c_int]
 user.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
 user.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+user.PostMessageW.argtypes = user.SendMessageW.argtypes
 user.IsWindowVisible.argtypes = [w.HWND]
 user.IsWindowEnabled.argtypes = [w.HWND]
 user.IsIconic.argtypes = [w.HWND]
@@ -82,6 +83,32 @@ def dialog(register):
         assert user.IsWindowVisible(hwnd)
         activate(20)
         assert user.IsWindowVisible(hwnd)
+        if register is None:
+            # Refusing the reset preserves the identity. Confirming returns
+            # to the enrollment form, even when the directory is offline.
+            def confirmation():
+                popup = user.FindWindowExW(None, None, '#32770', 'WeRemote · Réinitialiser')
+                pid = w.DWORD()
+                if popup:
+                    user.GetWindowThreadProcessId(popup, c.byref(pid))
+                return popup if pid.value == proc.pid else None
+            for answer in (7, 6):  # IDNO, IDYES
+                wait(lambda: visible(6127) and user.IsWindowEnabled(item(6127)), 'reset available')
+                assert user.PostMessageW(item(6127), 0xF5, 0, 0)
+                wait(confirmation, 'local reset confirmation')
+                user.SendMessageW(user.GetDlgItem(confirmation(), answer), 0xF5, 0, 0)
+                wait(lambda: not confirmation(), 'reset decision')
+            wait(lambda: visible(6102) and visible(6103), 'new invitation')
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\WeRemote\TailRemote") as profile:
+                for name in ('Identity', 'Grant', 'AvailableGrant'):
+                    try:
+                        winreg.QueryValueEx(profile, name)
+                        raise AssertionError('stale enrollment after reset')
+                    except FileNotFoundError:
+                        pass
+            user.SendMessageW(root, 0x10, 0, 0)
+            assert proc.wait(timeout=8)==0
+            return
         if register:
             # Exercise the actual footer control in the disposable user's profile.
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as run:
@@ -168,3 +195,4 @@ def dialog(register):
 
 dialog(True)
 dialog(False)
+dialog(None)

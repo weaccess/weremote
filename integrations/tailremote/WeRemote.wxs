@@ -4,12 +4,15 @@
     <MajorUpgrade DowngradeErrorMessage="A newer WeRemote release is installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="WeRemote">
         <Component Id="Client" Guid="E4DCA830-9A5A-4923-9A40-B5502C20834D" Bitness="always64">
           <File Id="ClientExe" Source="$(var.Client)" KeyPath="yes">
             <Shortcut Id="LaunchClient" Directory="ProgramMenuFolder" Name="WeRemote"
-                      WorkingDirectory="INSTALLFOLDER" Advertise="yes"/>
+                      WorkingDirectory="INSTALLFOLDER" Arguments="--weremote" Advertise="no"/>
+            <Shortcut Id="DesktopClient" Directory="DesktopFolder" Name="WeRemote"
+                      WorkingDirectory="INSTALLFOLDER" Arguments="--weremote" Advertise="no"/>
           </File>
           <RegistryValue Root="HKLM" Key="Software\WeRemote\Install" Name="Client" Type="string" Value="[#ClientExe]" />
           <RegistryValue Root="HKLM" Key="Software\WeRemote\Lock" Name="Enabled" Type="integer" Value="0" />

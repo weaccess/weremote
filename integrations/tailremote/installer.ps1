@@ -36,6 +36,10 @@ function Invoke-MsiTest($action) {
         throw "MSI $action failed ($($process.ExitCode))"
     }
 }
+$shortcuts = @(
+    (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'WeRemote.lnk')
+    (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'WeRemote.lnk')
+)
 Invoke-MsiTest i
 try {
     $installed = "$env:ProgramFiles\WeRemote\TailRemote.exe"
@@ -44,8 +48,19 @@ try {
         (Get-ItemPropertyValue 'HKLM:\Software\WeRemote\Lock' Enabled) -ne 0) {
         throw 'Unexpected client, service or activation state'
     }
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($path in $shortcuts) {
+        if (!(Test-Path -LiteralPath $path)) { throw "Shortcut missing: $path" }
+        $link = $shell.CreateShortcut($path)
+        if ($link.TargetPath -ne $installed -or $link.Arguments -ne '--weremote') {
+            throw "Incorrect WeRemote shortcut: $path"
+        }
+    }
 } finally {
     Invoke-MsiTest x
+}
+foreach ($path in $shortcuts) {
+    if (Test-Path -LiteralPath $path) { throw "Shortcut not removed: $path" }
 }
 if ((Get-Service WeRemoteLock -ErrorAction SilentlyContinue) -or (Test-Path $installed)) {
     throw 'Incomplete removal'
