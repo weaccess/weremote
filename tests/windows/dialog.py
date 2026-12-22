@@ -125,34 +125,6 @@ def dialog(register):
                 assert startup() is None
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
             fill(6101, sys.argv[2])
-            # Guest code and refusal use no profile and no remote screen.
-            assert user.PostMessageW(item(6129), 0xF5, 0, 0)
-            def guest():
-                return user.FindWindowExW(None, None, '#32770', 'WeRemote · Assistance ponctuelle')
-            wait(guest, 'guest dialog')
-            def gi(control):
-                return user.GetDlgItem(guest(), control)
-            def label(control):
-                buf = c.create_unicode_buffer(256)
-                user.SendMessageW(gi(control), 0x0D, len(buf), c.addressof(buf))
-                return buf.value
-            assert not gi(6112) and not gi(6114)
-            buf = c.create_unicode_buffer('0543 2109')
-            assert user.SendMessageW(gi(6102), 0x0C, 0, c.addressof(buf))
-            user.SendMessageW(gi(6107), 0xF5, 0, 0)
-            wait(lambda: 'identité non vérifiée' in label(6105), 'unverified technician before consent')
-            assert not label(6102) and 'Partager ce PC' in label(6107)
-            user.SendMessageW(gi(2), 0xF5, 0, 0)
-            wait(lambda: not guest(), 'unverified technician refused')
-            assert user.PostMessageW(item(6129), 0xF5, 0, 0)
-            wait(guest, 'second guest dialog')
-            user.SendMessageW(gi(6129), 0xF5, 0, 0)
-            wait(lambda: label(6118).replace(' ', '')=='045678901', 'guest code '+label(6105))
-            wait(lambda: 'support@example.org' in label(6105), 'identity before consent')
-            assert not label(6118)
-            user.SendMessageW(gi(2), 0xF5, 0, 0)
-            wait(lambda: not guest(), 'guest refused')
-            assert visible(6102)
             fill(6102, 'a' * 64)
             click(6103)
             wait(lambda: visible(6122), 'enrollment')
@@ -176,6 +148,11 @@ def dialog(register):
             user.SendMessageW(root, 0x10, 0, 0)  # close to tray
             wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'background')
             wait(lambda: visible(6107) and not user.IsIconic(root), 'incoming request')
+            def technician():
+                label = c.create_unicode_buffer(300)
+                user.SendMessageW(item(6129), 0x0D, len(label), c.addressof(label))
+                return label.value
+            assert visible(6129) and technician() == 'Technicien : support@example.org'
             assert not visible(6106) and not visible(6118)
             for control in (6119, 6120):
                 assert visible(control) and not user.SendMessageW(item(control), 0xF0, 0, 0)
@@ -207,8 +184,10 @@ def dialog(register):
             title = c.create_unicode_buffer(96)
             user.SendMessageW(root, 0x0D, len(title), c.addressof(title))
             assert "Partage WeRemote" in title.value
+            assert visible(6129) and technician() == 'Technicien : support@example.org'
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')
+            assert not visible(6129) and not technician()
             user.SendMessageW(root, 0x10, 0, 0)
             wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'hide')
             subprocess.run([sys.argv[1], "--weremote"], check=True, timeout=5)
