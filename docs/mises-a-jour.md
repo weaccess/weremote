@@ -2,7 +2,7 @@
 
 ## Pilote actuel
 
-Dans **Déploiement**, relever la version de TailRemote et les huit premiers caractères de la révision WeRemote proposée par le contrôleur. Deux versions de WeRemote peuvent avoir la même version de TailRemote.
+Dans **Déploiement → Windows**, relever la version de TailRemote et les huit premiers caractères de la révision WeRemote proposée par le contrôleur. Deux versions de WeRemote peuvent avoir la même version de TailRemote.
 
 Dans l’annuaire, ouvrir **Filtres → Client Windows** ou consulter la fiche du poste. La comparaison porte sur la révision complète du dernier client qui a contacté le contrôleur.
 
@@ -16,7 +16,7 @@ Cette déclaration est informative. Elle ne prouve ni l’intégrité du fichier
 
 ### Remplacer le client portable
 
-1. Depuis le poste Windows, télécharger **TailRemote.exe** dans **Déploiement**. La console vérifie le SHA-256 du téléchargement. Pour un transfert séparé, comparer aussi le résultat de `Get-FileHash .\TailRemote.exe -Algorithm SHA256` à l’empreinte affichée. Le pilote reste non signé.
+1. Depuis le poste Windows, télécharger **TailRemote.exe** dans **Déploiement → Windows**. La console vérifie le SHA-256 du téléchargement. Pour un transfert séparé, comparer aussi le résultat de `Get-FileHash .\TailRemote.exe -Algorithm SHA256` à l’empreinte affichée sous **Empreintes et mise à jour**. Le pilote reste non signé.
 2. Prévoir un accès local. Terminer l’intervention et quitter WeRemote par son icône de notification. Fermer la fenêtre seule peut laisser le programme actif.
 3. Conserver une copie de la version précédente. Remplacer le fichier au même emplacement et sous le même nom, puis le relancer avec le même profil Windows. Le certificat, l’autorisation par mot de passe et la préférence de démarrage sont conservés.
 4. Si nécessaire, réactiver la disponibilité. Vérifier la révision dans la fiche après la prochaine présence. Si le nouveau client ne se connecte pas, le quitter et remettre la copie précédente.

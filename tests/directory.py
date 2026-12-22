@@ -212,12 +212,23 @@ def check_android(page, public, tls, call, a):
     assert call('GET','/android/assist',a,extra={'Origin':'https://other.test'})[0]==403
     assert call('GET','/api/android-package')[0]==401
     assert call('GET','/WeRemote-Assistance.apk',a)[0]==404
-    page.click('#android')
+    page.click('#deploy')
+    assert page.get_attribute('#deployWindows','aria-selected')=='true'
+    page.focus('#deployWindows')
+    page.keyboard.press('ArrowRight')
+    assert page.get_attribute('#deployAndroid','aria-selected')=='true'
+    assert page.is_visible('#androidPanel') and page.is_hidden('#windowsPanel')
+    page.keyboard.press('ArrowLeft')
+    assert page.is_visible('#windowsPanel') and page.is_hidden('#androidPanel')
+    page.click('#deployAndroid')
+    page.click('#androidPanel summary')
+    assert page.is_visible('#apkHost') and page.is_visible('#apkDigest')
     with page.expect_download() as downloaded:
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
     assert page.text_content('#apkVersion')=='0.3.1'
+    page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
             '-x264-params','aud=1:repeat-headers=1','-f','h264','-'])
@@ -248,6 +259,8 @@ def check_android(page, public, tls, call, a):
         page.select_option('#androidCodec','avc' if scenario=='view' else 'auto')
         page.click('#androidCreate')
         page.wait_for_selector('#androidCode:visible')
+        assert page.is_hidden('#deploymentHome') and page.is_visible('#androidSession')
+        assert page.inner_text('#deploymentTitle')=='Assistance Android'
         number=page.text_content('#androidCode')
         assert re.fullmatch(r'[0-9]{3} [0-9]{3} [0-9]{3}',number)
         proof=hashlib.sha256(b'WeRemote Android pairing v1 '+number.replace(' ','').encode()).hexdigest()
@@ -331,7 +344,18 @@ def check_android(page, public, tls, call, a):
             except ConnectionClosed:
                 pass
         rejected(proof,key)
-    page.wait_for_selector('#androidDialog',state='hidden')
+    page.wait_for_selector('#deployment',state='hidden')
+    assert not page.text_content('#androidCode')
+    page.click('#deploy')
+    assert page.is_visible('#windowsPanel')
+    page.click('#deployAndroid')
+    page.click('#androidCreate')
+    page.wait_for_selector('#androidCode:visible')
+    page.click('#androidEnd')
+    assert page.is_visible('#androidPanel') and page.is_hidden('#androidSession')
+    assert not page.text_content('#androidCode')
+    assert page.inner_text('#deploymentTitle')=='Déploiement'
+    page.click('#deployment [data-close]')
     assert call('POST','/v1/presence',client=0)[0]==401
     assert len(call('GET','/api/devices',a)[1]['devices'])==1
     events={e['event'] for e in call('GET','/api/security',a)[1]}
@@ -354,8 +378,10 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other):
     page.set_default_timeout(6000)
     page.context.add_cookies([dict(name='__Host-weremote',value=admin,url=origin+'/',secure=True,httpOnly=True,sameSite='Strict')])
     page.goto(origin)
-    page.click('#android')
+    page.click('#deploy')
+    page.click('#deployAndroid')
     page.click('#registerPhone')
+    assert page.is_hidden('#deployment') and page.is_visible('#invitation')
     assert page.input_value('#platform')=='android'
     page.fill('#newAlias','Téléphone test')
     page.fill('#newSite','Lille')
@@ -393,6 +419,7 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other):
     assert 'Téléphone test' in page.text_content('#registeredName')
     page.click('#callPhone')
     page.wait_for_selector('#androidStatus:has-text("Demande envoyée")')
+    assert page.is_visible('#deployment') and page.is_hidden('#deploymentHome')
     assert page.is_hidden('#androidCode')
     peer=serialization.load_der_public_key(base64.b64decode(ready()[1]['peer']))
     digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),peer)).digest()
@@ -997,12 +1024,22 @@ def check(folder, compose, env):
         page.click('#history')
         page.wait_for_selector('#entries .empty')
         page.click('#log [data-close]')
+        assert 'Assistance Android' not in page.inner_text('#navigation')
         page.click('#deploy')
+        assert page.is_visible('#windowsPanel') and page.is_hidden('#androidPanel')
+        assert page.is_visible('#deployTabs')==shared
+        page.click('#windowsPanel summary')
+        assert page.is_visible('#installerDigest') and page.is_visible('#digest')
         package=json.loads((ROOT/'cmd/directory/web/windows.json').read_text())
         assert package['revision']==(ROOT/'integrations/tailremote/windows-revision').read_text().strip()
         assert page.inner_text('#clientVersion')=='TailRemote '+package['version']+' · WeRemote '+package['revision'][:8]
+        page.route('**/api/windows',lambda route: route.fulfill(body='invalid'),times=1)
+        page.click('#deployment .download')
+        page.wait_for_selector('#windowsPanel .downloadError:has-text("Version modifiée")')
+        assert page.inner_text('#deployment .download strong')=='TailRemote.exe'
         with page.expect_download() as download:
             page.click('#deployment .download')
+        assert page.is_hidden('#windowsPanel .downloadError')
         assert download.value.suggested_filename=='TailRemote.exe'
         binary=download.value.path().read_bytes()
         assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')==package['sha256']
@@ -1011,8 +1048,11 @@ def check(folder, compose, env):
         assert download.value.suggested_filename=='WeRemote-x64.msi'
         msi=download.value.path().read_bytes()
         assert hashlib.sha256(msi).hexdigest()==page.inner_text('#installerDigest')==package['installerSha256']
-        page.click('#deployment [data-close]')
-        print('PASS: themes, favorites, editing, search, history and authenticated Windows download')
+        page.click('#registerWindows')
+        assert page.is_hidden('#deployment') and page.is_visible('#invitation')
+        assert page.input_value('#platform')=='windows'
+        page.keyboard.press('Escape')
+        print('PASS: themes, favorites, editing, search, history, deployment and authenticated Windows downloads')
         assert 'Même révision' in page.inner_text('#panel') and revision[:8] in page.inner_text('#panel')
         page.click('#filters')
         page.select_option('#clientFilter','different')

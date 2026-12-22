@@ -113,9 +113,15 @@ async function sessionSecret(key,encoded){
 }
 
 export function androidAssistance(){
-  const dialog=$('androidDialog'),canvas=$('androidScreen'),copy=$('androidCopy');
-  const status=message=>{$('androidStatus').textContent=t(message);};
+  const dialog=$('deployment'),canvas=$('androidScreen'),copy=$('androidCopy');
   let active,video;
+  function sessionView(running) {
+    $('deploymentHome').hidden=running;
+    $('androidSession').hidden=!running;
+    $('deploymentTitle').textContent=t(running?'Assistance Android':'Déploiement');
+    dialog.scrollTop=0;
+  }
+  const status=message=>{$(active?'androidStatus':'androidNotice').textContent=t(message);};
   function hideCode(){
     $('androidInvite').hidden=true;
     $('androidCode').textContent='';
@@ -132,14 +138,16 @@ export function androidAssistance(){
     canvas.onpointerdown=canvas.onpointerup=canvas.onpointercancel=null;
     canvas.width=canvas.height=0;
     canvas.classList.remove('touch');
-    dialog.classList.remove('live');
-    $('androidEnd').hidden=canvas.hidden=true;
-    $('androidCreate').hidden=$('androidIntro').hidden=false;
+    dialog.classList.remove('streaming');
+    canvas.hidden=true;
     hideCode();
+    $('androidStatus').textContent='';
+    sessionView(false);
     status(message);
+    if(ws && dialog.open) $('androidCreate').focus();
   }
   finish();
-  dialog.addEventListener('close',()=>finish());
+  dialog.addEventListener('close',()=>{if(!dialog.open) finish();});
   $('androidEnd').onclick=()=>finish('Assistance terminée.');
   copy.onclick=async()=>{
     try {await navigator.clipboard.writeText($('androidCode').textContent);copy.textContent=t('Copié');}
@@ -152,8 +160,8 @@ export function androidAssistance(){
     const ws=new WebSocket('wss://'+location.host+'/android/assist');
     active=ws;
     ws.binaryType='arraybuffer';
-    $('androidEnd').hidden=false;
-    $('androidCreate').hidden=$('androidIntro').hidden=true;
+    sessionView(true);
+    $('androidEnd').focus();
     status('Création de l’invitation…');
     const fail=()=>{if(active===ws) finish('Session interrompue. Créez un nouveau code pour réessayer.');};
     ws.onerror=ws.onclose=fail;
@@ -194,7 +202,7 @@ export function androidAssistance(){
       canvas.getContext('2d').drawImage(image,0,0);
       frame=n;
       canvas.hidden=false;
-      dialog.classList.add('live');
+      dialog.classList.add('streaming');
       const control=mode==='touch' && info.allowed;
       canvas.classList.toggle('touch',control);
       if(!control) down=null;

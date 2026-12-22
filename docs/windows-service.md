@@ -13,7 +13,7 @@ Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/5106988516
 ## Essai sur WIN10-TEST
 
 1. Prévoir un accès physique et un compte Windows de test. Utiliser un poste isolé, à jour et autorisé à tester des logiciels non signés. Quitter la version portable par l’icône de notification après avoir décoché son lancement automatique. Conserver le fichier pour le retour arrière.
-2. Dans **Déploiement**, télécharger **WeRemote-x64.msi**. Comparer l’empreinte au manifeste de la révision approuvée depuis un canal de confiance. La comparaison intégrée au navigateur détecte une erreur de transfert. Elle ne garantit pas l’identité de l’éditeur.
+2. Dans **Déploiement → Windows**, télécharger **WeRemote-x64.msi** et déplier **Empreintes et mise à jour**. Comparer l’empreinte au manifeste de la révision approuvée depuis un canal de confiance. La comparaison intégrée au navigateur détecte une erreur de transfert. Elle ne garantit pas l’identité de l’éditeur.
 3. Depuis PowerShell, dans le dossier du téléchargement, installer et contrôler le service.
 
 ```powershell

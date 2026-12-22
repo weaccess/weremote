@@ -26,7 +26,7 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).
 2. [Activer le port partagé](docs/port-partage.md) ou conserver le tunnel SSH.
-3. Télécharger l’agent dans **Déploiement**, [inscrire un poste](docs/consentement.md), puis [ouvrir une session](docs/controle.md#poste-windows).
+3. Dans [**Administration → Déploiement**](docs/console.md#déploiement), choisir **Windows** pour [inscrire un poste](docs/consentement.md) et [ouvrir une session](docs/controle.md#poste-windows), ou **Android** pour [inscrire ou dépanner un téléphone](docs/android.md).
 
 ## Développement
 

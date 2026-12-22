@@ -20,11 +20,20 @@ Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la
 
 Les techniciens voient uniquement les postes de leur site et, le cas échéant, de leur groupe. Un poste sans site reste réservé aux administrateurs de son organisation. Vérifier l’orthographe des nouveaux noms avant d’envoyer le code.
 
+## Déploiement
+
+Ouvrir **Administration → Déploiement** avec un compte propriétaire ou administrateur.
+
+- **Windows** s’ouvre par défaut. Choisir le MSI avec service ou l’EXE portable. Déplier **Empreintes et mise à jour** pour vérifier les fichiers. Cliquer sur **Inscrire un poste** pour ouvrir le formulaire avec Windows présélectionné.
+- **Android** apparaît si le [port HTTPS partagé](port-partage.md) est configuré. Télécharger l’APK, puis choisir **Inscrire un téléphone** pour ajouter une fiche par QR code ou code d’inscription, ou **Assistance ponctuelle** pour [dépanner sans inscription](android.md#assistance-ponctuelle-sans-inscription) avec un code à neuf chiffres.
+
+Les deux boutons d’inscription ouvrent le formulaire **Ajouter un poste** avec les mêmes champs facultatifs. Les appareils déjà inscrits restent accessibles depuis le parc.
+
 ## Exécutable Windows
 
-**Déploiement** propose aussi [WeRemote-x64.msi avec service Windows](windows-service.md). Cette version pilote permet de tester l’accès à une session verrouillée après activation locale sur la fiche existante. Après déverrouillage, le lecteur reprend automatiquement le bureau du même utilisateur. Le lecteur indique le délai de première image dans les statistiques de connexion.
+L’onglet **Windows** propose [WeRemote-x64.msi avec service Windows](windows-service.md). Cette version pilote permet de tester l’accès à une session verrouillée après activation locale sur la fiche existante. Après déverrouillage, le lecteur reprend automatiquement le bureau du même utilisateur. Le lecteur indique le délai de première image dans les statistiques de connexion.
 
-**Déploiement** et **Ajouter un poste** permettent de récupérer le même exécutable autonome Windows x64, compilé depuis la branche `weremote`. Il ne contient aucun secret d’inscription. La console affiche et vérifie son SHA-256 avant téléchargement. Ce pilote n’est pas signé Authenticode. Vérifier la provenance du fichier avant de l’exécuter et respecter les politiques de sécurité du poste.
+**Déploiement → Windows** et **Ajouter un poste** permettent de récupérer le même exécutable autonome Windows x64, compilé depuis la branche `weremote`. Il ne contient aucun secret d’inscription. La console affiche et vérifie son SHA-256 avant téléchargement. Ce pilote n’est pas signé Authenticode. Vérifier la provenance du fichier avant de l’exécuter et respecter les politiques de sécurité du poste.
 
 Quitter les anciennes instances par le menu de chaque icône avant de lancer le nouveau fichier. Le bouton **×** masque la fenêtre pendant un partage. Le menu de l’icône unique permet de rouvrir le panneau, d’arrêter le partage ou de quitter. Une sortie complète met le poste hors ligne jusqu’au lancement suivant. Le profil Windows conserve la clé d’inscription et l’identifiant du mot de passe autorisé. Le client ne démarre aucun service local Tailscale ou LAN/VPN.
 

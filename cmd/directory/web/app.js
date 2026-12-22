@@ -159,6 +159,37 @@ $('cancelRequest').onclick = () => {
   else clearRequest();
 };
 const android=androidAssistance();
+const deployment=$('deployment');
+const deployTabs=[...$('deployTabs').querySelectorAll('[role=tab]')];
+function selectDeployTab(selected) {
+  for (const tab of deployTabs) {
+    const current=tab===selected;
+    tab.setAttribute('aria-selected',String(current));
+    tab.tabIndex=current?0:-1;
+    $(tab.getAttribute('aria-controls')).hidden=!current;
+  }
+}
+for (const tab of deployTabs) tab.onclick=()=>selectDeployTab(tab);
+$('deployTabs').onkeydown=e=>{
+  const index=deployTabs.indexOf(e.target);
+  const next={ArrowLeft:(index-1+deployTabs.length)%deployTabs.length,
+    ArrowRight:(index+1)%deployTabs.length,Home:0,End:deployTabs.length-1}[e.key];
+  if (next===undefined) return;
+  e.preventDefault();
+  selectDeployTab(deployTabs[next]);
+  deployTabs[next].focus();
+};
+deployment.addEventListener('close',()=>{
+  if (deployment.open) return;
+  selectDeployTab($('deployWindows'));
+  for (const section of deployment.querySelectorAll('details')) section.open=false;
+  for (const message of deployment.querySelectorAll('.downloadError')) message.textContent='';
+});
+function connectPhone(device) {
+  if ($('deployTabs').hidden || !device.androidKey) return;
+  selectDeployTab($('deployAndroid'));
+  android.connect(device);
+}
 function abandon() {
   android.close();
   if (!tracked?.ticket) return;
@@ -215,28 +246,30 @@ function format(time) {
   return time ? new Date(time).toLocaleString(locale,{dateStyle:'short',timeStyle:'short'}) : t('Jamais');
 }
 const fleet=inventory({
-  api,refresh,format,connect:(d,button)=>d.android?android.connect(d):requestConsent(d,button,true),
+  api,refresh,format,connect:(d,button)=>d.android?connectPhone(d):requestConsent(d,button,true),
   request:requestConsent,password:passwordPrompt,cancel:cancelRequest,busy:()=>!!tracked?.active
 });
 function render() {fleet.render(devices);}
 
 for(const button of document.querySelectorAll('.download,#installer,#apk')) button.onclick=async()=>{
+  const message=button.closest('[role=tabpanel],#windowsInstructions').querySelector('.downloadError');
+  message.textContent='';
   button.disabled=true;
   const installer=button.id==='installer', apk=button.id==='apk';
   const file=await api(apk?'android-package':installer?'installer':'windows');
   button.disabled=false;
   if(!file) {
-    button.textContent=t('Échec du téléchargement. Réessayer');
+    message.textContent=t('Échec du téléchargement. Réessayer');
     return;
   }
   if(!window.crypto?.subtle) {
-    button.textContent=t('Ouvrez la console via HTTPS ou localhost');
+    message.textContent=t('Ouvrez la console via HTTPS ou localhost');
     return;
   }
   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
   const actual=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
   if(actual!==$(apk?'apkDigest':installer?'installerDigest':'digest').textContent){
-    button.textContent=t('Version modifiée. Actualisez la console.');
+    message.textContent=t('Version modifiée. Actualisez la console.');
     return;
   }
   const link=document.createElement('a');
@@ -266,7 +299,7 @@ async function refresh() {
         ['pending','confirming','approved'].includes(phone.decision);
       $('callPhone').onclick=()=>{
         $('invitation').close();
-        android.connect(phone);
+        connectPhone(phone);
       };
     }
   }
@@ -279,7 +312,8 @@ async function refresh() {
   account.show(data.account,data.tenant);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
-  $('android').hidden=!data.android;
+  if (deployment.open && (data.account.role==='technician' || (!data.android && !$('androidPanel').hidden))) android.close();
+  $('deployTabs').hidden=!data.android;
   $('platformField').hidden=!data.android;
   $('pilotWarning').hidden=!!data.android?.release;
   $('apkVersion').textContent=data.android?.version || '';
@@ -298,24 +332,23 @@ let invitationNumber=0,qrURL,pendingPhone;
 $('platform').onchange=()=>{
   $('invitePlatform').textContent=$('platform').value==='android'?'ANDROID':'WINDOWS X64';
 };
-$('registerPhone').onclick=()=>{
-  $('androidDialog').close();
-  $('invite').click();
-  $('platform').value='android';
-  $('platform').onchange();
-};
-$('invite').onclick = () => {
+$('invite').onclick=$('registerWindows').onclick=()=>openInvitation('windows');
+$('registerPhone').onclick=()=>openInvitation('android');
+function openInvitation(platform) {
+  deployment.close();
   invitationNumber++;
   pendingPhone=null;
   $('phoneComplete').hidden=true;
   $('deviceForm').reset();
+  $('windowsInstructions').querySelector('.downloadError').textContent='';
+  $('platform').value=platform;
   $('platform').onchange();
   $('deviceForm').hidden = false;
   $('deviceCode').hidden = $('inviteError').hidden = true;
   $('generateCode').disabled = false;
   fleet.prepareInvitation();
   $('invitation').showModal();
-};
+}
 $('deviceForm').onsubmit = async e => {
   e.preventDefault();
   if ($('generateCode').disabled) return;

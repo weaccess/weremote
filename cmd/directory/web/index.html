@@ -248,8 +248,7 @@
   <h2 class="section">Administration</h2>
   <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>
   <button class="side-button" id="organize"><span data-i="folder"></span>Sites et groupes</button>
-  <button class="side-button" id="android" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>Assistance Android</button>
-  <button class="side-button" id="deploy"><span data-i="download"></span>Déploiement</button>
+  <button class="side-button" id="deploy" aria-haspopup="dialog" aria-controls="deployment"><span data-i="download"></span>Déploiement</button>
  </nav>
  <div class="base">
   <label for="quality" class="muted">Qualité vidéo</label>
@@ -338,7 +337,7 @@
  <div id="windowsInstructions">
  <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
  <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
-
+ <p class="downloadError" role="alert"></p>
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
  </div>
  <output id="code"></output><p id="expiry"></p>
@@ -371,45 +370,90 @@
  <p>Les 100 dernières ouvertures du relais de prise en main.</p>
  <div id="entries"></div>
 </dialog>
-<dialog id="androidDialog" aria-labelledby="androidTitle">
- <div class="spread"><h2 id="androidTitle">Assistance Android</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
- <div class="stack">
-  <div class="slot" id="androidIntro">
-   <strong>Android 8.0 ou ultérieur</strong> <span id="apkVersion"></span>
+<dialog id="deployment" aria-labelledby="deploymentTitle">
+ <div class="spread">
+  <h2 id="deploymentTitle">Déploiement</h2>
+  <button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button>
+ </div>
+ <div id="deploymentHome">
+  <div id="deployTabs" role="tablist" aria-label="Système d’exploitation" hidden>
+   <button role="tab" id="deployWindows" aria-selected="true" aria-controls="windowsPanel"><span data-i="win"></span>Windows</button>
+   <button role="tab" id="deployAndroid" aria-selected="false" aria-controls="androidPanel" tabindex="-1"><span data-i="phone"></span>Android</button>
+  </div>
+  <section id="windowsPanel" role="tabpanel" aria-labelledby="deployWindows" class="stack">
+   <div class="spread packageHeader">
+    <div><h3>Windows 10 et 11 · x64</h3><small id="clientVersion"></small></div>
+    <span class="tag">Pilote non signé</span>
+   </div>
+   <div class="deployChoices">
+    <button id="installer" aria-label="Télécharger WeRemote-x64.msi">
+     <span data-i="shield"></span>
+     <span><strong>WeRemote-x64.msi</strong><small>Service Windows · Droits administrateur requis</small></span>
+     <span data-i="download"></span>
+    </button>
+    <button class="download" aria-label="Télécharger TailRemote.exe">
+     <span data-i="device"></span>
+     <span><strong>TailRemote.exe</strong><small>Version portable · Sans installation</small></span>
+     <span data-i="download"></span>
+    </button>
+   </div>
+   <p class="downloadError" role="alert"></p>
+   <p>Le service Windows permet le déverrouillage à distance. Cette option est désactivée par défaut.</p>
+   <details>
+    <summary>Empreintes et mise à jour</summary>
+    <small>SHA-256 · MSI</small><code id="installerDigest"></code>
+    <small>SHA-256 · EXE</small><code id="digest"></code>
+    <p>Les mises à jour sont manuelles pendant le pilote.</p>
+    <p>Pour mettre à jour, terminez la session distante, quittez le client depuis son icône, remplacez le fichier au même emplacement et relancez-le. Le profil Windows conserve l’inscription.</p>
+   </details>
+   <div class="bar packageFooter">
+    <button class="btn primary" id="registerWindows"><span data-i="plus"></span>Inscrire un poste</button>
+    <div class="flex"><a href="/LICENSE">Licence AGPL</a><a href="/THIRD_PARTY_LICENSES.md">Composants</a><a id="source" target="_blank" rel="noopener noreferrer">Code source</a></div>
+   </div>
+  </section>
+  <section id="androidPanel" role="tabpanel" aria-labelledby="deployAndroid" class="stack" hidden>
+   <div class="spread packageHeader">
+    <div><h3>WeRemote Assistance <span id="apkVersion"></span></h3><small>Android 8.0 ou ultérieur</small></div>
+    <button class="btn" id="apk"><span data-i="download"></span>Télécharger l’APK</button>
+   </div>
+   <p class="downloadError" role="alert"></p>
    <p id="pilotWarning">Pour les tests uniquement. Envoyez l’APK au client par un canal de confiance.</p>
-   <button class="btn" id="apk"><span data-i="download"></span>Télécharger l’APK</button>
-   <button class="btn primary" id="registerPhone">Inscrire un téléphone</button>
-   <small id="apkHost"></small>
-   <small>SHA-256</small><code id="apkDigest"></code>
+   <details>
+    <summary>Serveur et empreinte</summary>
+    <small>Serveur</small><code id="apkHost"></code>
+    <small>SHA-256 · APK</small><code id="apkDigest"></code>
+   </details>
+   <div class="deployChoices">
+    <button id="registerPhone">
+     <span data-i="plus"></span>
+     <span><strong>Inscrire un téléphone</strong><small>Ajouter à l’annuaire par QR code ou code d’inscription.</small></span>
+     <span data-i="right"></span>
+    </button>
+    <button id="androidCreate">
+     <span data-i="activity"></span>
+     <span><strong>Assistance ponctuelle</strong><small>Créer un code à neuf chiffres sans inscrire le téléphone.</small></span>
+     <span data-i="right"></span>
+    </button>
+   </div>
    <label>Codec vidéo
     <select id="androidCodec">
      <option value="auto">Automatique · H.265 puis H.264</option>
      <option value="avc">H.264</option>
     </select>
    </label>
-  </div>
+   <p id="androidNotice" role="status"></p>
+  </section>
+ </div>
+ <div id="androidSession" class="stack" hidden>
   <p id="androidStatus" role="status"></p>
-  <button class="btn" id="androidCreate">Assistance ponctuelle sans inscription</button>
   <div id="androidInvite" class="stack" hidden>
    <code id="androidCode"></code>
    <button class="btn" id="androidCopy">Copier le code</button>
   </div>
   <small id="androidStats" hidden></small>
   <canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas>
-  <button class="btn" id="androidEnd" hidden>Terminer l’assistance</button>
+  <button class="btn" id="androidEnd">Terminer l’assistance</button>
  </div>
-</dialog>
-<dialog id="deployment">
- <div class="spread"><h2>Déployer TailRemote</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
- <p>Windows 10 et 11 · x64 · Version pilote non signée</p>
- <div class="slot"><small>Version proposée</small><strong id="clientVersion"></strong></div>
- <button class="btn primary" id="installer"><span data-i="download"></span>Télécharger WeRemote-x64.msi</button>
- <p>Installation administrateur. Accès à l’écran verrouillé désactivé par défaut. Mises à jour manuelles pendant le pilote.</p>
- <small>SHA-256 · MSI</small><code id="installerDigest"></code>
- <button class="btn download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
- <p>Pour mettre à jour, terminez la session distante, quittez le client depuis son icône, remplacez le fichier au même emplacement et relancez-le. Le profil Windows conserve l’inscription.</p>
- <small>SHA-256</small><code id="digest"></code>
- <p class="flex"><a href="/LICENSE">Licence AGPL</a><a href="/THIRD_PARTY_LICENSES.md">Composants</a><a id="source" target="_blank" rel="noopener noreferrer">Code source</a></p>
 </dialog>
 <template id="monitor">
  <div class="visual" aria-hidden="true">

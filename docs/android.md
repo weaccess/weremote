@@ -16,12 +16,12 @@ git pull --ff-only
 Le contrôleur applique la migration de l’annuaire au démarrage. Aucun port supplémentaire à ouvrir. Le téléphone rejoint `directory.remote.weaccess.pro` en HTTPS et WSS sur TCP 443. La liste des IP autorisées de la console reste réservée aux opérateurs. L’application ne requiert aucun compte utilisateur WeRemote sur le téléphone.
 
 1. Recharger [remote.weaccess.pro](https://remote.weaccess.pro) dans Chrome ou Edge. Utiliser un compte propriétaire ou administrateur. Les techniciens limités à un site ne peuvent pas lancer d’assistance Android.
-2. Choisir **Administration → Assistance Android → Télécharger l’APK**. La console vérifie le SHA-256 du paquet. Transmettre le fichier au téléphone par un canal de confiance et vérifier son empreinte sur l’appareil de destination.
+2. Choisir **Administration → Déploiement → Android → Télécharger l’APK**. La console vérifie le SHA-256 du paquet. Déplier **Serveur et empreinte** pour consulter le serveur cible et le SHA-256. Transmettre le fichier au téléphone par un canal de confiance et vérifier son empreinte sur l’appareil de destination.
 3. **Pour les tests internes**, si le pilote 0.3.0 était inscrit, retirer sa fiche avant de le désinstaller et d’installer le pilote 0.3.1. La désinstallation efface la clé de l’appareil. La signature de développement change à chaque compilation. Pour un déploiement durable, [signer la version de diffusion](#signer-la-version-de-diffusion) avant les premières inscriptions. Android traite le pilote et la version de diffusion comme deux applications distinctes.
 
 ## Inscrire un téléphone
 
-1. Dans **Ajouter un poste**, choisir **Android 8.0+**, ou cliquer sur **Inscrire un téléphone** dans **Assistance Android**. Saisir si besoin un alias, un site et un groupe. Cliquer sur **Générer le code**.
+1. Dans **Ajouter un poste**, choisir **Android 8.0+**, ou cliquer sur **Déploiement → Android → Inscrire un téléphone**. Saisir si besoin un alias, un site et un groupe. Cliquer sur **Générer le code**.
 2. Le client ouvre **WeRemote Assistance → Scanner un QR code** et autorise la caméra. Sans caméra, saisir le code de la forme `WR-XXXX-XXXX-XXXX-XXXX` et toucher **Vérifier le code**. Le QR contient uniquement le même code. Le traiter comme un secret, sans capture ni copie dans un ticket.
 3. Le client vérifie l’organisation, l’adresse du demandeur et l’alias, puis choisit **Inscrire**. L’invitation est à usage unique et expire après dix minutes ou à la fermeture de la session Web du demandeur. Fermer uniquement la boîte de dialogue ne révoque pas le code.
 4. La console masque le QR et affiche la fiche. Le téléphone indique **En ligne**. Garder l’application ouverte pendant l’attente. Dans la confirmation ou dans la fiche de l’annuaire, cliquer sur **Se connecter**.
@@ -33,7 +33,7 @@ Pour dissocier le téléphone, choisir **Retirer ce téléphone** dans l’appli
 
 ## Assistance ponctuelle sans inscription
 
-Mettre à jour la console et le téléphone vers la version 0.3.1 pour utiliser les codes courts. Pour dépanner un téléphone non inscrit, choisir **Assistance Android → Assistance ponctuelle sans inscription** dans la console. Transmettre en privé les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
+Mettre à jour la console et le téléphone vers la version 0.3.1 pour utiliser les codes courts. Pour dépanner un téléphone non inscrit, choisir **Déploiement → Android → Assistance ponctuelle** dans la console. Transmettre en privé les **neuf chiffres** en trois groupes, par exemple `012 345 678`. Les espaces et tirets sont facultatifs. Conserver les zéros en tête. Ce code expire après cinq minutes et disparaît à la première connexion. Le client le saisit dans l’application et appuie sur **Vérifier le code**. Aucune fiche n’est créée.
 
 ## Quand Android demande-t-il les autorisations ?
 
