@@ -27,7 +27,19 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose --print-certs WeRemote-Assistance.apk
           "$tools/aapt" dump badging WeRemote-Assistance.apk | grep "sdkVersion:'26'"
+          version_code=$(awk '/^ *versionCode / {print $2}' app/build.gradle)
+          "$tools/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | grep -F "package: name='pro.weaccess.assist' versionCode='$version_code'"
           sha256sum WeRemote-Assistance.apk
+          # Create an older test-only APK with the same ephemeral signer.
+          previous="$RUNNER_TEMP/previous"
+          mkdir -p "$previous/app"
+          cp settings.gradle gradle.properties "$previous/"
+          cp -R app/src "$previous/app/"
+          sed -E 's/versionCode [0-9]+/versionCode 1/' app/build.gradle > "$previous/app/build.gradle"
+          /tmp/gradle-8.13/bin/gradle -p "$previous" :app:assemblePilot --console=plain
+          mkdir upgrade
+          cp "$previous/app/build/outputs/apk/pilot/app-pilot.apk" upgrade/upgrade-from.apk
+          cp app/build/outputs/apk/androidTest/pilot/app-pilot-androidTest.apk upgrade/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weremote-android-pilot
@@ -37,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: weremote-android-instrumentation
-          path: android/app/build/outputs/apk/androidTest/pilot/*.apk
+          path: android/upgrade/*.apk
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -50,7 +62,7 @@ jobs:
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_17_X64" /tmp/gradle-8.13/bin/gradle :app:lintPilot --console=plain
   camera:
-    name: Android ${{ matrix.api }} scanner
+    name: Android ${{ matrix.api }} scanner and upgrade
     needs: build
     strategy:
       fail-fast: false
@@ -99,7 +111,15 @@ jobs:
           adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install WeRemote-Assistance.apk
+          runner=pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner
+          upgrade=pro.weaccess.assist.UpgradeTest
+          adb install upgrade-from.apk
+          adb install app-pilot-androidTest.apk
+          for stage in before after; do
+            if [ "$stage" = after ]; then adb install -r WeRemote-Assistance.apk; fi
+            adb shell am instrument -w -e class "$upgrade" -e upgrade "$stage" "$runner" | tee /tmp/upgrade.log
+            grep -q 'OK (1 test)' /tmp/upgrade.log
+          done
           adb shell am start -W -n pro.weaccess.assist.pilot/pro.weaccess.assist.SupportActivity
           sleep 3
           adb shell pidof pro.weaccess.assist.pilot || (adb logcat -d -b crash; exit 1)
@@ -108,6 +128,5 @@ jobs:
           grep -q 'Assistance Android' /tmp/screen.xml || (head -c 1000 /tmp/screen.xml; exit 1)
           grep -q 'Vérifier le code' /tmp/screen.xml
           python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
-          adb install app-pilot-androidTest.apk
-          adb shell am instrument -w pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/probe.log
+          adb shell am instrument -w -e notClass "$upgrade" "$runner" | tee /tmp/probe.log
           grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
