@@ -83,6 +83,11 @@ func (s *sharedPort) permits(addr net.Addr) bool {
 	return false
 }
 
+func (s *sharedPort) permitsRequest(r *http.Request) bool {
+	remote, err := netip.ParseAddrPort(r.RemoteAddr)
+	return err == nil && s.permits(net.TCPAddrFromAddrPort(remote))
+}
+
 // Only the agent listener requests a Windows client certificate. TLS-ALPN-01
 // is handled independently and never reaches the web or TURN handlers.
 func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
@@ -139,12 +144,13 @@ func (s *sharedPort) handler(web, agent http.Handler) http.Handler {
 		case s.web:
 			// A public download must never make the administration router
 			// accessible, even on a reused TLS connection or an encoded path.
-			if s.guests && !guestWebPath(r) && !(s.visitors && visitorPath(r)) {
-				remote, err := netip.ParseAddrPort(r.RemoteAddr)
-				if err != nil || !s.permits(net.TCPAddrFromAddrPort(remote)) {
-					w.WriteHeader(http.StatusForbidden)
+			if s.guests && !guestWebPath(r) && !(s.visitors && visitorPath(r)) && !s.permitsRequest(r) {
+				if r.Method == "GET" && r.URL.RequestURI() == "/" {
+					guestAccessHint(w, r)
 					return
 				}
+				w.WriteHeader(http.StatusForbidden)
+				return
 			}
 			web.ServeHTTP(w, r)
 		case s.agent, s.alias:

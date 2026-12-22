@@ -60,6 +60,7 @@ def accounts_ui(browser,origin,mail,sql):
     page.goto(origin)
     page.wait_for_selector('#switchAuth:visible')
     assert page.get_attribute('html','lang')=='en' and page.inner_text('#switchAuth')=='Sign up'
+    assert page.is_hidden('#guestLink')
     assert page.locator('#loginOrg,#adminInvite,#joinMode').count()==0
     page.click('#switchAuth')
     page.fill('#newOrg','example')
@@ -303,10 +304,22 @@ def check_visitor(page,origin,public,tls,call):
     from websockets.exceptions import InvalidStatus
     page.set_default_timeout(6500)
     page.on('pageerror',lambda err: print('public browser error:',str(err)[:160]))
+    assert page.goto(origin+'/').status==403
+    assert page.locator('#login,form,script').count()==0
     page.on('response',lambda r:print('guest asset:',r.status,r.url.split('/')[-1]) if r.status>=400 else None)
-    page.goto(origin+'/assistance')
-    page.click('a.support')
+    page.click('a[href="/assistance"]')
     page.wait_for_selector('#visitCreate:enabled')
+    assert page.url==origin+'/assistance'
+    assert page.is_visible('a[href="/assistance/WeRemote.exe"]')
+    assert page.is_visible('a[href="/assistance/WeRemote-Assistance.apk"]')
+    assert page.get_attribute('#customerURL','href')=='/assistance'
+    assert page.locator('.supportNav a[href="/"]').count()==0
+    assert not page.context.cookies()
+    page.context.grant_permissions(['clipboard-read','clipboard-write'])
+    page.click('#copyURL')
+    page.wait_for_selector('#copyURL:has-text("Lien copié")')
+    assert page.evaluate('navigator.clipboard.readText()')==origin+'/assistance'
+    print('PASS: public portal combines both downloads and support without exposing the login, session or code in the link')
     assert page.locator('#directory,#login,#deploy,#invite').count()==0
     if os.getenv('WEREMOTE_SCREENSHOTS'):
         page.screenshot(path='.build/visitor/tech.png',full_page=True)
@@ -335,7 +348,9 @@ def check_visitor(page,origin,public,tls,call):
                 page.click('#pinBarButton')
                 second=page.context.new_page()
                 second.set_default_timeout(6500)
-                second.goto(origin+'/assistance/technicien')
+                assert second.goto(origin+'/assistance/technicien').status==200
+                assert second.is_visible('a[href="/assistance/WeRemote.exe"]')
+                assert second.locator('.supportCard').first.get_attribute('aria-labelledby')=='helpTitle'
                 other=visitor_code(second,call,'windows',replay=False)
                 other['X-WeRemote-Consent']='screen-input'
                 with connect_pc(other) as ws2:
@@ -1614,7 +1629,15 @@ def check(folder, compose, env, offline):
             import zxingcpp
             from PIL import Image
             guest=browser.new_page(locale='fr-FR',viewport={'width':390,'height':844})
-            guest.goto(origin+'/assistance')
+            guest.goto(origin)
+            guest.wait_for_selector('#guestLink:visible')
+            assert guest.inner_text('#guestLink').strip()=='Connexion invité'
+            assert guest.locator('#login a[href^="/assistance"]').count()==1
+            if os.getenv('WEREMOTE_SCREENSHOTS'):
+                guest.screenshot(path='.build/guest/login.png',full_page=True)
+            guest.click('#guestLink')
+            guest.wait_for_selector('#visitCreate:enabled')
+            assert guest.url==origin+'/assistance'
             assert guest.is_visible('a[href="/assistance/WeRemote.exe"]')
             assert guest.is_visible('a[href="/assistance/WeRemote-Assistance.apk"]')
             assert guest.evaluate('document.documentElement.scrollWidth <= innerWidth')

@@ -19,7 +19,7 @@ const visitorCookie = "__Host-weremote-support"
 const visitorRoot = "/assistance/support"
 
 var visitorDigits = regexp.MustCompile("^[0-9]{8}$")
-var consoles = template.Must(template.ParseFS(assets, "web/index.html", "web/technician.html", "web/viewer.html", "web/android-session.html"))
+var consoles = template.Must(template.ParseFS(assets, "web/index.html", "web/guest.html", "web/technician.html", "web/viewer.html", "web/android-session.html"))
 
 func renderConsole(w http.ResponseWriter, name string, data any) {
 	var page bytes.Buffer
@@ -140,10 +140,8 @@ func (d directory) joinVisitor(w http.ResponseWriter, r *http.Request, platform 
 func (d directory) visitor(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	if r.URL.Path == "/assistance/technicien" {
-		if d.accounts.policy.SiteKey != "" {
-			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com")
-		}
-		renderConsole(w, "technician.html", d.accounts.policy.SiteKey)
+		// Keep existing bookmarks. Only the initial panel order differs.
+		d.guestPage(w, r)
 		return
 	}
 	if asset, ok := strings.CutPrefix(r.URL.Path, "/assistance/viewer/"); ok {

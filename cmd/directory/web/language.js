@@ -1,6 +1,9 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Copier le lien": "Copy link",
+  "Lien sélectionné": "Link selected",
+  "Lien copié": "Link copied",
   "Licence et sessions": "License and sessions",
   "Sessions de l’organisation": "Organization sessions",
   "Mes sessions": "My sessions",
@@ -48,7 +51,7 @@ const en = {
   "Règles d’accès réseau modifiées": "Network access rules updated",
   "Filtre réseau de l’organisation désactivé": "Organization network restrictions disabled",
   "Accès refusé par le filtre réseau": "Access denied by network restrictions",
-  "Technicien invité": "Guest technician",
+  "Connexion invité": "Guest access",
   "Aider sans compte": "Help without an account",
   "Pour dépanner un PC Windows ou un appareil Android, donnez un code à la personne qui vous a contacté.": "To help with a Windows PC or Android device, give a code to the person who contacted you.",
   "Sur l’appareil à dépanner": "On the device that needs support",

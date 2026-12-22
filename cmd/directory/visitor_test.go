@@ -58,6 +58,28 @@ func TestVisitorIsolation(t *testing.T) {
 		t.Fatal("visitor method/origin")
 	}
 	d.accounts.policy.SiteKey = "public"
+	for _, path := range []string{"/assistance", "/assistance/technicien"} {
+		page := req("GET", path, outsider, "")
+		body := page.Body.String()
+		if page.Code != 200 || page.Header().Get("Set-Cookie") != "" || !strings.Contains(page.Header().Get("Content-Security-Policy"), "https://challenges.cloudflare.com") {
+			t.Errorf("unexpected portal headers at %s", path)
+		}
+		for _, marker := range []string{`href="/assistance/WeRemote.exe"`, `href="/assistance/WeRemote-Assistance.apk"`, `id="visitCreate"`, `id="customerURL"`, `data-sitekey="public"`} {
+			if strings.Count(body, marker) != 1 {
+				t.Errorf("expected one %s at %s", marker, path)
+			}
+		}
+		if strings.Contains(body, `href="/"`) || strings.Contains(body, `id="login"`) || strings.Contains(body, "auth.js") {
+			t.Errorf("console link or login exposed at %s", path)
+		}
+	}
+	if !strings.Contains(req("GET", "/assistance", "192.0.2.1:1234", "").Body.String(), `href="/"`) {
+		t.Error("missing return link for the console network")
+	}
+	privacy := req("GET", "/confidentialite", outsider, "")
+	if strings.Contains(privacy.Body.String(), "technician.js") || strings.Contains(privacy.Header().Get("Content-Security-Policy"), "https://challenges.cloudflare.com") {
+		t.Error("privacy page unexpectedly includes the technician challenge")
+	}
 	if call("POST", visitorRoot) != 403 {
 		t.Fatal("missing challenge accepted")
 	}

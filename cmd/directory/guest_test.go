@@ -148,6 +148,13 @@ func TestGuestWebIsolation(t *testing.T) {
 			t.Errorf("%s returned %d", path, w.Code)
 		}
 	}
+	hint := req("GET", "/")
+	if !strings.Contains(hint.Body.String(), `href="/assistance">Guest access`) || strings.Contains(hint.Body.String(), "<form") || hint.Header().Get("Set-Cookie") != "" {
+		t.Fatal("expected only a public assistance link for an unlisted network")
+	}
+	if req("GET", "/?signup=1").Body.Len() != 0 || req("GET", "/api/devices").Body.Len() != 0 {
+		t.Fatal("hint should only appear at the root")
+	}
 	if req("POST", "/assistance").Code != 403 {
 		t.Fatal("public write")
 	}
@@ -160,13 +167,18 @@ func TestGuestWebIsolation(t *testing.T) {
 	if !strings.Contains(page.Body.String(), "Get remote support") || strings.Contains(page.Body.String(), "play.google.com") || page.Header().Get("Set-Cookie") != "" {
 		t.Fatal("unexpected guest page")
 	}
+	if strings.Contains(page.Body.String(), "visitCreate") || strings.Contains(page.Body.String(), "technician.js") {
+		t.Fatal("downloads alone exposed the technician controls")
+	}
 	s.play = true
 	if !strings.Contains(req("GET", "/assistance").Body.String(), "play.google.com/store/apps/details?id=pro.weaccess.assist") {
 		t.Fatal("store not linked")
 	}
 	s.guests = false
-	if req("GET", "/assistance").Code != 404 {
-		t.Fatal("disabled guest access")
+	for _, path := range []string{"/assistance", "/assistance/technicien"} {
+		if req("GET", path).Code != 404 {
+			t.Errorf("disabled guest access at %s", path)
+		}
 	}
 }
 

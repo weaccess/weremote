@@ -10,7 +10,25 @@ let current,widget,token='',leaving=false;
 const phone=androidAssistance(message=>{if(current?.phone) finish(message);});
 const status=text=>{$('visitStatus').textContent=t(text);};
 const headers=s=>({'X-WeRemote':'1','X-WeRemote-Request':s.id,'X-WeRemote-Viewer':s.ticket});
-$('customerURL').textContent=$('customerURL').href;
+const link=$('customerURL'),copy=$('copyURL');
+link.textContent=link.href;
+let restoreCopy;
+copy.onclick=async()=>{
+  clearTimeout(restoreCopy);
+  try{
+    // Only the public URL is copied. The one-time code stays in this tab.
+    await navigator.clipboard.writeText(link.href);
+    copy.textContent=t('Lien copié');
+  }catch{
+    const range=document.createRange();
+    range.selectNodeContents(link);
+    const selection=getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    copy.textContent=t('Lien sélectionné');
+  }
+  restoreCopy=setTimeout(()=>{copy.textContent=t('Copier le lien');},2500);
+};
 document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
 
 function resetChallenge(){

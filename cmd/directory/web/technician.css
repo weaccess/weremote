@@ -1,25 +1,17 @@
-body{background:var(--soft);min-height:100dvh;overflow:auto}
-#visitorHome{width:min(980px,90%);margin:auto}
-.supportNav,.supportBody,.supportFoot{display:flex;justify-content:space-between;align-items:center;gap:24px}
-.supportNav,.supportFoot{padding:26px 0}
-.supportNav{border-bottom:1px solid var(--outline)}
-.supportNav .brand{height:auto;padding:0;gap:8px}
-.supportNav .brand svg{width:34px}
-.supportLink{font-size:15px;color:var(--link);font-weight:620;overflow-wrap:anywhere;display:inline}
-.supportLink:hover{text-decoration:underline}
-.supportBody{padding:clamp(54px,11vh,135px) 0}
-.supportIntro{max-width:440px;flex:1}
-.guestBadge{display:inline-block;padding:6px 13px;font-size:13px;font-weight:650;color:var(--link);background:var(--tint);border-radius:24px}
-.supportIntro h1{font-size:clamp(30px,4vw,47px);letter-spacing:-.05em;line-height:1.13;margin:17px 0}
-.supportBody p{font-size:16px;line-height:1.55;color:var(--sub);margin:0}
-#visitSteps{margin-top:30px;padding-left:17px;border-left:3px solid var(--selectedBorder)}
-#visitSteps strong{display:block;font-size:16px;margin-bottom:4px}
-#visitSteps p{margin-top:9px;font-size:14px}
-.supportCard{width:min(420px,46%);padding:34px;display:grid;justify-items:center;gap:18px;text-align:center;border-radius:22px;border:1px solid var(--outline);background:var(--bg);box-shadow:0 12px 40px #1627580c}
-.supportCard .btn{width:100%;justify-content:center;min-height:46px;font-size:16px}
-.supportMark{width:52px;color:var(--logo)}
-.supportCard h2{margin:0;font-size:24px;letter-spacing:-.03em}
-#visitCode{color:var(--link);font-size:clamp(30px,4vw,44px);font-weight:700;letter-spacing:.06em;font-variant-numeric:tabular-nums;white-space:nowrap;user-select:all}
-.supportFoot{border-top:1px solid var(--outline);font-size:14px;line-height:1.5;color:var(--sub)}
+.techCard .offer{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;text-align:center;background:var(--paper);border:1px solid var(--edge);padding:20px;border-radius:14px}
+.techCard .btn{width:100%;min-height:44px;justify-content:center;font-size:15px}
+#visitTitle{font-size:17px}
+#visitCode{font-size:clamp(28px,4vw,40px);font-weight:750;line-height:1.1;letter-spacing:.065em;white-space:nowrap;user-select:all;font-variant-numeric:tabular-nums;color:var(--action)}
+#visitStatus{font-size:14px;min-height:3em}
 #visitChallenge{max-width:100%}
-@media(max-width:770px){.supportBody{flex-direction:column;padding:36px 0}.supportIntro,.supportCard{width:100%;max-width:470px}.supportCard{padding:22px 18px}.supportNav .brand{font-size:18px}.supportNav .brand svg{width:27px}.supportNav .supportLink{font-size:13px;text-align:right}.supportFoot{flex-wrap:wrap;gap:12px}#visitSteps{margin-top:18px}}
+.supportShare{margin:4px 0}
+.supportShare>div{display:flex;align-items:center;gap:12px;margin-top:8px}
+.supportShare strong{font-size:14px}
+.portal #customerURL{font-size:14px;overflow-wrap:anywhere;display:block;user-select:all}
+.portal #copyURL{flex-shrink:0;width:auto;padding:0 11px;font-size:13px;min-height:36px;margin-left:auto}
+@media(max-width:520px){
+ .techCard .offer{padding:16px 10px}
+ .supportShare>div{flex-wrap:wrap;gap:8px}
+ .portal #copyURL{margin-left:0}
+}
+@media(max-width:374px){.techCard .offer:has(#visitChallenge:not([hidden])){margin-inline:-18px;padding-inline:0}}

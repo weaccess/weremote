@@ -6,7 +6,7 @@ Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) 
 | --- | --- | --- |
 | `remote.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
 | `remote.weaccess.pro` | [Portail invité](assistance-invite.md) et confidentialité | Public uniquement si `DIRECTORY_GUESTS=true` |
-| `remote.weaccess.pro/assistance/technicien` | Technicien sans compte | Requiert également `DIRECTORY_GUEST_TECHNICIANS=true` |
+| `/assistance` et `/assistance/technicien` sur le domaine Web | Génération de codes sans compte | Requiert également `DIRECTORY_GUEST_TECHNICIANS=true` |
 | `directory.remote.weaccess.pro` | Clients invités, HTTPS et WSS sur `/v1/guest/*` | Offre éphémère, accord local, aucune inscription |
 | `relay.remote.weaccess.pro` | Navigateur, TURN sur TLS | Réseaux autorisés ou IP du technicien pendant son intervention invitée. Identifiants éphémères |
 | `directory.remote.weaccess.pro` | Agent Windows, HTTPS et WebSocket sécurisé | Certificat du poste et code unique à l’inscription, puis certificat enregistré |
@@ -22,7 +22,7 @@ L’adresse Web utilise un certificat public. Par défaut, seuls les navigateurs
 
 Utiliser par exemple la sortie fixe du bureau et celle d’un VPN de l’équipe. Une IP mobile peut changer. Ne jamais ajouter le réseau entier d’un fournisseur pour compenser. Un VPN sur le poste à dépanner est inutile. La liste IP et le mode sur invitation sont indépendants. Chaque organisation peut [limiter davantage ses réseaux dans la console](comptes.md#accès-réseau-par-organisation). Son filtre complète la restriction du VPS, qui reste prioritaire.
 
-Pour ouvrir uniquement le [parcours invité](assistance-invite.md), garder la liste CIDR. Sur le nom Web, TLS accepte alors les visiteurs, puis chaque requête hors liste est limitée aux ressources publiques. Les autres chemins renvoient 403. Avec `DIRECTORY_GUEST_TECHNICIANS=true`, le technicien peut générer un code depuis la page publique. Pour une session Windows acceptée, le relais autorise temporairement la seule adresse IP de ce technicien. Le contrôleur vérifie cette adresse à la négociation TLS puis à la remise de la connexion au relais. Les identifiants TURN restent obligatoires. L’accès à l’administration ne change pas.
+Pour ouvrir uniquement le [parcours invité](assistance-invite.md), garder la liste CIDR. Sur le nom Web, TLS accepte alors les visiteurs, puis chaque requête hors liste est limitée aux ressources publiques. Les autres chemins renvoient 403. Sur la racine uniquement, cette réponse contient un lien **Connexion invité**. Avec `DIRECTORY_GUEST_TECHNICIANS=true`, le technicien peut générer un code depuis la page publique. Pour une session Windows acceptée, le relais autorise temporairement la seule adresse IP de ce technicien. Le contrôleur vérifie cette adresse à la négociation TLS puis à la remise de la connexion au relais. Les identifiants TURN restent obligatoires. L’accès à l’administration ne change pas.
 
 ## Préparer la bascule
 

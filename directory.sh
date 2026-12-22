@@ -41,7 +41,21 @@ case "${1:-}" in
       printf '\nDIRECTORY_AUTH_KEY=%s\n' "$key" >>.env.directory
     fi
     compose up -d --wait --build ;;
+  guests)
+    case "${2:-status}" in
+      status)
+        compose config --format json | python3 infrastructure/directory_guests.py status
+        id=$(compose ps -q weremote)
+        if [ -n "$id" ]; then
+          docker inspect --format '{{json .Config.Env}}' "$id" | python3 infrastructure/directory_guests.py live
+        else
+          echo "Aucun contrôleur en cours d’exécution."
+        fi ;;
+      enable|downloads|disable)
+        compose config --format json | python3 infrastructure/directory_guests.py "$2" ;;
+      *) echo "Usage: ./directory.sh guests status|enable|downloads|disable" >&2; exit 1 ;;
+    esac ;;
   stop) compose down ;;
   status) compose ps ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop" >&2; exit 1 ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | guests [status|enable|downloads|disable]" >&2; exit 1 ;;
 esac

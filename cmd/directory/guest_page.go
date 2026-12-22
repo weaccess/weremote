@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"html/template"
 	"net/http"
 	"strings"
 
@@ -38,12 +37,29 @@ func (d directory) guestDownloadURL() string {
 	return d.accounts.origin.String() + "/assistance/WeRemote-Assistance.apk"
 }
 
-var guestTemplate = template.Must(template.ParseFS(assets, "web/guest.html"))
 var guestLanguages = language.NewMatcher([]language.Tag{language.French, language.English})
 
 type guestBuild struct {
 	Version, SHA256, Revision string
 	Release                   bool
+}
+
+func guestEnglish(r *http.Request) bool {
+	_, index := language.MatchStrings(guestLanguages, r.Header.Get("Accept-Language"))
+	return index == 1
+}
+
+// Keep the console closed outside the administrator networks. Show only
+// the link to public assistance, never a login form or account information.
+func guestAccessHint(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Vary", "Accept-Language")
+	w.WriteHeader(http.StatusForbidden)
+	consoles.ExecuteTemplate(w, "guest-access", guestEnglish(r))
 }
 
 func (d directory) guestPage(w http.ResponseWriter, r *http.Request) {
@@ -78,19 +94,27 @@ func (d directory) guestPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	_, index := language.MatchStrings(guestLanguages, r.Header.Get("Accept-Language"))
+	privacy := r.URL.Path == "/confidentialite"
 	data := struct {
-		EN, Privacy, Play, Visitors bool
-		PlayURL                     string
-		Windows, Android            guestBuild
-	}{Visitors: d.shared.visitors, PlayURL: playStoreURL, EN: index == 1, Privacy: r.URL.Path == "/confidentialite", Play: d.shared.play}
+		EN, Privacy, Play, Visitors, TechnicianFirst, ShowLogin bool
+		PlayURL, SiteKey                                        string
+		Windows, Android                                        guestBuild
+	}{
+		EN: guestEnglish(r), Privacy: privacy, Play: d.shared.play, PlayURL: playStoreURL,
+		Visitors: d.shared.visitors && !privacy, TechnicianFirst: r.URL.Path == "/assistance/technicien",
+		ShowLogin: d.shared.permitsRequest(r),
+	}
+	if data.Visitors {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		data.SiteKey = d.accounts.policy.SiteKey
+		if data.SiteKey != "" {
+			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com")
+		}
+	}
 	if json.Unmarshal(windowsBuild, &data.Windows) != nil || json.Unmarshal(d.androidMetadata(), &data.Android) != nil {
 		w.WriteHeader(503)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Vary", "Accept-Language")
-	if err := guestTemplate.Execute(w, data); err != nil {
-		return
-	}
+	renderConsole(w, "guest.html", data)
 }

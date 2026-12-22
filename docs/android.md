@@ -50,7 +50,7 @@ Pour dissocier le téléphone, choisir **Retirer ce téléphone** dans l’appli
 
 ## Assistance ponctuelle sans inscription
 
-**Code fourni par un technicien sans compte** — Le technicien ouvre [Aider sans compte](https://remote.weaccess.pro/assistance/technicien) et génère un code à **huit chiffres**. Sur un téléphone non inscrit, saisir ce code dans le champ principal et toucher **Vérifier le code**. Seul un contact que vous avez sollicité doit être autorisé. L’identité de ce technicien n’est pas vérifiée. Le partage exige votre accord et la confirmation du système. Voir le [guide d’activation](assistance-invite.md).
+**Code fourni par un technicien sans compte** — Le technicien ouvre [Connexion invité](https://remote.weaccess.pro/assistance) et génère un code à **huit chiffres**. Sur un téléphone non inscrit, saisir ce code dans le champ principal et toucher **Vérifier le code**. Seul un contact que vous avez sollicité doit être autorisé. L’identité de ce technicien n’est pas vérifiée. Le partage exige votre accord et la confirmation du système. Voir le [guide d’activation](assistance-invite.md).
 
 **Code dicté par le client** — Sur un téléphone non inscrit, choisir **Obtenir mon code invité**. Le serveur fournit un code unique à communiquer à l’opérateur. Celui-ci utilise **Assistance ponctuelle** dans le menu. Le [parcours invité](assistance-invite.md) fonctionne indépendamment du parc et sans nom d’organisation.
 

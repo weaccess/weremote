@@ -41,7 +41,6 @@ export function authentication(signedIn,refresh,devices){
       if(mode!==id) $(id).reset?.();
     }
     $('passkeyLogin').hidden=mode!=='signin';
-    $('visitorLink').hidden=mode!=='signin'||!options.visitors;
     $('guestLink').hidden=mode!=='signin'||!options.guests;
     $('forgotLink').hidden=mode!=='signin'||!options.mail;
     $('authTitle').textContent=t(titles[mode]);

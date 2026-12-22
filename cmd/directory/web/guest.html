@@ -2,14 +2,23 @@
 <html lang="{{if .EN}}en{{else}}fr{{end}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WeRemote · {{if .Privacy}}{{if .EN}}Privacy{{else}}Confidentialité{{end}}{{else}}{{if .EN}}Remote assistance{{else}}Assistance ponctuelle{{end}}{{end}}</title>
+<title>WeRemote · {{if .Privacy}}{{if .EN}}Privacy{{else}}Confidentialité{{end}}{{else}}{{if .EN}}Guest access{{else}}Connexion invité{{end}}{{end}}</title>
+{{if .Visitors}}
+<link rel="stylesheet" href="/assistance/viewer/style.css">
+<link rel="stylesheet" href="/assistance/viewer/technician.css">
+<script type="module" src="/assistance/viewer/technician.js"></script>
+{{end}}
 <link rel="stylesheet" href="/assistance/guest.css">
-<body>
-<header><a href="/assistance"><svg viewBox="0 0 35 34" aria-hidden="true"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</a>
-{{if .Visitors}}<a class="support" href="/assistance/technicien">{{if .EN}}Help without an account{{else}}Aider sans compte{{end}} →</a>{{else}}<span>{{if .EN}}Guest access{{else}}Accès invité{{end}}</span>{{end}}</header>
-<main>
-{{if .Privacy}}
-<article>
+<body class="guestPage">
+<div class="portal" id="visitorHome">
+ <div class="supportNav">
+  <a class="supportBrand" href="/assistance"><svg viewBox="0 0 35 34" fill="currentColor" aria-hidden="true"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</a>
+  {{if .Privacy}}<a href="/assistance">← {{if .EN}}Guest access{{else}}Connexion invité{{end}}</a>
+  {{else if .ShowLogin}}<a href="/">{{if .EN}}Sign in to the console{{else}}Connexion à la console{{end}} →</a>
+  {{else}}<a href="/confidentialite" target="_blank" rel="noopener">{{if .EN}}Privacy{{else}}Confidentialité{{end}}</a>{{end}}
+ </div>
+ {{if .Privacy}}
+ <article>
 {{if .EN}}
 <h1>WeRemote privacy policy</h1>
 <p>WeAccess provides remote support through WeRemote Assistance. Contact <a href="mailto:weremote@weaccess.fr">weremote@weaccess.fr</a> for privacy questions, access, correction or deletion requests.</p>
@@ -30,57 +39,88 @@
 <p>Si vous inscrivez séparément un appareil, les administrateurs autorisés accèdent à son nom, son identifiant, sa clé publique ou son certificat, son état et son historique de connexion. Contactez votre administrateur pour le révoquer et le retirer ou demander un effacement. Les données des comptes de la console servent à l’identification, à la sécurité et à l’envoi de courriels. Nous ne vendons pas vos données et ne les utilisons pas à des fins publicitaires.</p>
 {{end}}
 </article>
-{{else}}
-<h1>{{if .EN}}Get remote support{{else}}Recevoir une assistance{{end}}</h1>
-<p>{{if .EN}}Choose the device you need help with. No account required.{{else}}Choisissez l’appareil à dépanner. Vous n’avez pas besoin de compte.{{end}}</p>
-<div class="choices">
-<section>
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l8-1v7H2zm9-1 11-2v9H11zM2 12h8v8l-8-1zm9 0h11v10l-11-2z"/></svg>
-<h2>Windows</h2>
-<p>{{if .EN}}Portable app · 64-bit · Unsigned pilot{{else}}Application portable · 64 bits · Pilote non signé{{end}}</p>
-<a class="download" href="/assistance/WeRemote.exe">{{if .EN}}Download{{else}}Télécharger{{end}} WeRemote.exe</a>
-<details><summary>TailRemote {{.Windows.Version}} · SHA-256</summary><code>{{.Windows.SHA256}}</code></details>
-</section>
-<section>
-<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 17a10 10 0 0 1 5-8L5 5l1-1 2.4 4.3A10 10 0 0 1 15.6 8.3L18 4l1 1-2 4a10 10 0 0 1 5 8zM7 13a1 1 0 1 0 2 0 1 1 0 1 0-2 0m8 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/></svg>
-<h2>Android</h2>
-<p>{{if .EN}}Phone or tablet{{else}}Téléphone ou tablette{{end}} · Android 8+{{if and (not .Android.Release) (not .Play)}} · {{if .EN}}Pilot{{else}}Pilote{{end}}{{end}}</p>
-{{if .Play}}<a class="download" href="{{.PlayURL}}">Google Play</a>{{else}}
-<a class="download" href="/assistance/WeRemote-Assistance.apk">{{if .EN}}Download the APK{{else}}Télécharger l’APK{{end}}</a>{{end}}
-<details><summary>WeRemote {{.Android.Version}} · APK · SHA-256</summary>{{if .Play}}<a href="/assistance/WeRemote-Assistance.apk">APK {{if .Android.Release}}direct{{else}}pilote{{end}}</a>{{end}}<code>{{.Android.SHA256}}</code></details>
-</section>
+ {{else}}
+ <div class="supportHeading">
+  <h1>{{if .EN}}Remote assistance{{else}}Assistance à distance{{end}}</h1>
+  <p>{{if .EN}}No account required. You decide when to share your screen.{{else}}Sans compte, avec votre accord avant chaque partage.{{end}}</p>
+ </div>
+ <div class="supportGrid{{if not .Visitors}} downloadsOnly{{end}}">
+  {{if and .Visitors .TechnicianFirst}}{{template "technician.html" .}}{{end}}
+  <section class="supportCard" aria-labelledby="receiveTitle">
+   <div class="supportTitle">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4M12 6v7m-3-3 3 3 3-3"/></svg>
+    <h2 id="receiveTitle">{{if .EN}}Get remote support{{else}}Recevoir une assistance{{end}}</h2>
+   </div>
+   {{if .Visitors}}
+   <p>{{if .EN}}Open the app on the device that needs support and enter the <strong>8 digits</strong> your technician gives you.{{else}}Ouvrez l’application sur l’appareil à dépanner et saisissez les <strong>8 chiffres</strong> communiqués par le technicien.{{end}}</p>
+   {{else}}
+   <p>{{if .EN}}Open the app, request a guest code and read the <strong>9 digits</strong> to the technician you contacted.{{else}}Ouvrez l’application, demandez un code invité et dictez les <strong>9 chiffres</strong> au technicien que vous avez contacté.{{end}}</p>
+   {{end}}
+   <div class="platform">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l8-1v7H2zm9-1 11-2v9H11zM2 12h8v8l-8-1zm9 0h11v10l-11-2z"/></svg>
+    <div><strong>Windows</strong><small>{{if .EN}}64-bit · Unsigned pilot{{else}}64 bits · Pilote non signé{{end}}</small></div>
+    <a class="download" href="/assistance/WeRemote.exe">{{if .EN}}Download EXE{{else}}Télécharger l’EXE{{end}}</a>
+   </div>
+   <div class="platform">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 17a10 10 0 0 1 5-8L5 5l1-1 2.4 4.3A10 10 0 0 1 15.6 8.3L18 4l1 1-2 4a10 10 0 0 1 5 8zM7 13a1 1 0 1 0 2 0 1 1 0 1 0-2 0m8 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/></svg>
+    <div><strong>Android</strong><small>Android 8+{{if and (not .Android.Release) (not .Play)}} · {{if .EN}}Pilot{{else}}Pilote{{end}}{{end}}</small></div>
+    {{if .Play}}<a class="download" href="{{.PlayURL}}" target="_blank" rel="noopener">Google Play</a>{{else}}
+    <a class="download" href="/assistance/WeRemote-Assistance.apk">{{if .EN}}Download APK{{else}}Télécharger l’APK{{end}}</a>{{end}}
+   </div>
+   <div class="mobileLink">
+    <img width="98" height="98" src="/assistance/android.png" alt="{{if .EN}}Android download QR code{{else}}QR code de téléchargement Android{{end}}">
+    <p>{{if .EN}}<strong>On your phone</strong><br>Scan this QR code to {{if .Play}}open Google Play{{else}}download the Android app{{end}}.{{else}}<strong>Sur votre téléphone</strong><br>Scannez ce QR code pour {{if .Play}}ouvrir Google Play{{else}}télécharger l’application Android{{end}}.{{end}}</p>
+   </div>
+   <details class="other"><summary>{{if .EN}}How do I connect?{{else}}Comment se connecter ?{{end}}</summary>
+    {{if .Visitors}}<p>{{if .EN}}On Windows, open <strong>Assistance ponctuelle</strong>. On Android, stay on the home screen of WeRemote Assistance. Enter the eight digits, select <strong>Vérifier le code</strong>, then review the request before sharing.{{else}}Sur Windows, ouvrez <strong>Assistance ponctuelle</strong>. Sur Android, restez sur l’accueil de WeRemote Assistance. Saisissez les huit chiffres, choisissez <strong>Vérifier le code</strong> et vérifiez la demande avant de partager.{{end}}</p>{{end}}
+    <p>{{if .EN}}If a signed-in technician asks you for a code, choose <strong>Assistance ponctuelle → Obtenir mon code</strong> on Windows or <strong>Obtenir mon code invité</strong> on Android. Read them the nine digits and check their email before sharing.{{else}}Si un technicien connecté à la console vous demande un code, choisissez <strong>Assistance ponctuelle → Obtenir mon code</strong> sur Windows ou <strong>Obtenir mon code invité</strong> sur Android. Dictez les neuf chiffres et vérifiez son adresse e-mail avant de partager.{{end}}</p>
+   </details>
+  </section>
+  {{if and .Visitors (not .TechnicianFirst)}}{{template "technician.html" .}}{{end}}
+ </div>
+ <div class="safety">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5v6c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5L12 2ZM8 12l3 3 5-6"/></svg>
+  <p>{{if .EN}}Only accept help you requested. {{if .Visitors}}Guest technicians have no verified identity. {{end}}You can stop sharing at any time. If installation is blocked, keep your security protections enabled and contact your technician.{{else}}Acceptez uniquement l’aide que vous avez demandée. {{if .Visitors}}L’identité du technicien invité n’est pas vérifiée. {{end}}Vous pouvez arrêter le partage à tout moment. Si l’installation est bloquée, gardez vos protections activées et contactez le technicien.{{end}}</p>
+ </div>
+ <details class="buildInfo"><summary>{{if .EN}}Versions and SHA-256 checksums{{else}}Versions et empreintes SHA-256{{end}}</summary>
+  <p>Windows · TailRemote {{.Windows.Version}}</p><code>{{.Windows.SHA256}}</code>
+  <p>Android · WeRemote {{.Android.Version}} {{if .Play}}<a href="/assistance/WeRemote-Assistance.apk">APK {{if .Android.Release}}direct{{else}}pilote{{end}}</a>{{end}}</p><code>{{.Android.SHA256}}</code>
+ </details>
+ {{end}}
+ <footer class="supportFoot">
+  <a href="/confidentialite" target="_blank" rel="noopener">{{if .EN}}Privacy{{else}}Confidentialité{{end}}</a>
+  <a href="/assistance/LICENSE" target="_blank" rel="noopener">{{if .EN}}License{{else}}Licence{{end}}</a>
+  <a href="/assistance/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">{{if .EN}}Third-party notices{{else}}Licences tierces{{end}}</a>
+  <a href="https://github.com/weaccess/tailremote/tree/{{.Windows.Revision}}" target="_blank" rel="noopener">Source Windows</a>
+  <a href="https://github.com/weaccess/weremote/tree/{{.Android.Revision}}/android" target="_blank" rel="noopener">Source Android</a>
+ </footer>
 </div>
-<div class="mobileLink"><img width="112" height="112" src="/assistance/android.png" alt="QR code Android">
-<p>{{if .EN}}<strong>Helping with an Android phone?</strong><br>Scan this code with the phone’s camera to {{if .Play}}open Google Play{{else}}download the app{{end}}.{{else}}<strong>Besoin d’aide sur un téléphone Android ?</strong><br>Scannez ce code avec l’appareil photo du téléphone pour {{if .Play}}ouvrir Google Play{{else}}télécharger l’application{{end}}.{{end}}</p></div>
-<h2>{{if .EN}}How to connect{{else}}Comment se connecter{{end}}</h2>
 {{if .Visitors}}
-<ol>
-{{if .EN}}
-<li>On Windows open <strong>Assistance ponctuelle</strong>. On Android open WeRemote Assistance.</li>
-<li>Enter the eight digits provided by the technician and select <strong>Vérifier le code</strong>.</li>
-<li>The technician is signed out and their identity is unverified. Only accept if you called for help. You can stop sharing at any time.</li>
-{{else}}
-<li>Sur Windows, ouvrez <strong>Assistance ponctuelle</strong>. Sur Android, ouvrez WeRemote Assistance.</li>
-<li>Saisissez les huit chiffres donnés par votre technicien et choisissez <strong>Vérifier le code</strong>.</li>
-<li>Son identité n’est pas vérifiée. Acceptez uniquement si vous avez contacté ce support. Vous pouvez arrêter le partage à tout moment.</li>
+<section id="consent" class="box" hidden>
+ {{template "viewer.html"}}
+</section>
+<dialog id="deployment" aria-labelledby="deploymentTitle">
+ <h2 id="deploymentTitle">Assistance Android</h2>
+ <div id="deploymentHome" hidden><p id="androidNotice"></p></div>
+ {{template "android-session.html"}}
+</dialog>
 {{end}}
-</ol>
-<details class="other"><summary>{{if .EN}}Did the technician ask you for a code?{{else}}Le technicien vous demande un code ?{{end}}</summary>{{if .EN}}If you contacted a signed-in technician, select <strong>Obtenir mon code</strong> on Windows or <strong>Obtenir mon code invité</strong> on Android and read the nine digits to them. Check the email address before sharing.{{else}}Si vous avez contacté un technicien connecté à la console, choisissez <strong>Obtenir mon code</strong> sur Windows ou <strong>Obtenir mon code invité</strong> sur Android et dictez-lui les neuf chiffres affichés. Vérifiez son adresse e-mail avant de partager.{{end}}</details>
-{{else}}
-<ol>
-{{if .EN}}
-<li>On Windows, choose <strong>Assistance ponctuelle → Obtenir mon code</strong>. Otherwise tap <strong>Obtenir mon code invité</strong> on Android.</li>
-<li>Stay in the app and read the nine digits to your technician. The code works once for five minutes.</li>
-<li>Check their email address before sharing. You can stop the session at any time.</li>
-{{else}}
-<li>Ouvrez <strong>Assistance ponctuelle → Obtenir mon code</strong> sur Windows ou touchez <strong>Obtenir mon code invité</strong> sur Android.</li>
-<li>Gardez l’application ouverte et dictez les neuf chiffres au technicien. Le code est valable une seule fois pendant cinq minutes.</li>
-<li>Vérifiez son adresse e-mail avant d’accepter le partage. Vous pouvez arrêter la session à tout moment.</li>
-{{end}}
-</ol>
-{{end}}
-<aside>{{if .EN}}Only share a code if you requested help. If your device blocks installation, stop and contact your technician. Keep security protections enabled.{{else}}Communiquez un code uniquement si vous avez demandé de l’aide. Si l’installation est bloquée, contactez le technicien. Gardez les protections de votre appareil activées.{{end}}</aside>
-{{end}}
-</main>
-<footer><a href="/confidentialite">{{if .EN}}Privacy{{else}}Confidentialité{{end}}</a><a href="/assistance/LICENSE">Licence</a><a href="/assistance/THIRD_PARTY_LICENSES.md">{{if .EN}}Third-party notices{{else}}Licences tierces{{end}}</a><a href="https://github.com/weaccess/tailremote/tree/{{.Windows.Revision}}">Source Windows</a><a href="https://github.com/weaccess/weremote/tree/{{.Android.Revision}}/android">Source Android</a></footer>
 </body></html>
+
+{{define "guest-access"}}
+<!doctype html>
+<html lang="{{if .}}en{{else}}fr{{end}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeRemote</title>
+<link rel="stylesheet" href="/assistance/guest.css">
+<body class="guestPage">
+ <main class="portal">
+  <article class="supportHeading">
+   <h1>WeRemote</h1>
+   <p>{{if .}}This network can only access guest support.{{else}}Seule l’assistance en mode invité est accessible depuis ce réseau.{{end}}</p>
+   <a class="download" href="/assistance">{{if .}}Guest access{{else}}Connexion invité{{end}} →</a>
+  </article>
+ </main>
+</body></html>
+{{end}}

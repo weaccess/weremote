@@ -502,7 +502,7 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #phoneTenant{display:block;text-align:center;color:var(--link)}
 .phoneIllustration{height:100px;display:grid;place-items:center;background:var(--tint);border-radius:14px;color:var(--link);font-size:52px}
 #invitation:has(#phoneInstructions:not([hidden])) #code{font-size:18px;text-align:center;user-select:all}
-#guestLink{text-decoration:none}
+#guestLink{color:var(--link);gap:10px}
 #guestForm{margin-top:16px;gap:14px}
 #guestForm p{margin:0;color:var(--sub)}
 #guestForm a{color:var(--link);overflow-wrap:anywhere}

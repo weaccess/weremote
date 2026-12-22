@@ -6,7 +6,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 
 ## Fonctionnalités
 
-- **[Assistance invitée](docs/assistance-invite.md)** — le technicien ouvre la console sans compte et dicte huit chiffres au client sur Windows ou Android. Le client confirme sur son appareil. Mode facultatif, indépendant des organisations.
+- **[Assistance invitée](docs/assistance-invite.md)** — le lien **Connexion invité** réunit les téléchargements Windows et Android et la création du code à huit chiffres. Le technicien dicte le code, le client confirme sur son appareil. Mode facultatif, indépendant des organisations.
 - **[Sessions simultanées et licences](docs/licences.md)** — une intervention par onglet, compteurs en direct et plafonds par serveur, organisation, compte et mode invité. Licences signées facultatives, vérifiables hors ligne.
 - **Annuaire multi-tenant** — alias, site et groupe dès l’inscription, favoris, présence et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, [filtrage IPv4 et IPv6 par organisation](docs/comptes.md#accès-réseau-par-organisation), double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
