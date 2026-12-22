@@ -1,6 +1,6 @@
 # Audit d’intégration de TailRemote
 
-Voir aussi la [simulation de fusion de TailRemote 2.4.0](tailremote-2.4.0.md).
+Voir aussi la [fusion de TailRemote 2.4.0](tailremote-2.4.0.md).
 
 **Décision** — Conserver l’hôte natif de TailRemote, son lecteur et TailRTC. La [compilation Windows de référence](windows-natif.md) teste les sources officielles avant adaptation. Développer dans WeRemote l’identité des postes, les autorisations et le transport sortant. Garder l’ancien pilote Headscale uniquement comme référence pendant les essais.
 

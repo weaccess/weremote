@@ -1,5 +1,5 @@
 import {t} from './language.js';
-// The codec and input-sender modules are unmodified TailRemote v2.3.2 (AGPL).
+// The codec and input-sender modules are unmodified TailRemote v2.4.0 (AGPL).
 import {setViewerOffer, sortVideoCodecs, codecName} from './codec.js';
 import {attachTools} from './tools.js';
 import {inputSender} from './input-sender.js';

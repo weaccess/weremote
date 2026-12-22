@@ -27,6 +27,11 @@ def extract(data, digest):
         notices = archive.read('TailRemote/THIRD_PARTY_LICENSES.md')
         if not exe.startswith(b'MZ') or archive.testzip() is not None:
             raise ValueError('Invalid Windows archive')
+        # Both editions share the same filename. Check the revision sent by
+        # the WeRemote client, not just the metadata of the surrounding ZIP.
+        header = f"X-WeRemote-Revision: {info['revision']}\r\n".encode('utf-16le')
+        if header not in exe:
+            raise ValueError('Windows client does not announce the expected WeRemote revision')
         if archive.read('TailRemote/LICENSE').replace(b'\r\n', b'\n').strip() != (WEB / 'LICENSE').read_bytes().strip():
             raise ValueError('Check the updated license before distributing')
     (WEB / 'TailRemote.exe').write_bytes(exe)

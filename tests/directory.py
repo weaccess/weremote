@@ -663,11 +663,14 @@ def check(folder, compose, env):
         page.wait_for_selector('#entries .empty')
         page.click('#log [data-close]')
         page.click('#deploy')
+        package=json.loads((ROOT/'cmd/directory/web/windows.json').read_text())
+        assert package['revision']==(ROOT/'integrations/tailremote/windows-revision').read_text().strip()
+        assert page.inner_text('#clientVersion')=='TailRemote '+package['version']+' · WeRemote '+package['revision'][:8]
         with page.expect_download() as download:
             page.click('#deployment .download')
         assert download.value.suggested_filename=='TailRemote.exe'
         binary=download.value.path().read_bytes()
-        assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')
+        assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')==package['sha256']
         page.click('#deployment [data-close]')
         print('PASS: themes, favorites, editing, search, history and authenticated Windows download')
         assert 'Même révision' in page.inner_text('#panel') and revision[:8] in page.inner_text('#panel')

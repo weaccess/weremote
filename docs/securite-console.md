@@ -22,7 +22,7 @@ Revue du contrôleur Go, des routes Web, de PostgreSQL, du flux d’inscription,
 | Port partagé | Essai local sous Chromium avec certificats PEM de test et trois noms sur TCP 443. Refus de la console et du relais depuis une IP non autorisée, présence de l’agent préservée. Vérification du nom TLS et de l’hôte HTTP, de la présence via l’ancien nom, de la vidéo TailRTC, du presse-papiers et des commandes via TURN/TLS. |
 | Notifications | Activation d’un compte secondaire et avis au propriétaire de son organisation vérifiés dans la boîte de test. |
 | Dépendances (revue initiale) | Tests Go avec détecteur de courses, go vet et go mod verify réussis. govulncheck v1.11.0 ne signale aucune vulnérabilité connue dans les chemins analysés du contrôleur et le binaire Linux extrait du conteneur de test (Go 1.26.12). |
-| Client distribué | SHA-256 du fichier égal au manifeste de la version 2.3.2. La table de signature du fichier PE est vide. Le manifeste et le fichier sont servis par la même origine. |
+| Client distribué | SHA-256 du fichier égal au manifeste de la version 2.4.0. Contrôle de la révision WeRemote lors de l’import et de l’architecture x64 lors des tests. La table de signature du fichier PE est vide. Le manifeste et le fichier sont servis par la même origine. |
 
 Les réponses de validation Turnstile ont été simulées pour contrôler le traitement du nom, de l’action, du statut HTTP et des erreurs. Le test après redémarrage vérifie le plafond persistant et la conservation des événements.
 

@@ -6,9 +6,9 @@ Le but est de conserver la capture Windows, les encodeurs matériels et le lecte
 
 Dans le dépôt WeRemote, ouvrir [Actions → TailRemote Windows x64](https://github.com/weaccess/weremote/actions/workflows/tailremote-windows.yml), puis choisir **Run workflow** sur la branche à vérifier. Le contrôle est également lancé quand la révision, le script ou le workflow change sur `main`.
 
-Le [script de construction](../integrations/tailremote/windows.py) récupère depuis LewisOrton/tailremote le commit exact de [revision](../integrations/tailremote/revision), dans un répertoire neuf. Pour la référence initiale, il s’agit de [v2.3.2](https://github.com/LewisOrton/tailremote/tree/38c2dde9fd7676e7f7ddf83206569d984089899f). Il lit la version du journal des changements et la transmet explicitement aux scripts officiels, qui utilisent sinon `2.0.0` par défaut. Le workflow utilise la même image Windows que le projet officiel (`windows-latest`) et un accès GitHub en lecture seule.
+Le [script de construction](../integrations/tailremote/windows.py) récupère depuis LewisOrton/tailremote le commit exact de [revision](../integrations/tailremote/revision), dans un répertoire neuf. La version intégrée est [v2.4.0](https://github.com/LewisOrton/tailremote/tree/b75aa6816339f813523d1e7cfd919dca2cec2ce3). Il lit la version du journal des changements et la transmet explicitement aux scripts officiels, qui utilisent sinon `2.0.0` par défaut. Le workflow utilise la même image Windows que le projet officiel (`windows-latest`) et un accès GitHub en lecture seule.
 
-Le workflow compile deux éditions en parallèle. Le paquet de référence est `tailremote-official-windows-x64-unsigned`. Le paquet `tailremote-weremote-windows-x64-unsigned` utilise le [commit du fork](../integrations/tailremote/windows-revision) et passe aussi le test d’enrôlement Windows. La branche `main` de TailRemote reste réservée au suivi officiel. Pour adopter une nouvelle version, intégrer la révision officielle dans la branche `weremote` du fork, examiner les conflits, puis actualiser séparément les deux révisions dans WeRemote.
+Le workflow compile deux éditions en parallèle. Le paquet de référence est `tailremote-official-windows-x64-unsigned`. Le paquet `tailremote-weremote-windows-x64-unsigned` utilise le [commit du fork](../integrations/tailremote/windows-revision) et passe aussi les tests du panneau Windows, de l’inscription par certificat et de la disponibilité. Le test vérifie l’absence d’écoute TCP du client pendant la disponibilité et le partage. La branche `main` de TailRemote reste réservée au suivi officiel. Pour adopter une nouvelle version, intégrer la révision officielle dans la branche `weremote` du fork, examiner les conflits, puis actualiser séparément les deux révisions dans WeRemote.
 
 Chaque paquet contient le ZIP portable non signé, le rapport CTest et `build.json` avec la révision et le SHA-256 du ZIP intérieur. Il reste disponible sept jours dans les résultats GitHub Actions. Aucun déploiement automatique n’est effectué.
 
@@ -35,7 +35,7 @@ pwsh -NoProfile -File .\src\tests\gui\windows_ui_smoke.ps1 -ExePath .\cache\buil
 
 Le test du panneau ne mesure ni la capture du bureau, ni l’encodage matériel HEVC, ni la traversée de NAT. Ces essais nécessiteront une session sur le Windows 10 pilote après raccordement.
 
-## Prochain raccordement
+## Contrôles de compatibilité
 
 | Étape | Critère de validation |
 |---|---|
