@@ -62,9 +62,10 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
  AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND NOT a.disabled AND a.tenant=devices.tenant
  AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))))
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
+ AND (NOT locked_access OR ($6<>'' AND $9))
  AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID).Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, canOpenLock(r)).Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -108,16 +109,19 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
  decision_until=CASE WHEN decision='approved' AND control_used AND ready_until>now()
     AND decision_until>now() THEN now()+interval '30 seconds' ELSE decision_until END,
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
- WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()
+ WHERE fingerprint=$1 AND locked_access=$5 AND revoked IS NULL AND expires>now()
  RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,
  CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END`,
-		digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2", grant, clientRevision(r)).Scan(&org, &id, &state, &control, &authorized)
+		digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2", grant, clientRevision(r), lockClient(r)).Scan(&org, &id, &state, &control, &authorized)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
 	}
 	if internal(w, err) {
 		return
+	}
+	if lockClient(r) {
+		w.Header().Set("X-WeRemote-Access", "locked-v1")
 	}
 	if authorized != "" {
 		w.Header().Set("X-WeRemote-Grant", authorized)

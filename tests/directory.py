@@ -356,6 +356,42 @@ def check(folder, compose, env):
     print('PASS: verified owner receives a creation notice after signup despite a transient SMTP failure')
     assert auth('setup',token_value=join)[0]==403
     assert auth('team/invite',teammate)[0]==403
+    # A separate grant and purpose-bound invitation are required for locked sessions.
+    lock_form=b'{"lockedAccess":true,"alias":"Lock"}'
+    assert call('GET','/api/installer')[0]==401
+    assert call('POST','/api/invitations',teammate,body=lock_form)[0]==403
+    lock_headers={'X-WeRemote-Access':'locked-v1','X-WeRemote-Capability':'control-v2'}
+    assert call('POST','/v1/enroll-lock',invite(a),4,b'LOCK',lock_headers)[0]==403
+    lock_token=call('POST','/api/invitations',a,body=lock_form)[1]['code']
+    assert enroll(lock_token,4)==403
+    assert call('POST','/v1/enroll-lock',lock_token,4,b'LOCK',lock_headers)[0]==201
+    locked,=devices(a)
+    assert locked['lockedAccess'] and devices(teammate)==[] and devices(b)==[]
+    lock_path='/api/devices/'+locked['id']
+    lock_pw=b'Lock-Test-Secret-001'
+    assert call('POST','/v1/password',client=4,body=lock_pw)[0]==409
+    status,headers=call('POST','/v1/password',client=4,body=lock_pw,extra=lock_headers)
+    assert status==204 and headers['X-WeRemote-Access']=='locked-v1'
+    lock_headers['X-WeRemote-Grant']=headers['X-WeRemote-Grant']
+    assert call('POST','/v1/availability',client=4)[0]==403
+    assert call('POST','/v1/availability',client=4,extra=lock_headers)[0]==204
+    for route in ['/requests','/control']:
+        assert call('POST',lock_path+route,a)[0]==409
+    for token in [teammate,b]:
+        assert call('POST',lock_path+'/password',token,body=lock_pw)[0]==409
+    sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    assert call('POST','/api/invitations',a,body=lock_form)[0]==403
+    assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
+    sql("UPDATE console_sessions SET created=now() WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==200
+    status,headers=call('POST','/v1/availability',client=4,extra=lock_headers)
+    assert status==204 and headers['X-WeRemote-State']=='approved' and headers['X-WeRemote-Access']=='locked-v1'
+    assert headers['X-WeRemote-Grant']==lock_headers['X-WeRemote-Grant']
+    assert call('POST',lock_path+'/revoke',teammate)[0]==404
+    assert call('POST',lock_path+'/revoke',a)[0]==204
+    assert call('POST','/v1/availability',client=4,extra=lock_headers)[0]==403
+    sql("DELETE FROM devices WHERE tenant='alpha'")
+    print('PASS: locked-session invitation, mTLS binding, owner restriction and revocation')
     member=call('GET','/api/team',a)[1][0]
     assert auth('team/disable',b,id=member['id'])[0]==404
     assert auth('team/disable',a,id=member['id'])[0]==204
@@ -671,6 +707,11 @@ def check(folder, compose, env):
         assert download.value.suggested_filename=='TailRemote.exe'
         binary=download.value.path().read_bytes()
         assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')==package['sha256']
+        with page.expect_download() as download:
+            page.click('#installer')
+        assert download.value.suggested_filename=='WeRemote-x64.msi'
+        msi=download.value.path().read_bytes()
+        assert hashlib.sha256(msi).hexdigest()==page.inner_text('#installerDigest')==package['installerSha256']
         page.click('#deployment [data-close]')
         print('PASS: themes, favorites, editing, search, history and authenticated Windows download')
         assert 'Même révision' in page.inner_text('#panel') and revision[:8] in page.inner_text('#panel')
@@ -698,6 +739,13 @@ def check(folder, compose, env):
         page.click('#close')
         page.click('#invite')
         assert not page.input_value('#newAlias') and not page.text_content('#code')
+        page.check('#lockedAccess')
+        page.click('#generateCode')
+        page.wait_for_selector('#lockInstructions:visible')
+        assert page.is_hidden('#portableInstructions') and enroll(page.inner_text('#code'),4)==403
+        page.click('#close')
+        page.click('#invite')
+        assert not page.is_checked('#lockedAccess')
         page.click('#deviceForm [data-close]')
         print('PASS: client revision filter and site-specific invitation form')
         page.click('.password')
@@ -837,6 +885,10 @@ def check(folder, compose, env):
                             else:
                                 raise AssertionError(page.text_content('#viewerStatus'))
                             page.wait_for_timeout(500)
+                            page.wait_for_function("document.querySelector('#streamInfo').textContent.includes('Première image')")
+                            latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
+                            assert latency and int(latency[1])>0
+                            print('First frame with test source (ms):', latency[1])
                             events=call('GET','/api/history',a)[1]
                             assert len(events)==1 and events[0]['active'] and not events[0]['ended']
                             assert call('GET','/api/history?device='+alpha[0]['id'],new_b)==(200,[])

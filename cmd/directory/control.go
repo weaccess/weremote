@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -18,7 +19,30 @@ import (
 
 // The pilot has a single active TURN allocation service.
 // The slot is shared across organizations, never its credentials.
-type controlSlot struct{ active atomic.Pointer[control] }
+type controlSlot struct {
+	active atomic.Pointer[control]
+	mu     sync.Mutex
+	ready  chan struct{}
+}
+
+func (s *controlSlot) nextReady() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready == nil {
+		s.ready = make(chan struct{})
+	}
+	return s.ready
+}
+
+func (s *controlSlot) notifyReady() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready != nil {
+		close(s.ready)
+		s.ready = nil
+	}
+}
+
 type control struct {
 	turn               *handoff
 	tenant, device, id string
@@ -35,6 +59,7 @@ type control struct {
 const permitted = ` request_id=$1 AND fingerprint=$2 AND viewer_hash IS NOT NULL
  AND EXISTS (SELECT 1 FROM console_sessions s JOIN admins a ON a.id=s.admin_id
  WHERE s.token_hash=devices.console_session AND NOT a.disabled AND a.tenant=devices.tenant
+ AND (NOT devices.locked_access OR (a.owner AND devices.password_session AND devices.password_ready))
  AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))) AND s.expires>clock_timestamp())
  AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
  AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
@@ -151,7 +176,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	c.hub.AcceptControl(w, r)
+	c.hub.AcceptControl(w, r, d.pilot.notifyReady)
 	// AcceptControl returns on disconnect or hand-off to Remote.
 	if !c.used.Load() {
 		cancel()
@@ -161,6 +186,21 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 
 func (d directory) view(w http.ResponseWriter, r *http.Request, tenant string) {
 	c := d.pilot.active.Load()
+	// The agent may still be opening its mTLS socket. Subscribe before checking
+	// readiness to avoid missing the transition. Always re-check the full grant.
+	if r.Method == "GET" && r.Header.Get("X-WeRemote-Wait") == "1" {
+		ready := d.pilot.nextReady()
+		c = d.pilot.active.Load()
+		if c == nil || !c.hub.Available() {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(time.Second):
+			case <-ready:
+			}
+			c = d.pilot.active.Load()
+		}
+	}
 	if c == nil || subtle.ConstantTimeCompare(c.session, sessionHash(r)) != 1 || tenant != c.tenant || r.PathValue("id") != c.device || r.PathValue("request") != c.id ||
 		subtle.ConstantTimeCompare(digest([]byte(r.Header.Get("X-WeRemote-Viewer"))), c.viewer) != 1 {
 		w.WriteHeader(404)

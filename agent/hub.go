@@ -39,16 +39,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	h.accept(w, r, []string{protocol})
+	h.accept(w, r, []string{protocol}, nil)
 }
 
 // AcceptControl is invoked only after the directory has matched the exact
 // enrolled TLS certificate and consumed a locally approved control request.
-func (h *Hub) AcceptControl(w http.ResponseWriter, r *http.Request) {
-	h.accept(w, r, nil)
+func (h *Hub) AcceptControl(w http.ResponseWriter, r *http.Request, onReady func()) {
+	h.accept(w, r, nil, onReady)
 }
 
-func (h *Hub) accept(w http.ResponseWriter, r *http.Request, protocols []string) {
+func (h *Hub) accept(w http.ResponseWriter, r *http.Request, protocols []string, onReady func()) {
 	select {
 	case h.slot <- struct{}{}:
 	default:
@@ -68,6 +68,9 @@ func (h *Hub) accept(w http.ResponseWriter, r *http.Request, protocols []string)
 	}()
 	h.available.Store(true)
 	defer h.available.Store(false)
+	if onReady != nil {
+		onReady()
+	}
 	ticker := time.NewTicker(pingInterval)
 	defer ticker.Stop()
 	for {

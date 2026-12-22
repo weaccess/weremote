@@ -197,3 +197,7 @@ CREATE TABLE IF NOT EXISTS security_events (
 );
 CREATE INDEX IF NOT EXISTS account_events ON security_events(admin_id,id DESC);
 CREATE INDEX IF NOT EXISTS event_expiry ON security_events(occurred);
+
+-- A normal invitation can never be promoted to a locked-session identity.
+ALTER TABLE invitations ADD COLUMN IF NOT EXISTS locked_access boolean NOT NULL DEFAULT false;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS locked_access boolean NOT NULL DEFAULT false;

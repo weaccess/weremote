@@ -19,6 +19,9 @@ def extract(data, digest):
         if (info['revision'] != (HERE / 'windows-revision').read_text().strip() or
                 info['repository'] != 'https://github.com/weaccess/tailremote.git'):
             raise ValueError('Unexpected Windows source or revision')
+        msi = artifact.read(str(PurePosixPath(manifest).with_name('WeRemote-x64.msi')))
+        if not msi.startswith(bytes.fromhex('d0cf11e0a1b11ae1')):
+            raise ValueError('Invalid Windows installer')
         raw = artifact.read(str(PurePosixPath(manifest).with_name(info['package'])))
     if hashlib.sha256(raw).hexdigest() != info['sha256']:
         raise ValueError('Invalid package digest')
@@ -34,9 +37,11 @@ def extract(data, digest):
             raise ValueError('Windows client does not announce the expected WeRemote revision')
         if archive.read('TailRemote/LICENSE').replace(b'\r\n', b'\n').strip() != (WEB / 'LICENSE').read_bytes().strip():
             raise ValueError('Check the updated license before distributing')
+    (WEB / 'WeRemote-x64.msi').write_bytes(msi)
     (WEB / 'TailRemote.exe').write_bytes(exe)
     (WEB / 'THIRD_PARTY_LICENSES.md').write_bytes(notices.replace(b'\r\n',b'\n'))
     meta = dict(revision=info['revision'], version=info['version'],
+                installerSha256=hashlib.sha256(msi).hexdigest(),
                 sha256=hashlib.sha256(exe).hexdigest(), artifact=digest)
     (WEB / 'windows.json').write_text(json.dumps(meta, indent=2) + '\n')
 

@@ -1,6 +1,14 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Écran verrouillé · MSI uniquement": "Locked screen · MSI only",
+  "Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.": "Sign in again with a second factor. Access requires a sign-in within the last five minutes.",
+  "Écran verrouillé": "Locked screen",
+  "Identifiants Windows requis après connexion.": "Windows credentials required after connecting.",
+  "Dans le client installé, cliquez sur Déverr. à distance. Validez la demande Windows, puis saisissez ce code et un mot de passe WeRemote dédié.": "In the installed client, select Remote unlock. Approve the Windows prompt, then enter this code and a dedicated WeRemote password.",
+  "Installation administrateur. Accès à l’écran verrouillé désactivé par défaut. Mises à jour manuelles pendant le pilote.": "Administrator installation. Locked screen access is off by default. Manual updates during the pilot.",
+  "Télécharger WeRemote-x64.msi": "Download WeRemote-x64.msi",
+  "Première image": "First frame",
   "Utiliser un code de secours": "Use a backup code",
   "Mot de passe oublié ?": "Forgot your password?",
   "Envoyer un lien de réinitialisation": "Send password reset link",

@@ -58,7 +58,7 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 			case "POST /api/devices/{id}/requests", "POST /api/devices/{id}/control", "POST /api/devices/{id}/password",
 				"GET /api/devices/{id}/control/{request}", "PUT /api/devices/{id}/control/{request}", "POST /api/devices/{id}/control/{request}/unlock", "POST /api/devices/{id}/requests/{request}/cancel":
 				var allowed bool
-				err := d.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM devices WHERE tenant=$1 AND id=$2 AND site=$3 AND site<>'' AND ($4='' OR team=$4))`, p.Tenant, r.PathValue("id"), p.Site, p.Group).Scan(&allowed)
+				err := d.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM devices WHERE tenant=$1 AND id=$2 AND NOT locked_access AND site=$3 AND site<>'' AND ($4='' OR team=$4))`, p.Tenant, r.PathValue("id"), p.Site, p.Group).Scan(&allowed)
 				if internal(w, err) {
 					return
 				}

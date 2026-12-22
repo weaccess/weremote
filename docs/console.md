@@ -22,6 +22,8 @@ Les techniciens voient uniquement les postes de leur site et, le cas échéant, 
 
 ## Exécutable Windows
 
+**Déploiement** propose aussi [WeRemote-x64.msi avec service Windows](windows-service.md). Cette version pilote permet de tester l’accès à une session verrouillée après activation locale et inscription dédiée par le propriétaire. Le lecteur indique le délai de première image dans les statistiques de connexion.
+
 **Déploiement** et **Ajouter un poste** permettent de récupérer le même exécutable autonome Windows x64, compilé depuis la branche `weremote`. Il ne contient aucun secret d’inscription. La console affiche et vérifie son SHA-256 avant téléchargement. Ce pilote n’est pas signé Authenticode. Vérifier la provenance du fichier avant de l’exécuter et respecter les politiques de sécurité du poste.
 
 Quitter les anciennes instances par le menu de chaque icône avant de lancer le nouveau fichier. Le bouton **×** masque la fenêtre pendant un partage. Le menu de l’icône unique permet de rouvrir le panneau, d’arrêter le partage ou de quitter. Une sortie complète met le poste hors ligne jusqu’au lancement suivant. Le profil Windows conserve la clé d’inscription et l’identifiant du mot de passe autorisé. Le client ne démarre aucun service local Tailscale ou LAN/VPN.
@@ -39,4 +41,4 @@ python3 integrations/tailremote/package_console.py "$ARTIFACT_ZIP" "$ARTIFACT_DI
 make test
 ```
 
-Le script vérifie l’empreinte de l’artefact, la source, la révision épinglée, le ZIP interne et la licence. Versionner ensemble `TailRemote.exe`, `windows.json` et les notices dans `cmd/directory/web`. Le serveur intègre ces fichiers à la compilation pour les déploiements sur site sans accès à GitHub. L’exécutable est servi par la console authentifiée, jamais par le port public des agents.
+Le script vérifie l’empreinte de l’artefact, la source, la révision épinglée, le ZIP interne et la licence. Versionner ensemble `TailRemote.exe`, `WeRemote-x64.msi`, `windows.json` et les notices dans `cmd/directory/web`. Le serveur intègre ces fichiers à la compilation pour les déploiements sur site sans accès à GitHub. Les deux paquets sont servis par la console authentifiée, jamais par le port public des agents.

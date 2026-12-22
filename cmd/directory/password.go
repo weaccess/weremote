@@ -34,8 +34,8 @@ func (d directory) configurePassword(w http.ResponseWriter, r *http.Request) {
 	// Authenticate before spending CPU on hashing, then serialize against availability.
 	var id string
 	fp := digest(r.TLS.PeerCertificates[0].Raw)
-	err = tx.QueryRowContext(r.Context(), `SELECT id FROM devices WHERE fingerprint=$1
-      AND revoked IS NULL AND expires>now() AND (ready_until IS NULL OR ready_until<=now()) FOR UPDATE`, fp).Scan(&id)
+	err = tx.QueryRowContext(r.Context(), `SELECT id FROM devices WHERE fingerprint=$1 AND locked_access=$2
+      AND revoked IS NULL AND expires>now() AND (ready_until IS NULL OR ready_until<=now()) FOR UPDATE`, fp, lockClient(r)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -57,6 +57,9 @@ func (d directory) configurePassword(w http.ResponseWriter, r *http.Request) {
 	if internal(w, err) || internal(w, tx.Commit()) {
 		return
 	}
+	if lockClient(r) {
+		w.Header().Set("X-WeRemote-Access", "locked-v1")
+	}
 	if grant != "" {
 		w.Header().Set("X-WeRemote-Grant", grant)
 	}
@@ -76,10 +79,10 @@ func (d directory) checkPassword(w http.ResponseWriter, r *http.Request, tenant 
 	var hash []byte
 	var grant string
 	err = d.db.QueryRowContext(r.Context(), `UPDATE devices SET password_next=clock_timestamp()+interval '5 seconds'
-      WHERE tenant=$1 AND id=$2 AND password_ready AND control_capable AND password_hash IS NOT NULL
+      WHERE tenant=$1 AND id=$2 AND (NOT locked_access OR $3) AND password_ready AND control_capable AND password_hash IS NOT NULL
       AND password_grant IS NOT NULL AND revoked IS NULL AND expires>now() AND ready_until>now()
       AND (password_next IS NULL OR password_next<=clock_timestamp())
-      RETURNING password_hash,password_grant`, tenant, r.PathValue("id")).Scan(&hash, &grant)
+      RETURNING password_hash,password_grant`, tenant, r.PathValue("id"), canOpenLock(r)).Scan(&hash, &grant)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return ""

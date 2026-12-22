@@ -111,7 +111,7 @@ dialog .slot{padding:12px 14px;background:var(--soft);border-radius:10px}
 #assigned{overflow-wrap:anywhere;margin-top:12px}
 #clientVersion{display:block;margin-top:4px}
 #deployment .slot{margin-bottom:14px}
-#invitation button,#deployment .download{white-space:normal;height:auto;min-height:40px}
+#invitation button,#deployment .download,#installer{white-space:normal;height:auto;min-height:40px}
 #deviceForm .muted{line-height:1.5}
 dialog .wide{text-align:left;justify-content:flex-start}dialog label{font-size:13px;font-weight:650;display:grid;gap:5px}
 dialog input,dialog select{background:var(--bg);padding:10px;border:1px solid var(--outline);color:var(--ink);border-radius:8px;width:100%;font-size:14px;font-weight:500}
@@ -370,7 +370,11 @@ body:has(#login:not([hidden])){background:var(--nav)}
 .summary,.activity,#logTitle{overflow-wrap:anywhere}
 #deployment p,#invitation p,#log p{margin-block:14px}
 #deployment a{color:var(--link);font-size:13px}
-#digest{font-size:12px;overflow-wrap:anywhere}
+#digest,#installerDigest{font-size:12px;display:block;overflow-wrap:anywhere}
+#installerDigest{margin-bottom:20px}
+#lockOption span{display:flex;gap:8px;align-items:center}
+#lockedAccess{accent-color:var(--accent);width:17px;height:17px;margin:0}
+#lockHelp{color:var(--muted);line-height:1.45}
 output{display:block;overflow-wrap:anywhere;user-select:all;background:var(--tint);padding:14px;border-radius:10px;font:16px/1.45 monospace;margin:14px 0}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #error{background:var(--bg);border-bottom:1px solid var(--line);padding:12px 24px;text-align:center;margin-left:var(--side)}

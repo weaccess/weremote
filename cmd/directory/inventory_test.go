@@ -12,7 +12,7 @@ import (
 )
 
 func TestWindowsDistribution(t *testing.T) {
-	var build struct{ Revision, SHA256 string }
+	var build struct{ Revision, SHA256, InstallerSHA256 string }
 	if err := json.Unmarshal(windowsBuild, &build); err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +35,14 @@ func TestWindowsDistribution(t *testing.T) {
 	defer binary.Close()
 	if binary.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
 		t.Fatal("Expected a Windows x64 client")
+	}
+	msi, err := assets.ReadFile("web/WeRemote-x64.msi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installerSum := sha256.Sum256(msi)
+	if !bytes.HasPrefix(msi, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}) || build.InstallerSHA256 != hex.EncodeToString(installerSum[:]) {
+		t.Fatal("Windows installer and manifest differ")
 	}
 	sum := sha256.Sum256(exe)
 	if build.SHA256 != hex.EncodeToString(sum[:]) {

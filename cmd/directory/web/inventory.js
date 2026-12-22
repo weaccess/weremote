@@ -8,7 +8,7 @@ const states = {all:t('Tous'),online:t('En ligne'),busy:t('En intervention'),off
 const live = d => ['pending','confirming','approved'].includes(d.decision);
 const inactive = d => ['revoked','expired'].includes(d.state);
 const state = d => inactive(d) ? 'inactive' : live(d) && d.control ? 'busy' : d.state;
-const title = d => d.alias || d.name;
+const title = d => (d.alias || d.name)+(d.lockedAccess?' · '+t('Écran verrouillé'):'');
 const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
 const compare = (a,b) => a.localeCompare(b,locale,{numeric:true,sensitivity:'base'});
 const options = list => list.map(s=>'<option>'+esc(s)+'</option>').join('');
@@ -123,7 +123,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     selected=id;render();
   }
   function action(d){
-    if(d.available && !live(d) && d.control && !inactive(d))
+    if(!d.lockedAccess && d.available && !live(d) && d.control && !inactive(d))
       return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?t('Code unique'):t('Se connecter'))+'</span><span class="tiny">Code</span>'+icon('up')+'</button>';
     return '<button class="action view">'+(live(d)?t('Voir le statut'):t('Voir la fiche'))+'</button>';
   }
@@ -151,7 +151,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     panel.hidden=!d;
     if(!d){panel.replaceChildren();return;}
     const join=d.available && !inactive(d) && !live(d);
-    const primary=join && d.control;
+    const primary=join && d.control && !d.lockedAccess;
     const disabled=busy()?'disabled':'';
     const line=(k,v)=>'<div class="spread"><dt>'+k+'</dt><dd>'+v+'</dd></div>';
     const path=[$('org').textContent,d.site,d.group].filter(Boolean).map(esc).join(' <b>/</b> ');
@@ -162,16 +162,17 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       <h2>${esc(title(d))}</h2><div class="summary">${path}</div>
       ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?t('Code unique'):t('Se connecter'))+' '+icon('up')+'</button>':''}
       ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
-      ${primary && d.password?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
+      ${d.lockedAccess?'<div class="info">'+icon('shield')+(d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
+      ${join && d.control && d.password && (!d.lockedAccess || d.lockAllowed)?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
       ${line(t('Client Windows'),clientLabels[d.clientStatus]+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
-      ${line(t('Accès'),d.password?t('Code ou mot de passe'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
+      ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
       ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
       <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>
       ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+t('Modifier la fiche')+'</button>':''}
-      ${join?'<button class="side-button request" '+disabled+'>'+icon('shield')+t('Test d’accord')+'</button>':''}
+      ${join && !d.lockedAccess?'<button class="side-button request" '+disabled+'>'+icon('shield')+t('Test d’accord')+'</button>':''}
       ${!inactive(d)?'<button class="side-button danger">'+t('Révoquer le poste')+'</button>':''}`;
     bindFavorite(panel,d);
     bindConnect(panel,d);

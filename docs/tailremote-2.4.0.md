@@ -2,6 +2,8 @@
 
 La [fusion dans la branche WeRemote](https://github.com/weaccess/tailremote/commit/42763b65ba335f774fbb293c595c84e0604de547) conserve le démarrage du client portable, son identité locale et les commandes de la console. Le contrôleur utilise les mêmes routes et le même schéma de base de données.
 
+Cette note décrit la fusion initiale. La [révision suivante du client Windows](https://github.com/weaccess/tailremote/commit/e0192826e5d128135045e7b421f95e3fb98fea3a) ajoute le [pilote du service](windows-service.md). Elle utilise une invitation dédiée et deux colonnes supplémentaires dans l’annuaire.
+
 ## Périmètre vérifié
 
 | Source | Révision |
@@ -27,7 +29,7 @@ La simulation avec `git merge-tree` compte 103 nouveaux commits officiels et 304
 ## Validation
 
 - La [compilation Windows x64](https://github.com/weaccess/weremote/actions/runs/51046765468) a réussi pour les deux éditions. Les 17 tests natifs de l’édition WeRemote passent. Le scénario graphique vérifie notamment le démarrage facultatif, la reprise après redémarrage, la fermeture du panneau et l’absence de serveur TCP à deux moments du test.
-- **Déploiement** distribue la version portable non signée 2.4.0, révision `42763b65`. La recette compare l’empreinte du fichier téléchargé à celle du manifeste et la révision à celle épinglée dans le dépôt.
+- La fusion initiale a livré la version portable non signée 2.4.0, révision `42763b65`. La recette compare l’empreinte du fichier téléchargé à celle du manifeste et la révision à celle épinglée dans le dépôt.
 
 - Les neuf tests CTest de TailRTC 2.4.0 passent sous Linux. La sonde WeRemote compile sans modification et établit deux sessions H.264 dans Chromium via TURN/TCP avec DTLS et échange de données.
 - Avec cette sonde et la console actuelle sur le port TLS partagé, les tests Chromium couvrent le flux vidéo, le clavier, la souris, le presse-papiers texte, la sélection d’écran simulée et la mise à l’échelle. La vidéo continue au-delà de 60 secondes. Le test utilise une mire et des réponses de poste simulées.

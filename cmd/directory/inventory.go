@@ -26,13 +26,18 @@ func (row *details) normalize() bool {
 	return true
 }
 
+type invitation struct {
+	details
+	LockedAccess bool `json:"lockedAccess"`
+}
+
 // Older consoles request an unassigned code with an empty POST.
-func invitationDetails(w http.ResponseWriter, r *http.Request) (*details, bool) {
+func invitationDetails(w http.ResponseWriter, r *http.Request) (*invitation, bool) {
 	input := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 	input.DisallowUnknownFields()
-	var row *details
+	var row *invitation
 	if err := input.Decode(&row); err == io.EOF {
-		return &details{}, true
+		return &invitation{}, true
 	} else if err != nil || row == nil || input.Decode(new(any)) != io.EOF || !row.normalize() {
 		return nil, false
 	}
@@ -61,8 +66,8 @@ func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant s
 		}
 	}
 	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET alias=coalesce($3,alias), site=coalesce($4,site),
-        team=coalesce($5,team),favorite=coalesce($6,favorite) WHERE tenant=$1 AND id=$2 AND revoked IS NULL`,
-		tenant, r.PathValue("id"), alias, site, group, patch.Favorite)
+        team=coalesce($5,team),favorite=coalesce($6,favorite) WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $7)`,
+		tenant, r.PathValue("id"), alias, site, group, patch.Favorite, current(r).Owner)
 	if internal(w, err) {
 		return
 	}
@@ -87,7 +92,7 @@ func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string
         coalesce(ended IS NULL AND request_id=request AND decision='approved' AND ready_until>now()
         AND decision_until>now() AND revoked IS NULL AND expires>now(),false)
         FROM connections c JOIN devices d ON d.tenant=c.tenant AND d.id=c.device
-        WHERE c.tenant=$1 AND ($3<>'technician' OR (d.site=$4 AND d.site<>'' AND ($5='' OR d.team=$5))) AND ($2='' OR c.device=$2) ORDER BY started DESC LIMIT 100`, tenant, r.URL.Query().Get("device"), current(r).Role, current(r).Site, current(r).Group)
+        WHERE c.tenant=$1 AND (NOT d.locked_access OR $6) AND ($3<>'technician' OR (d.site=$4 AND d.site<>'' AND ($5='' OR d.team=$5))) AND ($2='' OR c.device=$2) ORDER BY started DESC LIMIT 100`, tenant, r.URL.Query().Get("device"), current(r).Role, current(r).Site, current(r).Group, current(r).Owner)
 	if internal(w, err) {
 		return
 	}

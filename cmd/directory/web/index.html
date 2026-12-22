@@ -314,16 +314,22 @@
   <label>Site<input id="newSite" maxlength="64" list="newSites"></label>
   <label>Groupe<input id="newGroup" maxlength="64" list="newGroups"></label>
   <datalist id="newSites"></datalist><datalist id="newGroups"></datalist>
+  <label id="lockOption" hidden><span><input id="lockedAccess" type="checkbox"> Écran verrouillé · MSI uniquement</span></label>
+  <small id="lockHelp" hidden>Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.</small>
   <div id="inviteError" role="alert" hidden>Impossible de créer le code. Vérifiez les champs et réessayez.</div>
   <div class="spread"><button type="button" class="btn" data-close>Annuler</button><button id="generateCode" class="btn primary">Générer le code</button></div>
  </form>
  <div id="deviceCode" hidden>
  <h2>Enregistrer un poste</h2>
  <div class="slot" id="assigned" hidden></div>
+ <p id="lockInstructions" hidden>Dans le client installé, cliquez sur Déverr. à distance. Validez la demande Windows, puis saisissez ce code et un mot de passe WeRemote dédié.</p>
+ <div id="portableInstructions">
  <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
  <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
- <output id="code"></output><p id="expiry"></p>
+
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
+ </div>
+ <output id="code"></output><p id="expiry"></p>
  <div class="bar"><button class="btn" id="close">Fermer</button><button class="btn primary" id="copy">Copier le code</button></div>
  </div>
 </dialog>
@@ -357,7 +363,10 @@
  <div class="spread"><h2>Déployer TailRemote</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <p>Windows 10 et 11 · x64 · Version pilote non signée</p>
  <div class="slot"><small>Version proposée</small><strong id="clientVersion"></strong></div>
- <button class="btn primary download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
+ <button class="btn primary" id="installer"><span data-i="download"></span>Télécharger WeRemote-x64.msi</button>
+ <p>Installation administrateur. Accès à l’écran verrouillé désactivé par défaut. Mises à jour manuelles pendant le pilote.</p>
+ <small>SHA-256 · MSI</small><code id="installerDigest"></code>
+ <button class="btn download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
  <p>Pour mettre à jour, terminez la session distante, quittez le client depuis son icône, remplacez le fichier au même emplacement et relancez-le. Le profil Windows conserve l’inscription.</p>
  <small>SHA-256</small><code id="digest"></code>
  <p class="flex"><a href="/LICENSE">Licence AGPL</a><a href="/THIRD_PARTY_LICENSES.md">Composants</a><a id="source" target="_blank" rel="noopener noreferrer">Code source</a></p>

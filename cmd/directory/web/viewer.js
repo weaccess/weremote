@@ -100,7 +100,15 @@ export function openViewer(request, stop) {
     clearTimeout(noticeTimer);
     noticeTimer=setTimeout(()=>status(''),3200);
   }
-  let previous;
+  const started=request.started ?? performance.now();
+  let firstFrame, previous;
+  function displayed() {
+    if(signal.aborted || firstFrame!==undefined) return;
+    const end=performance.now();
+    firstFrame=Math.round(end-started);
+    performance.measure('weremote-first-frame',{start:started,end});
+    stats();
+  }
   async function stats() {
     if(signal.aborted || !video.videoWidth) return;
     try {
@@ -113,6 +121,7 @@ export function openViewer(request, stop) {
         const rate=(stream.bytesReceived-previous.bytesReceived)*8/(stream.timestamp-previous.timestamp)/1000;
         lines.push(rate.toFixed(1)+' Mbit/s · '+Math.round(stream.framesPerSecond || 0)+t(' i/s'));
       }
+      if(firstFrame!==undefined) lines.push(t('Première image')+' · '+firstFrame+' ms');
       previous=stream;
       $('streamInfo').textContent=lines.join('\n');
     } catch { /* Stats can disappear while closing a session. */ }
@@ -142,15 +151,16 @@ export function openViewer(request, stop) {
   status(t('Connexion au poste…'));
   async function connect() {
     let ice;
-    for(let i=0;i<16 && !signal.aborted;i++){
-      const res=await fetch(path,{headers,signal,redirect:'error'});
+    const deadline=performance.now()+8500;
+    while(performance.now()<deadline && !signal.aborted){
+      const res=await fetch(path,{headers:{...headers,'X-WeRemote-Wait':'1'},signal,redirect:'error'});
       if(res.ok) { ice=await res.json(); break; }
       if(![409,404].includes(res.status)) break;
-      await new Promise(resolve=>setTimeout(resolve,400));
+      await new Promise(resolve=>setTimeout(resolve,100));
     }
     if (!ice || signal.aborted) throw Error();
     const {display,...turn}=ice;
-    pc=new RTCPeerConnection({iceServers:[turn],iceTransportPolicy:'relay'});
+    pc=new RTCPeerConnection({iceServers:[turn],iceTransportPolicy:'relay',iceCandidatePoolSize:1});
     const input=pc.createDataChannel('input');
     const mouse=pc.createDataChannel('mouse',{ordered:false,maxRetransmits:0});
     const clipboard=attachTools(input,signal,notice);
@@ -161,7 +171,12 @@ export function openViewer(request, stop) {
     pc.onconnectionstatechange=()=>{
       if(pc.connectionState==='failed') status(t('Connexion interrompue. Vérifiez la connexion au relais.'));
     };
+    if(video.requestVideoFrameCallback) {
+      const frame=video.requestVideoFrameCallback(displayed);
+      signal.addEventListener('abort',()=>video.cancelVideoFrameCallback(frame),{once:true});
+    }
     video.addEventListener('playing',()=>{
+      if(!video.requestVideoFrameCallback) displayed();
       clearTimeout(timer);
       notice(t('Bureau distant · Cliquez dans l’image pour agir'));
       stats();

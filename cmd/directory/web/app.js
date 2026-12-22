@@ -99,7 +99,7 @@ async function requestConsent(d, button, control=false, secret=undefined) {
   requesting = false;
   if (!result) return;
   clearRequest();
-  tracked = {device:d.id, id:result.id, pin:result.pin, ticket:result.ticket,active:true,quality:$('quality').value};
+  tracked = {started:path==='/password'?started:undefined,device:d.id, id:result.id, pin:result.pin, ticket:result.ticket,active:true,quality:$('quality').value};
   // Hide the code even if the SSH tunnel drops during the request.
   pinTimer = setTimeout(() => {
     if (tracked?.id === result.id && tracked.pin) {
@@ -125,6 +125,7 @@ $('unlock').onsubmit=async e=>{
   if (!request?.ticket || request.checking) return;
   request.checking=true;
   $('passcode').value='';
+  request.started=performance.now();
   const result=await api('devices/'+request.device+'/control/'+request.id+'/unlock','POST',{
     'X-WeRemote-Viewer':request.ticket,'X-WeRemote-Code':code
   });
@@ -186,7 +187,7 @@ async function api(path, method='GET', extra={}, body=undefined) {
       return;
     }
     if (!res.ok) throw Error();
-    const data = path==='windows' ? await res.blob() : res.status === 204 ? true : await res.json();
+    const data = ['windows','installer'].includes(path) ? await res.blob() : res.status === 204 ? true : await res.json();
     if (generation === request) return data;
   } catch {
     if (generation === request) error(t('Mise à jour impossible. Vérifiez la connexion au contrôleur.'));
@@ -201,9 +202,10 @@ const fleet=inventory({
 });
 function render() {fleet.render(devices);}
 
-for(const button of document.querySelectorAll('.download')) button.onclick=async()=>{
+for(const button of document.querySelectorAll('.download,#installer')) button.onclick=async()=>{
   button.disabled=true;
-  const file=await api('windows');
+  const installer=button.id==='installer';
+  const file=await api(installer?'installer':'windows');
   button.disabled=false;
   if(!file) {
     button.textContent=t('Échec du téléchargement. Réessayer');
@@ -215,13 +217,13 @@ for(const button of document.querySelectorAll('.download')) button.onclick=async
   }
   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
   const actual=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
-  if(actual!==$('digest').textContent){
+  if(actual!==$(installer?'installerDigest':'digest').textContent){
     button.textContent=t('Version modifiée. Actualisez la console.');
     return;
   }
   const link=document.createElement('a');
   link.href=URL.createObjectURL(file);
-  link.download='TailRemote.exe';
+  link.download=installer?'WeRemote-x64.msi':'TailRemote.exe';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
@@ -241,6 +243,11 @@ async function refresh() {
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
   $('digest').textContent=data.windows.sha256;
+  $('installerDigest').textContent=data.windows.installerSha256;
+  $('lockOption').hidden=!data.account.owner;
+  $('lockedAccess').disabled=!data.account.owner || !data.account.recent;
+  $('lockHelp').hidden=!data.account.owner || data.account.recent;
+  for (const d of devices) d.lockAllowed=data.account.owner && data.account.recent;
   $('source').href='https://github.com/weaccess/tailremote/tree/'+data.windows.revision;
   $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();
@@ -264,10 +271,13 @@ $('deviceForm').onsubmit = async e => {
   const fields={alias:$('newAlias').value.trim(),site:$('newSite').value.trim(),group:$('newGroup').value.trim()};
   $('generateCode').disabled = true;
   $('inviteError').hidden = true;
-  const data = await api('invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
+  const lockedAccess=$('lockedAccess').checked;
+  const data = await api('invitations','POST',{'Content-Type':'application/json'},JSON.stringify({...fields,lockedAccess}));
   if (n!==invitationNumber || !$('invitation').open) return;
   $('generateCode').disabled = false;
   if (!data) { $('inviteError').hidden=false; return; }
+  $('lockInstructions').hidden=!lockedAccess;
+  $('portableInstructions').hidden=lockedAccess;
   $('target').textContent = $('org').textContent;
   $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
   $('assigned').hidden = !$('assigned').textContent;
@@ -296,8 +306,8 @@ let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;
   if ($('directory').hidden || polling || requesting || $('access').open) return;
-  if (tracked || ticks % 5 === 0) {
+  if (tracked ? (!tracked.viewer && tracked.active || ticks%4===0) : ticks%20===0) {
     polling = true;
     try { await refresh(); } finally { polling = false; }
   }
-}, 2000);
+}, 500);

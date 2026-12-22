@@ -84,6 +84,7 @@ func clientRevision(r *http.Request) string {
 }
 
 type device struct {
+	LockedAccess   bool   `json:"lockedAccess,omitempty"`
 	ClientRevision string `json:"clientRevision"`
 	details
 	Favorite  bool       `json:"favorite"`
@@ -101,7 +102,7 @@ type device struct {
 }
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
-	rows, err := d.db.QueryContext(r.Context(), `SELECT client_revision, id, hostname, alias, site, team, favorite,
+	rows, err := d.db.QueryContext(r.Context(), `SELECT locked_access, client_revision, id, hostname, alias, site, team, favorite,
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
       WHEN last_seen > now()-interval '45 seconds' THEN 'online'
@@ -111,7 +112,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
  decision_until,control_capable,coalesce(password_ready AND ready_until>now() AND revoked IS NULL AND expires>now(),false)
- FROM devices WHERE tenant=$1 AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group)
+ FROM devices WHERE tenant=$1 AND (NOT locked_access OR $5) AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group, current(r).Owner)
 	if internal(w, err) {
 		return
 	}
@@ -119,7 +120,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
+		if internal(w, rows.Scan(&dev.LockedAccess, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
 		}
 		devices = append(devices, dev)
@@ -150,6 +151,11 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("GET /api/devices", auth(d.list))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
 	mux.HandleFunc("GET /api/history", auth(d.history))
+	mux.HandleFunc("GET /api/installer", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-x64.msi"`)
+		http.ServeFileFS(w, r, assets, "web/WeRemote-x64.msi")
+	}))
 	mux.HandleFunc("GET /api/windows", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="TailRemote.exe"`)
@@ -174,6 +180,10 @@ func (d directory) admin() http.Handler {
 			w.WriteHeader(400)
 			return
 		}
+		if row.LockedAccess && !canOpenLock(r) {
+			w.WriteHeader(403)
+			return
+		}
 		code := randomHex(32)
 		var until time.Time
 		ctx := r.Context()
@@ -195,15 +205,15 @@ func (d directory) admin() http.Handler {
 		if internal(w, err) {
 			return
 		}
-		err = tx.QueryRowContext(ctx, `INSERT INTO invitations(tenant,token_hash,alias,site,team)
-			VALUES ($1,$2,$3,$4,$5) RETURNING expires`, tenant, digest([]byte(code)), row.Alias, row.Site, row.Group).Scan(&until)
+		err = tx.QueryRowContext(ctx, `INSERT INTO invitations(tenant,token_hash,alias,site,team,locked_access)
+			VALUES ($1,$2,$3,$4,$5,$6) RETURNING expires`, tenant, digest([]byte(code)), row.Alias, row.Site, row.Group, row.LockedAccess).Scan(&until)
 		if internal(w, err) || internal(w, tx.Commit()) {
 			return
 		}
 		reply(w, map[string]any{"code": code, "expires": until})
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
-		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL", tenant, r.PathValue("id"))
+		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)
 		if internal(w, err) {
 			return
 		}
@@ -234,6 +244,7 @@ func (d directory) admin() http.Handler {
 func (d directory) public() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/enroll", d.enroll)
+	mux.HandleFunc("POST /v1/enroll-lock", d.enroll)
 	mux.HandleFunc("POST /v1/presence", d.presence)
 	mux.HandleFunc("GET /v1/control/{request}", d.attach)
 	mux.HandleFunc("POST /v1/password", d.configurePassword)
@@ -259,7 +270,14 @@ func (d directory) public() http.Handler {
 	})
 }
 
+func canOpenLock(r *http.Request) bool { return current(r).Owner && current(r).Recent }
+func lockClient(r *http.Request) bool  { return r.Header.Get("X-WeRemote-Access") == "locked-v1" }
+
 func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
+	if lockClient(r) != (r.URL.Path == "/v1/enroll-lock") {
+		w.WriteHeader(403)
+		return
+	}
 	token := credential(r)
 	if token == nil {
 		w.WriteHeader(403)
@@ -275,11 +293,11 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 	// winner even across concurrent requests. Errors roll back the invitation.
 	res, err := d.db.ExecContext(r.Context(), `
  WITH claimed AS (
-  DELETE FROM invitations WHERE token_hash=$1 AND expires>clock_timestamp() RETURNING tenant,alias,site,team
+  DELETE FROM invitations WHERE token_hash=$1 AND expires>clock_timestamp() AND locked_access=$7 RETURNING tenant,alias,site,team,locked_access
  )
- INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,client_revision)
- SELECT tenant,$2,$3,$4,LEAST($5::timestamptz,now()+interval '1 year'),alias,site,team,$6 FROM claimed`,
-		token, randomHex(16), digest(cert.Raw), string(name), cert.NotAfter, clientRevision(r))
+ INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,client_revision,locked_access)
+ SELECT tenant,$2,$3,$4,LEAST($5::timestamptz,now()+interval '1 year'),alias,site,team,$6,locked_access FROM claimed`,
+		token, randomHex(16), digest(cert.Raw), string(name), cert.NotAfter, clientRevision(r), lockClient(r))
 	var pg *pq.Error
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		w.WriteHeader(403)
