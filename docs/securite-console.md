@@ -43,7 +43,7 @@ Cette revue ne vérifie ni le système du VPS, ni son pare-feu, ni Traefik, ni l
 
 Suivre la [procédure de bascule et de retour arrière](port-partage.md). Vérifier que la sauvegarde de la base et de la clé permet de rétablir les comptes TOTP. Conserver les inscriptions sur invitation.
 
-Pour une phase ultérieure, enregistrer `console.weaccess.pro` chez Cloudflare Turnstile, configurer `DIRECTORY_TURNSTILE_SITE_KEY` et `DIRECTORY_TURNSTILE_SECRET` puis définir `DIRECTORY_SIGNUP=open`. Le serveur valide l’action `signup` et le nom d’hôte. Vérifier le refus d’une preuve absente et le succès d’une preuve réelle. Cette option ne modifie pas le filtrage IP.
+Pour une phase ultérieure, enregistrer `remote.weaccess.pro` chez Cloudflare Turnstile, configurer `DIRECTORY_TURNSTILE_SITE_KEY` et `DIRECTORY_TURNSTILE_SECRET` puis définir `DIRECTORY_SIGNUP=open`. Le serveur valide l’action `signup` et le nom d’hôte. Vérifier le refus d’une preuve absente et le succès d’une preuve réelle. Cette option ne modifie pas le filtrage IP.
 
 ## Reproduire les contrôles dans un environnement isolé
 

@@ -7,6 +7,11 @@ CREATE TABLE IF NOT EXISTS invitations (
   tenant text NOT NULL REFERENCES tenants(slug),
   expires timestamptz NOT NULL DEFAULT (now() + interval '10 minutes')
 );
+ALTER TABLE invitations
+  ADD COLUMN IF NOT EXISTS alias text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS site text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS team text NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS devices (
   tenant text NOT NULL REFERENCES tenants(slug),
   id text NOT NULL,
@@ -45,6 +50,7 @@ ALTER TABLE devices
 
 -- Shared by the administrators of this tenant, including across browsers.
 ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS client_revision text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS alias text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS site text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS team text NOT NULL DEFAULT '',

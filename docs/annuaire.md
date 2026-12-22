@@ -76,7 +76,7 @@ Set-Location .\pilote\TailRemote
 
 Pour saisir le code dans l’interface de TailRemote, suivre [la procédure graphique](consentement.md#ouvrir-la-fenêtre-weremote). Pour le mode en ligne de commande uniquement, poursuivre ci-dessous.
 
-2. Dans la console, vérifier l'organisation affichée et cliquer sur **Ajouter un poste**. Le code est à usage unique et expire après dix minutes. Le transmettre par un canal de confiance. Fermer la fenêtre masque le code sans l'annuler.
+2. Dans la console, vérifier l'organisation affichée et cliquer sur **Ajouter un poste**, renseigner si nécessaire l’alias, le site et le groupe, puis choisir **Générer le code**. Le code est à usage unique et expire après dix minutes. Le transmettre par un canal de confiance. Fermer la fenêtre masque le code sans l'annuler.
 3. Depuis le profil Windows à inscrire, exécuter les commandes ci-dessous une par une. Remplacer le nom du serveur et ajouter le port si nécessaire. Coller le code à l'invite. La saisie dans la console Windows est masquée.
 
 ```powershell

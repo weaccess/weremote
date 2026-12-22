@@ -16,6 +16,29 @@ type details struct {
 	Group string `json:"group"`
 }
 
+func (row *details) normalize() bool {
+	for _, field := range []*string{&row.Alias, &row.Site, &row.Group} {
+		*field = strings.TrimSpace(*field)
+		if utf8.RuneCountInString(*field) > 64 || strings.IndexFunc(*field, unicode.IsControl) != -1 {
+			return false
+		}
+	}
+	return true
+}
+
+// Older consoles request an unassigned code with an empty POST.
+func invitationDetails(w http.ResponseWriter, r *http.Request) (*details, bool) {
+	input := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	input.DisallowUnknownFields()
+	var row *details
+	if err := input.Decode(&row); err == io.EOF {
+		return &details{}, true
+	} else if err != nil || row == nil || input.Decode(new(any)) != io.EOF || !row.normalize() {
+		return nil, false
+	}
+	return row, true
+}
+
 // Only the requested fields are changed. A favorite toggle cannot overwrite
 // another administrator's site edit, and vice versa.
 func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant string) {
@@ -32,12 +55,9 @@ func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant s
 	var alias, site, group *string
 	if row := patch.Details; row != nil {
 		alias, site, group = &row.Alias, &row.Site, &row.Group
-		for _, field := range []*string{alias, site, group} {
-			*field = strings.TrimSpace(*field)
-			if utf8.RuneCountInString(*field) > 64 || strings.IndexFunc(*field, unicode.IsControl) != -1 {
-				w.WriteHeader(400)
-				return
-			}
+		if !row.normalize() {
+			w.WriteHeader(400)
+			return
 		}
 	}
 	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET alias=coalesce($3,alias), site=coalesce($4,site),

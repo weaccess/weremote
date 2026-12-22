@@ -416,7 +416,13 @@ def check(folder, compose, env):
     expired = invite(a)
     sql("UPDATE invitations SET expires=now()-interval '1 minute'")
     assert enroll(expired, 1) == 403
-    token = invite(a)
+    for invalid in [b'null',b'{}{}',b'{"tenant":"bravo"}',b'{"site":1}',b'{"favorite":true}',
+                    json.dumps({'alias':'a'*65}).encode(),json.dumps({'group':'one\ntwo'}).encode()]:
+        assert call('POST','/api/invitations',a,body=invalid)[0]==400
+    assignment={'alias':'Accueil Nord','site':'Paris','group':'Support'}
+    status,invitation=call('POST','/api/invitations',a,body=json.dumps({**assignment,'site':' Paris '}).encode())
+    assert status==200 and devices(a)==[]
+    token=invitation['code']
     assert enroll(token, 0) == 401
     assert call('GET', '/api/devices', token)[0] == 401
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -434,6 +440,13 @@ def check(folder, compose, env):
     assert len(alpha) == len(bravo) == 1
     assert alpha[0]['name'] == bravo[0]['name'] == 'WIN10-TEST'
     assert alpha[0]['id'] != bravo[0]['id']
+    assert all(alpha[0][key]==value and bravo[0][key]=='' for key,value in assignment.items())
+    assert alpha[0]['clientRevision']==''
+    for revision in ['a'*40, 'b'*41, '<unknown>']:
+        assert call('POST','/v1/presence',client=winner,extra={'X-WeRemote-Revision':revision})[0]==204
+        assert devices(a)[0]['clientRevision']==(revision if len(revision)==40 else '')
+    assert devices(b)[0]['clientRevision']==''
+    print('PASS: atomic assignment and client metadata, invalid and legacy payloads')
     assert alpha[0]['state'] == 'online' and bravo[0]['state'] == 'offline'
     path = '/api/devices/' + alpha[0]['id']
     change = json.dumps({'details': {'alias':'<Écran>', 'site':'Lyon', 'group':'Compta'}}).encode()
@@ -564,7 +577,8 @@ def check(folder, compose, env):
     status,headers=password_config(secret)
     assert status==204
     grant=headers['X-WeRemote-Grant']
-    opted={**cap,'X-WeRemote-Grant':grant}
+    revision=call('GET','/api/devices',a)[1]['windows']['revision']
+    opted={**cap,'X-WeRemote-Grant':grant,'X-WeRemote-Revision':revision}
     assert call('POST','/v1/availability',client=winner,extra=cap)[0]==204
     assert call('POST',password_path,a,body=secret)[0]==409
     assert call('POST','/v1/availability',client=winner,extra=opted)[0]==204
@@ -619,6 +633,7 @@ def check(folder, compose, env):
             subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
             subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
             launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1'])
+        assert call('POST','/v1/availability',client=winner,extra=opted)[0]==204
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
         page = browser.new_page(locale='fr-FR')
         page.on('pageerror',lambda err: print('browser error:',str(err)[:160]))
@@ -655,10 +670,33 @@ def check(folder, compose, env):
         assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')
         page.click('#deployment [data-close]')
         print('PASS: themes, favorites, editing, search, history and authenticated Windows download')
+        assert 'Même révision' in page.inner_text('#panel') and revision[:8] in page.inner_text('#panel')
+        page.click('#filters')
+        page.select_option('#clientFilter','different')
+        page.click('#filterDialog .primary')
+        page.wait_for_selector('#empty:visible')
+        page.click('#filters')
+        page.click('#resetFilters')
         page.click('#invite')
         page.wait_for_selector('#invitation[open]')
-        assert len(page.inner_text('#code')) == 64
+        assert page.is_hidden('#code') and not page.text_content('#code')
+        assert page.locator('#newSites option').all_text_contents()==['Lyon']
+        page.fill('#newSite','Lyon')
+        assert page.locator('#newGroups option').all_text_contents()==['Compta']
+        page.fill('#newGroup','Compta')
+        page.fill('#newSite','Nantes')
+        assert not page.input_value('#newGroup') and not page.locator('#newGroups option').count()
+        page.fill('#newAlias','<Bureau>')
+        page.fill('#newGroup','Ventes')
+        page.click('#generateCode')
+        page.wait_for_selector('#code:visible')
+        web_code=page.inner_text('#code')
+        assert len(web_code)==64 and page.inner_text('#assigned')=='<Bureau> · Nantes · Ventes'
         page.click('#close')
+        page.click('#invite')
+        assert not page.input_value('#newAlias') and not page.text_content('#code')
+        page.click('#deviceForm [data-close]')
+        print('PASS: client revision filter and site-specific invitation form')
         page.click('.password')
         page.fill('#password',secret.decode())
         page.click('#passwordForm button:last-child')
@@ -755,7 +793,8 @@ def check(folder, compose, env):
                 offer = ws.recv(timeout=9)
                 assert 'candidate:' not in offer
                 assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
-                with subprocess.Popen(['./probe'], cwd=ROOT / '.build', stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
+                probe_dir = Path(os.environ.get("WEREMOTE_TEST_BUILD", ROOT / '.build'))
+                with subprocess.Popen(['./probe'], cwd=probe_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as probe:
                     try:
                         probe.stdin.write(offer.encode())
                         probe.stdin.close()
@@ -929,13 +968,18 @@ def check(folder, compose, env):
         assert page.is_visible('#login') and not page.locator('tbody tr').count()
         browser.close()
     assert presence(winner) == 403 and presence(other) == 204
+    assert enroll(web_code,4)==201 and enroll(web_code,3)==403
+    registered=next(d for d in devices(a) if d['alias']=='<Bureau>')
+    assert registered['site']=='Nantes' and registered['group']=='Ventes'
+    assert len(devices(new_b))==1
+    print('PASS: browser invitation persisted through enrollment in the correct tenant')
     # Force the long-lived throttle to its threshold without flooding the service.
     sql("UPDATE signin_limits SET attempts=15")
     compose('restart', 'weremote')
     compose('up', '-d', '--wait', '--no-build')
     # Docker can reassign ephemeral ports after a restart.
     public, private = (int(compose('port','weremote',port).split(':')[-1]) for port in ('8443','8080'))
-    assert devices(a)[0]['alias']=='Accueil' and devices(a)[0]['site']=='Lyon'
+    assert any(d['alias']=='Accueil' and d['site']=='Lyon' for d in devices(a))
     if os.getenv('WEREMOTE_CONTROL_TEST'):
         events=call('GET','/api/history',a)[1]
         assert len(events)==1 and events[0]['operator']==address('alpha') and events[0]['ended'] and not events[0]['active']

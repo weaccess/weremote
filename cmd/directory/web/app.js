@@ -231,6 +231,10 @@ async function refresh() {
   if (!data || n !== version) return;
   error();
   devices = data.devices;
+  for (const d of devices) {
+    d.clientStatus = !d.clientRevision ? 'unknown' : d.clientRevision===data.windows.revision ? 'same' : 'different';
+  }
+  $('clientVersion').textContent='TailRemote '+data.windows.version+' · WeRemote '+data.windows.revision.slice(0,8);
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
   account.show(data.account,data.tenant);
@@ -243,16 +247,36 @@ async function refresh() {
 }
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
 account.start();
-$('invite').onclick = async () => {
-  $('invite').disabled = true;
-  const data = await api('invitations','POST');
-  $('invite').disabled = false;
-  if (!data) return;
+let invitationNumber=0;
+$('invite').onclick = () => {
+  invitationNumber++;
+  $('deviceForm').reset();
+  $('deviceForm').hidden = false;
+  $('deviceCode').hidden = $('inviteError').hidden = true;
+  $('generateCode').disabled = false;
+  fleet.prepareInvitation();
+  $('invitation').showModal();
+};
+$('deviceForm').onsubmit = async e => {
+  e.preventDefault();
+  if ($('generateCode').disabled) return;
+  const n=invitationNumber;
+  const fields={alias:$('newAlias').value.trim(),site:$('newSite').value.trim(),group:$('newGroup').value.trim()};
+  $('generateCode').disabled = true;
+  $('inviteError').hidden = true;
+  const data = await api('invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
+  if (n!==invitationNumber || !$('invitation').open) return;
+  $('generateCode').disabled = false;
+  if (!data) { $('inviteError').hidden=false; return; }
   $('target').textContent = $('org').textContent;
+  $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
+  $('assigned').hidden = !$('assigned').textContent;
   $('code').textContent = data.code;
   $('expiry').textContent = t('Usage unique · valable jusqu’au ') + format(data.expires);
   $('copy').textContent = t('Copier le code');
-  $('invitation').showModal();
+  $('deviceForm').hidden = true;
+  $('deviceCode').hidden = false;
+  $('copy').focus();
   timer = setTimeout(() => $('invitation').close(), 600000);
 };
 $('copy').onclick = async () => {
@@ -260,7 +284,14 @@ $('copy').onclick = async () => {
   catch { $('copy').textContent = t('Sélectionnez le code'); }
 };
 $('close').onclick = () => $('invitation').close();
-$('invitation').onclose = () => { clearTimeout(timer); $('code').textContent = ''; };
+$('invitation').onclose = () => {
+  if ($('invitation').open) return;
+  clearTimeout(timer);
+  $('code').textContent = $('assigned').textContent = '';
+  $('deviceForm').reset();
+  $('newSites').replaceChildren();
+  $('newGroups').replaceChildren();
+};
 let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;

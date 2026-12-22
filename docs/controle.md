@@ -2,7 +2,7 @@
 
 Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le partage de ses écrans, du clavier et de la souris. Le pilote accepte une seule session à la fois sur le contrôleur, toutes organisations confondues. La prise en main s’arrête au plus tard à l’expiration de la session Web de quatre heures. Le code à usage unique reste valable 60 secondes. Utiliser un poste de test, une session Windows interactive non élevée et un opérateur identifié de vive voix. Chaque opérateur utilise un [compte individuel](comptes.md).
 
-En [mode HTTPS sur une IP](port-partage.md), ouvrir la console sur `https://console.weaccess.pro` puis aller directement à [Poste Windows](#poste-windows). Les deux sections suivantes concernent le mode privé par tunnel SSH.
+En [mode HTTPS sur une IP](port-partage.md), ouvrir la console sur `https://remote.weaccess.pro` puis aller directement à [Poste Windows](#poste-windows). Les deux sections suivantes concernent le mode privé par tunnel SSH.
 
 ## Mettre à jour le contrôleur existant
 
@@ -50,7 +50,7 @@ Ce mode facultatif s’adresse aux postes dont le propriétaire autorise à l’
 
 Seul le poste inscrit peut configurer ce mode via son certificat client. Le contrôleur traite le mot de passe à travers les canaux protégés (HTTPS mutuel pour le poste et HTTPS ou tunnel SSH pour la console). PostgreSQL conserve une empreinte bcrypt de coût 12 et un identifiant de configuration. Le profil Windows conserve cet identifiant et vérifie sa concordance avant de partager. Une fois la disponibilité activée avec ce mot de passe, le programme la rétablit à la prochaine ouverture. L’interrupteur désactivé suspend cette reprise. Le mot de passe reste configuré jusqu’à sa suppression ou son remplacement. Le contrôleur espace les tentatives de cinq secondes par poste. Une révocation efface la configuration côté contrôleur.
 
-Après redémarrage de Windows, relancer TailRemote avec le même compte. En mode code unique seul, réactiver la disponibilité manuellement. Cette version fonctionne dans une session Windows interactive. Elle ne permet pas de se connecter avant l’ouverture de session Windows.
+Cocher **Lancer au démarrage** pour ouvrir TailRemote à la connexion de l’utilisateur Windows, ou le relancer manuellement avec le même compte. En mode code unique seul, réactiver la disponibilité manuellement. Cette version fonctionne dans une session Windows interactive. Elle ne permet pas de se connecter avant l’ouverture de session Windows.
 
 ## Qualité et commandes du lecteur
 

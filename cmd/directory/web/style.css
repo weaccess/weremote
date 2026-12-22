@@ -108,6 +108,11 @@ dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border
 dialog::backdrop{background:#0b152d55;backdrop-filter:blur(3px)}
 dialog h2{font-size:21px;letter-spacing:-.5px}dialog .spread{gap:10px}dialog .stack{margin-top:16px}dialog p{color:var(--sub)}
 dialog .slot{padding:12px 14px;background:var(--soft);border-radius:10px}
+#assigned{overflow-wrap:anywhere;margin-top:12px}
+#clientVersion{display:block;margin-top:4px}
+#deployment .slot{margin-bottom:14px}
+#invitation button,#deployment .download{white-space:normal;height:auto;min-height:40px}
+#deviceForm .muted{line-height:1.5}
 dialog .wide{text-align:left;justify-content:flex-start}dialog label{font-size:13px;font-weight:650;display:grid;gap:5px}
 dialog input,dialog select{background:var(--bg);padding:10px;border:1px solid var(--outline);color:var(--ink);border-radius:8px;width:100%;font-size:14px;font-weight:500}
 #snack{position:fixed;bottom:24px;z-index:10;left:50%;transform:translateX(-50%);padding:12px 19px;background:var(--ink);color:var(--bg);border-radius:12px;box-shadow:var(--shadow);text-align:center}

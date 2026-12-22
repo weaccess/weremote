@@ -30,13 +30,13 @@ Lancer le fichier téléchargé avec le même compte Windows. La fenêtre affich
 ```
 
 - **Profil déjà inscrit** — Le serveur enregistré est affiché sous la carte WeRemote. Utiliser le même compte Windows qu’à l’inscription. Si la fenêtre affiche les champs d’inscription de façon inattendue, vérifier le profil Windows et la version du client avant toute autre action.
-- **Nouveau profil** — Dans la console d’administration de la bonne organisation, cliquer sur **Ajouter un poste**. Dans la fenêtre Windows, vérifier ou modifier le serveur HTTPS, par exemple `directory.remote.weaccess.pro` ou `serveur.exemple.fr:9443`. Ne pas saisir le préfixe `https://`. Coller le code d’inscription de 64 caractères dans le champ masqué puis cliquer sur **Inscrire ce poste**. Le code est à usage unique et valable dix minutes.
+- **Nouveau profil** — Dans la console d’administration de la bonne organisation, cliquer sur **Ajouter un poste**, renseigner si nécessaire l’alias, le site et le groupe, puis choisir **Générer le code**. Dans la fenêtre Windows, vérifier ou modifier le serveur HTTPS, par exemple `directory.remote.weaccess.pro` ou `serveur.exemple.fr:9443`. Ne pas saisir le préfixe `https://`. Coller le code d’inscription de 64 caractères dans le champ masqué puis cliquer sur **Inscrire ce poste**. Le code est à usage unique et valable dix minutes.
 
 Activer l’interrupteur dans la carte **WeRemote** et attendre **Prêt**. L’organisation est renvoyée par le contrôleur après vérification du certificat. Vérifier son nom. La commande historique `weremote online` signale uniquement la présence. La confirmation locale nécessite la fenêtre graphique.
 
 ## Recevoir une demande fenêtres fermées
 
-La fenêtre WeRemote suit le thème du système. Aucun service supplémentaire ni lancement automatique à l’ouverture de session n’est installé.
+La fenêtre WeRemote suit le thème du système. Le client portable ne nécessite aucun service supplémentaire. La case **Lancer au démarrage** permet de le lancer à l’ouverture de la session Windows.
 
 1. Après confirmation de la disponibilité, cliquer sur la croix du panneau. WeRemote reste accessible depuis la zone de notification, éventuellement sous la flèche des icônes masquées. Si Windows ne peut pas ajouter l’icône, la fenêtre reste réduite dans la barre des tâches.
 2. Attendre une minute pour dépasser le délai habituel de présence. Vérifier dans l’annuaire que le poste est encore disponible. Demander un accord. WeRemote doit réapparaître au prochain échange, normalement sous cinq secondes. Le consentement local reste obligatoire.

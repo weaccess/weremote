@@ -306,18 +306,33 @@
  </form>
 </dialog>
 <dialog id="invitation">
- <small>TAILREMOTE · WINDOWS X64</small><h2>Enregistrer un poste</h2>
+ <small>TAILREMOTE · WINDOWS X64</small>
+ <form id="deviceForm" class="stack" autocomplete="off">
+  <h2>Ajouter un poste</h2>
+  <div class="muted">Champs facultatifs. Choisissez un site et un groupe existants ou saisissez de nouveaux noms.</div>
+  <label>Alias<input id="newAlias" maxlength="64" placeholder="Nom affiché dans l’annuaire" autofocus></label>
+  <label>Site<input id="newSite" maxlength="64" list="newSites"></label>
+  <label>Groupe<input id="newGroup" maxlength="64" list="newGroups"></label>
+  <datalist id="newSites"></datalist><datalist id="newGroups"></datalist>
+  <div id="inviteError" role="alert" hidden>Impossible de créer le code. Vérifiez les champs et réessayez.</div>
+  <div class="spread"><button type="button" class="btn" data-close>Annuler</button><button id="generateCode" class="btn primary">Générer le code</button></div>
+ </form>
+ <div id="deviceCode" hidden>
+ <h2>Enregistrer un poste</h2>
+ <div class="slot" id="assigned" hidden></div>
  <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Vérifiez le serveur HTTPS et collez ce code dans le champ « Invitation ».</p>
- <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe · Windows x64</button>
+ <button class="btn wide download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
  <output id="code"></output><p id="expiry"></p>
  <p>Cliquez sur <b>Inscrire ce poste</b> puis activez l’interrupteur <b>WeRemote</b>.</p>
  <div class="bar"><button class="btn" id="close">Fermer</button><button class="btn primary" id="copy">Copier le code</button></div>
+ </div>
 </dialog>
 
 <dialog id="filterDialog">
  <form method="dialog" class="stack">
   <h2>Filtres du parc</h2>
   <label>Groupe<select id="group"></select></label>
+  <label>Client Windows<select id="clientFilter"><option value="">Toutes les versions</option><option value="same">Même révision</option><option value="different">Révision différente</option><option value="unknown">Révision inconnue</option></select></label>
   <label>Accès<select id="availability"><option value="">Tous les accès</option><option value="control">Prise en main disponible</option><option value="password">Mot de passe actif</option></select></label>
   <div class="spread"><button type="button" class="btn" id="resetFilters">Réinitialiser</button><button class="btn primary">Afficher les postes</button></div>
  </form>
@@ -341,8 +356,9 @@
 <dialog id="deployment">
  <div class="spread"><h2>Déployer TailRemote</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <p>Windows 10 et 11 · x64 · Version pilote non signée</p>
+ <div class="slot"><small>Version proposée</small><strong id="clientVersion"></strong></div>
  <button class="btn primary download"><span data-i="download"></span>Télécharger TailRemote.exe</button>
- <p>Quittez l’ancienne version, puis lancez le fichier sur le poste. Pour un nouveau poste, choisissez « Ajouter un poste » dans l’annuaire pour créer une invitation.</p>
+ <p>Pour mettre à jour, terminez la session distante, quittez le client depuis son icône, remplacez le fichier au même emplacement et relancez-le. Le profil Windows conserve l’inscription.</p>
  <small>SHA-256</small><code id="digest"></code>
  <p class="flex"><a href="/LICENSE">Licence AGPL</a><a href="/THIRD_PARTY_LICENSES.md">Composants</a><a id="source" target="_blank" rel="noopener noreferrer">Code source</a></p>
 </dialog>

@@ -39,6 +39,7 @@ type directory struct {
 var (
 	slugRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	hostnameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+	revisionRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	tokenRE    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
@@ -73,7 +74,17 @@ func reply(w http.ResponseWriter, data any) {
 	json.NewEncoder(w).Encode(data)
 }
 
+// Informational only. A reported revision never authorizes an operation.
+func clientRevision(r *http.Request) string {
+	value := r.Header.Get("X-WeRemote-Revision")
+	if !revisionRE.MatchString(value) {
+		return ""
+	}
+	return value
+}
+
 type device struct {
+	ClientRevision string `json:"clientRevision"`
 	details
 	Favorite  bool       `json:"favorite"`
 	Password  bool       `json:"password,omitempty"`
@@ -90,7 +101,7 @@ type device struct {
 }
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
-	rows, err := d.db.QueryContext(r.Context(), `SELECT id, hostname, alias, site, team, favorite,
+	rows, err := d.db.QueryContext(r.Context(), `SELECT client_revision, id, hostname, alias, site, team, favorite,
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
       WHEN last_seen > now()-interval '45 seconds' THEN 'online'
@@ -108,7 +119,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	devices := []device{}
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
+		if internal(w, rows.Scan(&dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
 		}
 		devices = append(devices, dev)
@@ -158,6 +169,11 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("POST /api/devices/{id}/control/{request}/unlock", auth(d.unlock))
 	mux.HandleFunc("POST /api/devices/{id}/requests/{request}/cancel", auth(d.cancel))
 	mux.HandleFunc("POST /api/invitations", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
+		row, ok := invitationDetails(w, r)
+		if !ok {
+			w.WriteHeader(400)
+			return
+		}
 		code := randomHex(32)
 		var until time.Time
 		ctx := r.Context()
@@ -179,7 +195,8 @@ func (d directory) admin() http.Handler {
 		if internal(w, err) {
 			return
 		}
-		err = tx.QueryRowContext(ctx, "INSERT INTO invitations(tenant,token_hash) VALUES ($1,$2) RETURNING expires", tenant, digest([]byte(code))).Scan(&until)
+		err = tx.QueryRowContext(ctx, `INSERT INTO invitations(tenant,token_hash,alias,site,team)
+			VALUES ($1,$2,$3,$4,$5) RETURNING expires`, tenant, digest([]byte(code)), row.Alias, row.Site, row.Group).Scan(&until)
 		if internal(w, err) || internal(w, tx.Commit()) {
 			return
 		}
@@ -258,11 +275,11 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 	// winner even across concurrent requests. Errors roll back the invitation.
 	res, err := d.db.ExecContext(r.Context(), `
  WITH claimed AS (
-  DELETE FROM invitations WHERE token_hash=$1 AND expires>clock_timestamp() RETURNING tenant
+  DELETE FROM invitations WHERE token_hash=$1 AND expires>clock_timestamp() RETURNING tenant,alias,site,team
  )
- INSERT INTO devices(tenant,id,fingerprint,hostname,expires)
- SELECT tenant,$2,$3,$4,LEAST($5::timestamptz,now()+interval '1 year') FROM claimed`,
-		token, randomHex(16), digest(cert.Raw), string(name), cert.NotAfter)
+ INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,client_revision)
+ SELECT tenant,$2,$3,$4,LEAST($5::timestamptz,now()+interval '1 year'),alias,site,team,$6 FROM claimed`,
+		token, randomHex(16), digest(cert.Raw), string(name), cert.NotAfter, clientRevision(r))
 	var pg *pq.Error
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		w.WriteHeader(403)
@@ -279,8 +296,8 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d directory) presence(w http.ResponseWriter, r *http.Request) {
-	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET last_seen=now()
- WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw))
+	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET last_seen=now(),client_revision=$2
+ WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw), clientRevision(r))
 	if internal(w, err) {
 		return
 	}

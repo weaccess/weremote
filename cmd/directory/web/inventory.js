@@ -12,6 +12,7 @@ const title = d => d.alias || d.name;
 const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
 const compare = (a,b) => a.localeCompare(b,locale,{numeric:true,sensitivity:'base'});
 const options = list => list.map(s=>'<option>'+esc(s)+'</option>').join('');
+const clientLabels = {same:t('Même révision'),different:t('Révision différente'),unknown:t('Révision inconnue')};
 const mobile = matchMedia('(max-width:960px)');
 function badge(d) {
   const name=state(d);
@@ -23,7 +24,7 @@ function favorite(d) {
 }
 
 export function inventory({api,refresh,format,connect,password,request,cancel,busy}) {
-  let devices=[], selected, scope='all', filter='all', site='', group='', access='', direction=1;
+  let devices=[], selected, scope='all', filter='all', site='', group='', access='', client='', direction=1;
   let previous='', revision=0;
   const panel=$('panel');
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
@@ -48,7 +49,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     }
   });
   const resetFilters=()=>{
-    filter='all';site=group=access=$('search').value='';
+    filter='all';site=group=access=client=$('search').value='';
   };
   document.querySelectorAll('[data-scope]').forEach(button=>button.onclick=()=>{
     scope=button.dataset.scope;
@@ -58,13 +59,24 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     $('group').innerHTML='<option value="">'+t('Tous les groupes')+'</option>'+options(values(devices,'group'));
     $('group').value=group;
     $('availability').value=access;
+    $('clientFilter').value=client;
     $('filterDialog').showModal();
   };
   $('filterDialog').querySelector('form').onsubmit=()=>{
-    group=$('group').value;access=$('availability').value;render();
+    group=$('group').value;client=$('clientFilter').value;access=$('availability').value;render();
   };
   $('resetFilters').onclick=()=>{resetFilters();$('filterDialog').close();render();};
 
+  function prepareInvitation() {
+    $('newSites').innerHTML=options(values(devices,'site'));
+    $('newSite').value=site;
+    $('newSite').oninput=()=>{
+      $('newGroup').value='';
+      const selectedSite=$('newSite').value.trim();
+      $('newGroups').innerHTML=options(values(devices.filter(d=>d.site===selectedSite),'group'));
+    };
+    $('newSite').oninput();
+  }
   function populate() {
     const d=devices.find(row=>row.id===$('editDevice').value);
     if(!d) return;
@@ -153,6 +165,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       ${primary && d.password?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
+      ${line(t('Client Windows'),clientLabels[d.clientStatus]+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
       ${line(t('Accès'),d.password?t('Code ou mot de passe'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
       ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
@@ -183,12 +196,13 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     const scopes={all:rows,favorites:rows.filter(d=>d.favorite),sessions:rows.filter(live)};
     const query=$('search').value.trim().toLocaleLowerCase(locale);
     const base=scopes[scope].filter(d=>(!site || d.site===site) && (!group || d.group===group)
+      && (!client || d.clientStatus===client)
       && (!access || (d.available && d[access]))
       && [d.name,d.alias,d.site,d.group,d.id].join(' ').toLocaleLowerCase(locale).includes(query));
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
-    const signature=JSON.stringify([rows,scope,filter,site,group,access,query,direction,selected,busy()]);
+    const signature=JSON.stringify([rows,scope,filter,site,group,access,client,query,direction,selected,busy()]);
     if(signature===previous) return;
     previous=signature;
     $('organize').disabled=!rows.some(d=>d.state!=='revoked');
@@ -211,7 +225,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     $('site').innerHTML='<option value="">'+t('Tous les sites')+'</option>'+options(sites);
     $('site').value=site;
     $('siteLabel').textContent=site||t('Tous les sites');
-    $('filterLabel').textContent=group||access?t('Filtres •'):t('Filtres');
+    $('filterLabel').textContent=group||access||client?t('Filtres •'):t('Filtres');
     $('tabs').innerHTML=Object.entries(states).map(([k,label])=>{
       const n=k==='all'?base.length:base.filter(d=>state(d)===k).length;
       return '<button data-state="'+k+'" aria-pressed="'+(k===filter)+'">'+label+' <span class="tag">'+n+'</span></button>';
@@ -235,7 +249,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     details(current);
   }
   return {
-    render,
+    render,prepareInvitation,
     hideMobile(){if(mobile.matches) select(null);},
     reset(){
       revision++;previous='';devices=[];selected=undefined;direction=1;scope='all';resetFilters();closeMenu();

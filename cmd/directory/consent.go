@@ -101,7 +101,7 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
 	}
 	err := d.db.QueryRowContext(r.Context(), `UPDATE devices SET
  password_ready=coalesce($2 AND password_grant=$3 AND password_hash IS NOT NULL,false),
- last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
+ client_revision=$4,last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
  decision=CASE WHEN decision IN ('pending','confirming','approved') AND
  (ready_until<=now() OR decision_until<=now() OR
     (password_session AND (NOT $2 OR password_grant IS DISTINCT FROM $3))) THEN 'expired' ELSE decision END,
@@ -111,7 +111,7 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()
  RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,
  CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END`,
-		digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2", grant).Scan(&org, &id, &state, &control, &authorized)
+		digest(r.TLS.PeerCertificates[0].Raw), r.Header.Get("X-WeRemote-Capability") == "control-v2", grant, clientRevision(r)).Scan(&org, &id, &state, &control, &authorized)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
