@@ -35,3 +35,28 @@ def replace_file(path, data, mode=0o600):
             os.fsync(file.fileno())
         tmp.chmod(mode)
         os.replace(tmp, path)
+
+
+def has_endpoints(dex, host):
+    """The socket host and its two paths are separate constants in Session."""
+    endpoints = (f"wss://{host}", f"https://{host}/v1/guest/",
+                 "/v1/android/assist", "/v1/guest/android/assist")
+    return all(endpoint.encode("ascii") + bytes(1) in dex for endpoint in endpoints)
+
+
+def dex_hashes(archive, prefix=""):
+    """Match every DEX in the release APK and its Play bundle, including multidex."""
+    result = {}
+    remaining = 16_000_000
+    for entry in archive.infolist():
+        if not entry.filename.endswith(".dex"):
+            continue
+        name = entry.filename.removeprefix(prefix)
+        remaining -= entry.file_size
+        if (not entry.filename.startswith(prefix) or "/" in name or name in result
+                or remaining < 0):
+            raise ValueError("archive DEX non conforme")
+        result[name] = sha256(archive.read(entry))
+    if "classes.dex" not in result:
+        raise ValueError("code Android manquant")
+    return result

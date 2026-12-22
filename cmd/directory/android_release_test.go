@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
@@ -16,8 +17,11 @@ func TestReleasePin(t *testing.T) {
 	if d.configureAndroidRelease(dir, "") != nil || d.androidManifest != nil {
 		t.Fatal("unexpected override")
 	}
-	var build struct{ Version, SHA256, ReleaseDex string }
-	if json.Unmarshal(androidBuild, &build) != nil || !tokenRE.MatchString(build.ReleaseDex) {
+	var build struct {
+		Version, SHA256 string
+		ReleaseDex      map[string]string
+	}
+	if json.Unmarshal(androidBuild, &build) != nil || !tokenRE.MatchString(build.ReleaseDex["classes.dex"]) {
 		t.Fatal("missing dex hash")
 	}
 	name := filepath.Join(dir, "WeRemote-Assistance-"+build.Version+".apk")
@@ -77,5 +81,46 @@ func TestOfflineSignedRelease(t *testing.T) {
 	d.androidPackage(rec, httptest.NewRequest("GET", "/api/android-package", nil), "")
 	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), apk) {
 		t.Fatal("wrong download")
+	}
+}
+
+func TestAndroidReleaseDexSet(t *testing.T) {
+	expected := map[string]string{}
+	for _, name := range []string{"classes.dex", "classes2.dex"} {
+		expected[name] = hex.EncodeToString(digest([]byte(name)))
+	}
+	for _, tc := range []struct {
+		entries []string
+		ok      bool
+	}{
+		{[]string{"classes.dex", "classes2.dex"}, true},
+		{[]string{"classes.dex"}, false},
+		{[]string{"classes.dex", "classes2.dex", "extra.dex"}, false},
+		{[]string{"classes.dex", "classes2.dex", "classes2.dex"}, false},
+	} {
+		var data bytes.Buffer
+		writer := zip.NewWriter(&data)
+		for _, name := range tc.entries {
+			entry, err := writer.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := entry.Write([]byte(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		reader, err := zip.NewReader(bytes.NewReader(data.Bytes()), int64(data.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (verifyAndroidCode(reader, expected, 100) == nil) != tc.ok {
+			t.Errorf("unexpected result for %v", tc.entries)
+		}
+		if verifyAndroidCode(reader, expected, 13) == nil {
+			t.Error("accepted over-limit bytecode")
+		}
 	}
 }

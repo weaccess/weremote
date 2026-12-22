@@ -5,7 +5,7 @@ import re
 import sys
 import zipfile
 
-from release import ROOT, check_update, manifest, replace_file, sha256
+from release import ROOT, check_update, dex_hashes, manifest, replace_file, sha256
 
 FIELDS = {
     "DIRECTORY_ANDROID_SHA256": "sha256",
@@ -42,7 +42,7 @@ def validate(build, current, apk):
             or current["versionCode"] != build["versionCode"] or current["host"] != build["host"]):
         raise ValueError("transfert incomplet ou version différente de celle du VPS")
     with zipfile.ZipFile(io.BytesIO(apk)) as files:
-        if files.getinfo("classes.dex").file_size > MAX_APK or sha256(files.read("classes.dex")) != build["releaseDex"]:
+        if dex_hashes(files) != build["releaseDex"]:
             raise ValueError("le code de l’APK ne correspond pas à cette console")
 
 

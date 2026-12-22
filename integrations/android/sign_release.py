@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from release import ROOT, check_update, manifest, replace_file, sha256
+from release import ROOT, check_update, dex_hashes, has_endpoints, manifest, replace_file, sha256
 
 
 def unsigned_apk(build):
@@ -23,8 +23,7 @@ def unsigned_apk(build):
         apk = files.read("app-release-unsigned.apk")
     with zipfile.ZipFile(io.BytesIO(apk)) as files:
         dex = files.read("classes.dex")
-        url = f'wss://{build["host"]}/v1/android/assist'
-        if sha256(dex) != build["releaseDex"] or url.encode("ascii") + bytes(1) not in dex:
+        if dex_hashes(files) != build["releaseDex"] or not has_endpoints(dex, build["host"]):
             raise ValueError("code ou serveur Android incorrect")
     return apk
 

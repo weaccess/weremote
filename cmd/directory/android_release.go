@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -21,9 +22,10 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 		return nil
 	}
 	var build struct {
-		Version, Host, SHA256, ReleaseDex, Revision string
-		MinSDK, VersionCode                         int
-		Run                                         int64
+		Version, Host, SHA256, Revision string
+		ReleaseDex                      map[string]string
+		MinSDK, VersionCode             int
+		Run                             int64
 	}
 	if err := json.Unmarshal(androidBuild, &build); err != nil {
 		return err
@@ -47,14 +49,8 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 	if err != nil || !bytes.Contains(apk, []byte("APK Sig Block 42")) {
 		return errors.New("expected an APK signed using apksigner")
 	}
-	dex, err := z.Open("classes.dex")
-	if err != nil {
+	if err := verifyAndroidCode(z, build.ReleaseDex, maxAPK); err != nil {
 		return err
-	}
-	defer dex.Close()
-	hash := sha256.New()
-	if n, err := io.Copy(hash, io.LimitReader(dex, maxAPK+1)); err != nil || n > maxAPK || hex.EncodeToString(hash.Sum(nil)) != build.ReleaseDex {
-		return errors.New("APK does not match the Android release for this controller")
 	}
 	d.androidManifest, err = json.Marshal(map[string]any{
 		"version": build.Version, "versionCode": build.VersionCode, "minSdk": build.MinSDK, "revision": build.Revision,
@@ -86,4 +82,35 @@ func (d directory) androidPackage(w http.ResponseWriter, r *http.Request, _ stri
 		return
 	}
 	http.ServeFileFS(w, r, assets, "web/WeRemote-Assistance.apk")
+}
+
+// Verify the complete set of bytecode files before serving a locally signed APK.
+func verifyAndroidCode(z *zip.Reader, expected map[string]string, remaining int64) error {
+	invalid := errors.New("APK does not match the Android release for this controller")
+	seen := make(map[string]bool)
+	for _, f := range z.File {
+		if !strings.HasSuffix(f.Name, ".dex") {
+			continue
+		}
+		want, ok := expected[f.Name]
+		if !ok || seen[f.Name] || f.UncompressedSize64 > uint64(remaining) {
+			return invalid
+		}
+		seen[f.Name] = true
+		file, err := f.Open()
+		if err != nil {
+			return err
+		}
+		hash := sha256.New()
+		n, err := io.Copy(hash, io.LimitReader(file, remaining+1))
+		file.Close()
+		if err != nil || n > remaining || hex.EncodeToString(hash.Sum(nil)) != want {
+			return invalid
+		}
+		remaining -= n
+	}
+	if !seen["classes.dex"] || len(expected) != len(seen) {
+		return invalid
+	}
+	return nil
 }

@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import zipfile
 
+from release import dex_hashes, has_endpoints
+
 parser = argparse.ArgumentParser()
 parser.add_argument("archive", type=Path)
 parser.add_argument("digest", help="sha256:… supplied by the GitHub Actions artifact API")
@@ -14,6 +16,8 @@ parser.add_argument("revision", help="commit built by the workflow")
 parser.add_argument("run", type=int)
 parser.add_argument("--unsigned", type=Path, required=True)
 parser.add_argument("--unsigned-digest", required=True)
+parser.add_argument("--bundle", type=Path, required=True)
+parser.add_argument("--bundle-digest", required=True)
 parser.add_argument("--host", default="directory.remote.weaccess.pro")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
@@ -32,12 +36,11 @@ with zipfile.ZipFile(io.BytesIO(archive)) as package:
 with zipfile.ZipFile(io.BytesIO(apk)) as app:
     if not {"AndroidManifest.xml", "classes.dex"} <= set(app.namelist()):
         parser.error("unexpected APK contents")
-    url = f"wss://{args.host}/v1/android/assist".encode("ascii")
     dex = app.read("classes.dex")
     expected = (version.encode("ascii"), b"pro.weaccess.assist.pilot", b"WeRemote Android v2 ")
     if not all(value + bytes(1) in dex for value in expected):
         parser.error("unexpected pilot version, package or protocol")
-    if url not in dex:
+    if not has_endpoints(dex, args.host):
         parser.error("unexpected Android directory endpoint")
 release = args.unsigned.read_bytes()
 if args.unsigned_digest != "sha256:" + hashlib.sha256(release).hexdigest():
@@ -45,10 +48,22 @@ if args.unsigned_digest != "sha256:" + hashlib.sha256(release).hexdigest():
 with zipfile.ZipFile(io.BytesIO(release)) as package:
     unsigned = package.read("app-release-unsigned.apk")
 with zipfile.ZipFile(io.BytesIO(unsigned)) as app:
+    release_dex = dex_hashes(app)
     dex = app.read("classes.dex")
-    expected = (version.encode("ascii"), b"pro.weaccess.assist", url)
-    if not all(value + bytes(1) in dex for value in expected):
+    expected = (version.encode("ascii"), b"pro.weaccess.assist")
+    if not has_endpoints(dex, args.host) or not all(value + bytes(1) in dex for value in expected):
         parser.error("unexpected release version, package or host")
+play = args.bundle.read_bytes()
+if args.bundle_digest != "sha256:" + hashlib.sha256(play).hexdigest():
+    parser.error("unexpected Play artifact digest")
+with zipfile.ZipFile(io.BytesIO(play)) as package:
+    if package.namelist() != ["app-release.aab"] or package.getinfo("app-release.aab").file_size > 16_000_000:
+        parser.error("unexpected Play artifact contents")
+    bundle = package.read("app-release.aab")
+with zipfile.ZipFile(io.BytesIO(bundle)) as aab:
+    if ("base/manifest/AndroidManifest.xml" not in aab.namelist()
+            or dex_hashes(aab, "base/dex/") != release_dex):
+        parser.error("Play bundle code differs from the release APK")
 web = root / "cmd/directory/web"
 previous = json.loads((web / "android.json").read_text())
 src = root / "android/distribution"
@@ -60,10 +75,11 @@ elif version_code < previous["versionCode"] or version == previous["version"]:
     parser.error("use a higher versionCode and a new versionName")
 src.mkdir(exist_ok=True)
 (src / "release.zip").write_bytes(release)
+(src / "play.zip").write_bytes(play)
 (src / "unsigned.json").write_text(json.dumps(dict(run=args.run, revision=args.revision,
-        artifact=args.unsigned_digest), indent=2) + "\n")
+        artifact=args.unsigned_digest, play=args.bundle_digest, bundleSha256=hashlib.sha256(bundle).hexdigest()), indent=2) + "\n")
 manifest = dict(revision=args.revision, run=args.run, host=args.host, version=version,
                 versionCode=version_code, minSdk=min_sdk,
-                sha256=hashlib.sha256(apk).hexdigest(), artifact=args.digest, releaseDex=hashlib.sha256(dex).hexdigest())
+                sha256=hashlib.sha256(apk).hexdigest(), artifact=args.digest, releaseDex=release_dex)
 (web / name).write_bytes(apk)
 (web / "android.json").write_text(json.dumps(manifest, indent=2) + "\n")

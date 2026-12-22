@@ -8,17 +8,32 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "integrations/android"
 sys.path.insert(0, str(TOOLS))
 import receive_release
-from release import check_update, manifest, sha256
+from release import check_update, dex_hashes, manifest, sha256
 from sign_release import signing_fingerprint
 
 
 class AndroidRelease(unittest.TestCase):
+    def test_play_bundle(self):
+        src = ROOT / "android/distribution"
+        build = manifest()
+        meta = json.loads((src / "unsigned.json").read_text())
+        self.assertEqual((meta["run"], meta["revision"]), (build["run"], build["revision"]))
+        data = (src / "play.zip").read_bytes()
+        self.assertEqual("sha256:" + sha256(data), meta["play"])
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            bundle = archive.read("app-release.aab")
+        self.assertEqual(sha256(bundle), meta["bundleSha256"])
+        with zipfile.ZipFile(io.BytesIO(bundle)) as aab:
+            self.assertIn("base/manifest/AndroidManifest.xml", aab.namelist())
+            self.assertEqual(dex_hashes(aab, "base/dex/"), build["releaseDex"])
+
     def test_apksigner_formats(self):
         header = "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\n"
         fingerprint = " certificate SHA-256 digest: " + "a"*64 + "\n"
