@@ -69,6 +69,7 @@ func main() {
 	} else if err != sql.ErrNoRows {
 		log.Fatal("unable to verify TOTP configuration")
 	}
+	go d.cleanupSecurity()
 	var crt, key string
 	config := &tls.Config{}
 	host := os.Getenv("DIRECTORY_HOST")

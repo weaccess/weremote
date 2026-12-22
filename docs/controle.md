@@ -2,7 +2,7 @@
 
 Ce POC permet à une personne devant un PC Windows x64 inscrit d’autoriser le partage de ses écrans, du clavier et de la souris. Le pilote accepte une seule session à la fois sur le contrôleur, toutes organisations confondues. La prise en main s’arrête au plus tard à l’expiration de la session Web de quatre heures. Le code à usage unique reste valable 60 secondes. Utiliser un poste de test, une session Windows interactive non élevée et un opérateur identifié de vive voix. Chaque opérateur utilise un [compte individuel](comptes.md).
 
-En [mode HTTPS sur une IP](port-partage.md), ouvrir la console sur `https://remote.weaccess.pro` puis aller directement à [Poste Windows](#poste-windows). Les deux sections suivantes concernent le mode privé par tunnel SSH.
+En [mode HTTPS sur une IP](port-partage.md), ouvrir la console sur `https://console.weaccess.pro` puis aller directement à [Poste Windows](#poste-windows). Les deux sections suivantes concernent le mode privé par tunnel SSH.
 
 ## Mettre à jour le contrôleur existant
 

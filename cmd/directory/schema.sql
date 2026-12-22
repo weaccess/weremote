@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS mail_limits (
 -- NULL is used exclusively for verified mailbox-based MFA accounts.
 ALTER TABLE admins ALTER COLUMN otp DROP NOT NULL;
 ALTER TABLE console_sessions DROP CONSTRAINT IF EXISTS console_sessions_method_check;
-ALTER TABLE console_sessions ADD CONSTRAINT console_sessions_method_check CHECK(method IN ('totp','email','passkey','trusted'));
+ALTER TABLE console_sessions ADD CONSTRAINT console_sessions_method_check CHECK(method IN ('totp','email','passkey','trusted','backup'));
 ALTER TABLE admins
  ADD COLUMN IF NOT EXISTS full_name text NOT NULL DEFAULT '',
  ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK(role IN ('admin','technician')),
@@ -164,3 +164,30 @@ CREATE TABLE IF NOT EXISTS member_notices (
  attempts integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS member_notices_due ON member_notices(due);
+
+-- Separate namespaces prevent recovery links from activating an account.
+CREATE TABLE IF NOT EXISTS password_resets (
+ admin_id text PRIMARY KEY REFERENCES admins(id) ON DELETE CASCADE,
+ token_hash bytea UNIQUE NOT NULL,
+ expires timestamptz NOT NULL DEFAULT (now()+interval '15 minutes')
+);
+CREATE TABLE IF NOT EXISTS backup_codes (
+ admin_id text NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+ code_hash bytea NOT NULL,
+ PRIMARY KEY(admin_id,code_hash)
+);
+CREATE TABLE IF NOT EXISTS signin_limits (
+ bucket bytea PRIMARY KEY,
+ attempts integer NOT NULL DEFAULT 1,
+ expires timestamptz NOT NULL DEFAULT (now()+interval '15 minutes')
+);
+CREATE INDEX IF NOT EXISTS signin_limit_expiry ON signin_limits(expires);
+CREATE TABLE IF NOT EXISTS security_events (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ admin_id text NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+ event text NOT NULL,
+ ip inet,
+ occurred timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS account_events ON security_events(admin_id,id DESC);
+CREATE INDEX IF NOT EXISTS event_expiry ON security_events(occurred);

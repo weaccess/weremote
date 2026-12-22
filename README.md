@@ -7,7 +7,8 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 ## Fonctionnalités
 
 - **Annuaire multi-tenant** — sites, groupes, favoris, présence des postes et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
-- **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, double authentification par application ou e-mail, passkeys. Le propriétaire est prévenu à l’activation d’un membre.
+- **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
+- **Sécurité** — HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
 - **Prise en main** — accord local avec code unique ou mot de passe permanent activé sur le poste. Sélection d’écran, zoom, son et presse-papiers texte sur autorisation.
 - **Vidéo** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
 
@@ -17,7 +18,7 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 | Nom DNS | Usage | Transport |
 | --- | --- | --- |
-| `remote.weaccess.pro` | Console des opérateurs | HTTPS |
+| `console.weaccess.pro` | Console des opérateurs | HTTPS |
 | `directory.remote.weaccess.pro` | Inscription et connexion des postes | HTTPS et WSS, certificat client dès l’inscription |
 | `relay.remote.weaccess.pro` | Relais WebRTC du navigateur | TURN sur TLS, identifiants par session |
 

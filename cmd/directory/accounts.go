@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log"
 	"net/http"
 	"regexp"
 )
@@ -44,7 +43,7 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		}
 		var p principal
 		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.tenant,coalesce(a.email,a.login),a.owner,a.role,a.scope_site,a.scope_team,
-    s.method IN ('totp','email') AND s.created>now()-interval '5 minutes',
+    s.method IN ('totp','email','backup') AND s.created>now()-interval '5 minutes',
     (SELECT count(*) FROM passkeys WHERE admin_id=a.id)`+validSession, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
@@ -55,7 +54,7 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		}
 		if p.Role == "technician" {
 			switch r.Pattern {
-			case "GET /api/devices", "GET /api/history", "POST /api/auth/register/start", "POST /api/auth/register/finish", "POST /api/auth/remove", "POST /api/auth/forget":
+			case "GET /api/security", "POST /api/auth/backup", "GET /api/devices", "GET /api/history", "POST /api/auth/register/start", "POST /api/auth/register/finish", "POST /api/auth/remove", "POST /api/auth/forget":
 			case "POST /api/devices/{id}/requests", "POST /api/devices/{id}/control", "POST /api/devices/{id}/password",
 				"GET /api/devices/{id}/control/{request}", "PUT /api/devices/{id}/control/{request}", "POST /api/devices/{id}/control/{request}/unlock", "POST /api/devices/{id}/requests/{request}/cancel":
 				var allowed bool
@@ -162,6 +161,7 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 		}
 		_, err = tx.Exec("DELETE FROM email_links WHERE tenant=$1 AND email=$2 AND purpose='invite'", tenant, s.Email)
 		if !internal(w, err) && !internal(w, tx.Commit()) {
+			d.audit(p.ID, "team_cancel", peerIP(r))
 			w.WriteHeader(204)
 		}
 		return
@@ -189,7 +189,7 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 			return
 		}
 		if !internal(w, tx.Commit()) {
-			log.Printf("security event=team_%s tenant=%s actor=%s", r.PathValue("action"), tenant, p.ID)
+			d.audit(p.ID, "team_"+r.PathValue("action"), peerIP(r))
 			w.WriteHeader(204)
 		}
 		return
@@ -228,7 +228,7 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 		}
 	}
 	if !internal(w, tx.Commit()) {
-		log.Printf("security event=team_%s tenant=%s actor=%s", r.PathValue("action"), tenant, p.ID)
+		d.audit(p.ID, "team_"+r.PathValue("action"), peerIP(r))
 		w.WriteHeader(204)
 	}
 }

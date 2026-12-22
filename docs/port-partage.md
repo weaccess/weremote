@@ -4,10 +4,18 @@ Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) 
 
 | Entrée DNS de type A | Client | Accès |
 | --- | --- | --- |
-| `remote.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
+| `console.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
 | `relay.remote.weaccess.pro` | Navigateur, TURN sur TLS | Mêmes réseaux, identifiants éphémères pendant une intervention |
 | `directory.remote.weaccess.pro` | Agent Windows, HTTPS et WebSocket sécurisé | Certificat du poste et code unique à l’inscription, puis certificat enregistré |
 | `annuaire.weaccess.pro` (facultatif) | Agents déjà inscrits | Même traitement que l’entrée des agents |
+
+Dans la zone OVH `weaccess.pro`, saisir les sous-domaines relatifs `console`, `directory.remote` et `relay.remote` pour les trois enregistrements A. Utiliser un TTL de 300 secondes pendant la bascule. Conserver `annuaire` pour les postes déjà inscrits.
+
+## Pourquoi limiter les premiers essais ?
+
+L’adresse Web utilise un certificat public. Seuls les navigateurs dont l’IP de sortie figure dans la liste autorisée peuvent joindre la page de connexion et le relais. Les comptes, les rôles et la double authentification restent obligatoires. Depuis une autre IP, la négociation TLS échoue avant l’affichage du formulaire. Un poste à dépanner peut être sur un autre réseau. Son certificat et les règles de son organisation continuent de s’appliquer.
+
+Utiliser par exemple la sortie fixe du bureau et celle d’un VPN de l’équipe. Une IP mobile peut changer. Ne jamais ajouter le réseau entier d’un fournisseur pour compenser. Un VPN sur le poste à dépanner est inutile. La liste IP et le mode sur invitation sont indépendants.
 
 ## Préparer la bascule
 
@@ -30,13 +38,15 @@ Modifier les paramètres existants sans doublon. **Remplacer 203.0.113.42 par l�
 
 ```dotenv
 DIRECTORY_HOST=directory.remote.weaccess.pro
-DIRECTORY_ORIGIN=https://remote.weaccess.pro
+DIRECTORY_ORIGIN=https://console.weaccess.pro
 DIRECTORY_RELAY_HOST=relay.remote.weaccess.pro
 DIRECTORY_ALLOWED_CIDRS=203.0.113.42/32
 DIRECTORY_LEGACY_HOST=annuaire.weaccess.pro
 DIRECTORY_SIGNUP=invite
 DIRECTORY_TRUST_BROWSER=false
 ```
+
+Pour tester aussi la création d’organisations, enregistrer `console.weaccess.pro` dans **Cloudflare Turnstile**. Le DNS peut rester chez OVH. Utiliser un widget géré, remplir `DIRECTORY_TURNSTILE_SITE_KEY` et `DIRECTORY_TURNSTILE_SECRET` dans le même fichier puis remplacer `DIRECTORY_SIGNUP=invite` par `DIRECTORY_SIGNUP=open`. Le serveur refuse le démarrage en HTTPS si l’inscription libre est activée sans les deux clés. La vérification contrôle le nom du site et l’action `signup`. Le filtrage IP reste actif. Tester d’abord sur invitation.
 
 Omettre `DIRECTORY_LEGACY_HOST` si aucun poste n’utilise l’ancien nom. Pour une nouvelle inscription, le client Windows préremplit `directory.remote.weaccess.pro`. Ce champ reste modifiable. L’alias permet de garder les profils existants. Il ne modifie pas l’adresse enregistrée sur Windows.
 
@@ -50,7 +60,7 @@ Omettre `DIRECTORY_LEGACY_HOST` si aucun poste n’utilise l’ancien nom. Pour 
 ## Vérifier depuis un réseau autorisé
 
 ```sh
-curl -fsS -o /dev/null -w '%{http_code}\n' https://remote.weaccess.pro/
+curl -fsS -o /dev/null -w '%{http_code}\n' https://console.weaccess.pro/
 curl -sS -o /dev/null -w '%{http_code}\n' https://directory.remote.weaccess.pro/v1/presence
 openssl s_client -connect relay.remote.weaccess.pro:443 -servername relay.remote.weaccess.pro \
   -verify_hostname relay.remote.weaccess.pro -verify_return_error -brief </dev/null
@@ -59,7 +69,8 @@ openssl s_client -connect relay.remote.weaccess.pro:443 -servername relay.remote
 Attendre respectivement **200**, **401** sans certificat de poste et une chaîne TLS valide. Le relais ferme la connexion après la négociation en l’absence d’intervention. Une première émission de certificat peut nécessiter un second essai.
 
 - Depuis une autre IP, vérifier le refus de la console et du relais, puis la présence d’un poste déjà inscrit sur l’ancien nom.
-- Ouvrir `https://remote.weaccess.pro`, enregistrer une passkey, inviter un technicien de test et vérifier l’avis d’activation envoyé au propriétaire.
+- Ouvrir `https://console.weaccess.pro`, enregistrer une passkey, inviter un technicien de test et vérifier l’avis d’activation envoyé au propriétaire.
+- Depuis **Mon compte**, générer et sauvegarder les codes de secours du pilote. Vérifier [la récupération et le journal](comptes.md#récupérer-son-accès) avec un compte secondaire. Confirmer que le lien expiré ou réutilisé est refusé et que la réinitialisation ferme les sessions.
 - [Tester une intervention](controle.md#poste-windows) sans tunnel, puis retirer le partage. Répéter depuis un autre réseau autorisé. Certains réseaux inspectent TLS et bloquent TURN même sur 443.
 
 **Retour arrière** — Restaurer les paramètres réseau précédents dans `.env.directory`, retirer les trois variables du mode partagé (relais, réseaux et alias), puis relancer `./directory.sh start`. Rouvrir les [tunnels SSH](controle.md#poste-administrateur). Conserver le nom d’origine des agents pendant les essais, car un agent inscrit uniquement sur le nouveau nom ne pourra plus le joindre en mode privé si seul l’ancien nom est servi.

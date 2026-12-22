@@ -41,7 +41,27 @@ Le lien est valable une seule fois pendant 30 minutes. Le lien ouvert, vérifier
 - **Clé d’accès** — dans **Mon compte**, enregistrer une passkey avec vérification locale de l’utilisateur. Elle peut ensuite servir directement à la connexion. La gestion des clés et de l’équipe exige une connexion par mot de passe et code datant de moins de cinq minutes.
 - **Navigateur de confiance** — option désactivée par défaut. Avec `DIRECTORY_TRUST_BROWSER=true`, le membre peut autoriser ce navigateur pendant sept jours après vérification de son code. Le mot de passe reste exigé. Pour administrer la sécurité, cocher **Demander un code même sur ce navigateur**. La déconnexion ne supprime pas cette confiance. Utiliser **Mon compte → Oublier tous mes navigateurs de confiance**.
 
-Le pilote ne permet pas encore la récupération autonome d’un mot de passe ou d’un second facteur perdu. Une passkey peut ouvrir une session ordinaire. Elle ne permet pas de réinitialiser ces facteurs. Prévoir une sauvegarde avant migration.
+## Récupérer son accès
+
+### Mot de passe oublié
+
+Depuis **Mot de passe oublié ?**, saisir l’adresse du compte. Pour protéger la confidentialité des utilisateurs, la réponse est identique pour une adresse connue ou inconnue. Le dernier lien émis est valable 15 minutes et ne fonctionne qu’une fois. L’ouvrir depuis un réseau autorisé pendant le pilote. Choisir un mot de passe de 14 caractères minimum et de 72 octets maximum.
+
+La validation ferme les sessions du compte, interrompt les interventions associées et retire tous les navigateurs de confiance. Les demandes de second facteur lancées avec l’ancien mot de passe deviennent inutilisables. Les passkeys, le second facteur et les codes de secours restent enregistrés. La nouvelle connexion par mot de passe exige toujours un second facteur.
+
+### Perte du second facteur
+
+1. **Avant de perdre l’accès**, se connecter avec son mot de passe et son code. Ouvrir **Mon compte → Générer 10 codes de secours** dans les cinq minutes qui suivent.
+2. Enregistrer les codes dans un coffre sécurisé ou les imprimer. Ils ne seront plus affichés après fermeture. Une nouvelle série invalide immédiatement la précédente.
+3. Pour se connecter, cocher **Utiliser un code de secours** avant de saisir le mot de passe. Saisir un code inutilisé à la place du code habituel. Le navigateur ne sera pas mémorisé par cette connexion.
+
+Un code ne remplace jamais le mot de passe. Il permet de générer une nouvelle série. Le remplacement de la clé TOTP et la récupération après perte de tous les facteurs restent à prévoir. Pour les comptes sensibles, privilégier TOTP et protéger séparément la boîte mail. Si le facteur choisi est l’e-mail, cette même boîte reçoit le lien de récupération et les codes de connexion.
+
+### Journal de sécurité
+
+Ouvrir **Mon compte → Journal de sécurité**. Chaque membre voit son activité. Le propriétaire voit aussi celle des membres de son organisation. Les 50 événements les plus récents des 30 derniers jours indiquent date, compte, action et IP du pair TCP. Les événements couvrent notamment les connexions, les erreurs de mot de passe et de second facteur, les réinitialisations, les clés d’accès, les codes de secours et la gestion des membres. Les refus sans compte identifié et les limitations restent dans les journaux techniques du contrôleur.
+
+La base purge les événements de plus de 30 jours chaque heure. Définir aussi la rotation des journaux Docker. Ces journaux contiennent des données personnelles et ne constituent pas une piste d’audit indépendante. Le contrôleur ne journalise pas les mots de passe, les codes ni les liens.
 
 ## Utilisateurs et droits
 

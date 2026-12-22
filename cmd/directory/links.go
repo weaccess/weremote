@@ -13,7 +13,7 @@ import (
 // A link has a single server-side purpose. The confirmation form cannot
 // choose the recipient, tenant or role.
 type emailLink struct {
-	Purpose           string
+	Purpose, IP       string
 	Tenant            string
 	Email             string
 	AdminID           string
@@ -31,12 +31,14 @@ func (d directory) requestLink(w http.ResponseWriter, r *http.Request) {
 	}
 	link := emailLink{Email: s.Email, Tenant: s.Tenant, Purpose: "create", Role: "admin"}
 	switch r.URL.Path {
+	case "/api/auth/forgot":
+		link.Purpose, link.IP = "reset", peerIP(r)
 	case "/api/auth/migrate":
 		if !slugRE.MatchString(s.Tenant) || !loginRE.MatchString(s.Login) {
 			w.WriteHeader(400)
 			return
 		}
-		id, ok := d.verifyPassword(w, r, s, true)
+		id, _, ok := d.verifyPassword(w, r, s, true)
 		if !ok {
 			return
 		}
@@ -78,7 +80,7 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 		w.WriteHeader(429)
 		return
 	}
-	public := l.Purpose == "create"
+	public := l.Purpose == "create" || l.Purpose == "reset"
 	if public {
 		select {
 		case a.deliveries <- struct{}{}:
@@ -92,7 +94,7 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
 			if status := d.deliver(ctx, nil, l, english); status >= 500 {
-				log.Print("Erreur de distribution du lien d’inscription")
+				log.Print("Erreur de distribution du lien de compte")
 			}
 		}()
 		w.WriteHeader(204)
@@ -100,7 +102,11 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 	}
 	status := d.deliver(r.Context(), r, l, english)
 	if l.Purpose == "invite" {
-		log.Printf("security event=team_invite tenant=%s actor=%s status=%d", l.Tenant, current(r).ID, status)
+		if status == 204 {
+			d.audit(current(r).ID, "team_invite", peerIP(r))
+		} else {
+			d.audit(current(r).ID, "invite_failed", peerIP(r))
+		}
 	}
 	w.WriteHeader(status)
 }
@@ -132,6 +138,9 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return 429
+	}
+	if l.Purpose == "reset" {
+		return d.sendReset(ctx, tx, l, english)
 	}
 	var unavailable bool
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM admins WHERE email=$1)

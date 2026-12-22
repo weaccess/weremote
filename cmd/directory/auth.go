@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"image/png"
 	"io"
-	"log"
 	"math/big"
 	"net"
 	"net/http"
@@ -35,7 +34,7 @@ import (
 type ceremony struct {
 	kind, tenant, login, secret, purpose, adminID string
 	role, site, group                             string
-	codeHash                                      []byte
+	codeHash, passwordHash, backupHash            []byte
 	invitation, session                           []byte
 	web                                           *wa.SessionData
 	until                                         time.Time
@@ -160,8 +159,9 @@ func (a *authService) take(r *http.Request, kind string) (ceremony, bool) {
 func (a *authService) routes(mux *http.ServeMux, d directory) {
 	route := func(path string, fn http.HandlerFunc) {
 		mux.HandleFunc("POST /api/auth/"+path, func(w http.ResponseWriter, r *http.Request) {
-			ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+			ip := peerIP(r)
 			if !a.allow("global", 300) || !a.allow("ip:"+ip, 100) {
+				d.audit("", "auth_limited", ip)
 				w.WriteHeader(429)
 				return
 			}
@@ -180,6 +180,10 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 	mux.HandleFunc("GET /api/team", d.authenticated(d.team))
 	route("team/{action}", d.authenticated(d.manage))
 	route("request", d.requestLink)
+	route("forgot", d.requestLink)
+	route("reset", d.resetPassword)
+	route("backup", d.authenticated(d.backupCodes))
+	mux.HandleFunc("GET /api/security", d.authenticated(d.events))
 	route("migrate", d.requestLink)
 	route("bootstrap", d.requestLink)
 	route("confirm", d.confirmMigration)
@@ -200,7 +204,13 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 		w.WriteHeader(204)
 	}))
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
-		_, err := d.db.ExecContext(r.Context(), "DELETE FROM console_sessions WHERE token_hash=$1", sessionHash(r))
+		var id string
+		err := d.db.QueryRowContext(r.Context(), "DELETE FROM console_sessions WHERE token_hash=$1 RETURNING admin_id", sessionHash(r)).Scan(&id)
+		if err == nil {
+			d.audit(id, "logout", peerIP(r))
+		} else if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
 		if internal(w, err) {
 			return
 		}
@@ -212,13 +222,36 @@ func setCookie(w http.ResponseWriter, value string, age int) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: age})
 }
 
-func (d directory) session(w http.ResponseWriter, r *http.Request, id, method string, remember bool) {
+func (d directory) session(w http.ResponseWriter, r *http.Request, c ceremony, remember bool) {
+	id, method := c.adminID, c.purpose
 	token := randomHex(32)
 	tx, err := d.db.BeginTx(r.Context(), nil)
 	if internal(w, err) {
 		return
 	}
 	defer tx.Rollback()
+	// Do not accept a password verified before a concurrent password reset.
+	var active string
+	err = tx.QueryRow("SELECT id FROM admins WHERE id=$1 AND NOT disabled AND ($2::bytea IS NULL OR password=$2) FOR UPDATE", id, c.passwordHash).Scan(&active)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(401)
+		return
+	}
+	if internal(w, err) {
+		return
+	}
+	if method == "backup" {
+		err = tx.QueryRow("DELETE FROM backup_codes WHERE admin_id=$1 AND code_hash=$2 RETURNING admin_id", id, c.backupHash).Scan(&active)
+		if errors.Is(err, sql.ErrNoRows) {
+			tx.Rollback()
+			d.audit(id, "backup_failed", peerIP(r))
+			w.WriteHeader(401)
+			return
+		}
+		if internal(w, err) {
+			return
+		}
+	}
 	_, err = tx.Exec("DELETE FROM console_sessions WHERE expires<=now() OR token_hash=$1", sessionHash(r))
 	if internal(w, err) {
 		return
@@ -245,7 +278,7 @@ func (d directory) session(w http.ResponseWriter, r *http.Request, id, method st
 	if internal(w, tx.Commit()) {
 		return
 	}
-	log.Printf("security event=signin account=%s method=%s", id, method)
+	d.audit(id, "signin_"+method, peerIP(r))
 	setCookie(w, token, 4*3600)
 	w.WriteHeader(204)
 }
@@ -330,7 +363,7 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, ok := d.accounts.take(r, "signup")
-	if !ok || !validLabel(s.Name) || utf8.RuneCountInString(s.Password) < 14 || len(s.Password) > 72 || strings.TrimSpace(s.Password) == "" {
+	if !ok || !validLabel(s.Name) || !validPassword(s.Password) {
 		w.WriteHeader(400)
 		return
 	}
@@ -377,21 +410,21 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The single-use link has just verified control of the mailbox.
-	d.session(w, r, id, s.Factor, false)
+	d.audit(id, "activated", peerIP(r))
+	d.session(w, r, ceremony{adminID: id, purpose: s.Factor, passwordHash: password}, false)
 }
 
-func (d directory) verifyPassword(w http.ResponseWriter, r *http.Request, s signIn, legacy bool) (string, bool) {
+func (d directory) verifyPassword(w http.ResponseWriter, r *http.Request, s signIn, legacy bool) (string, []byte, bool) {
 	key := s.Email
 	if legacy {
 		key = s.Tenant + "/" + s.Login
 	}
 	if len(s.Password) > 72 || s.Password == "" {
 		w.WriteHeader(401)
-		return "", false
+		return "", nil, false
 	}
-	if !d.accounts.allow("login:"+key, 5) {
-		w.WriteHeader(429)
-		return "", false
+	if !d.allowPassword(w, r, key) {
+		return "", nil, false
 	}
 	var id string
 	var hash []byte
@@ -404,18 +437,18 @@ func (d directory) verifyPassword(w http.ResponseWriter, r *http.Request, s sign
 	if errors.Is(err, sql.ErrNoRows) {
 		hash = d.accounts.dummy
 	} else if internal(w, err) {
-		return "", false
+		return "", nil, false
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(s.Password)) != nil || id == "" {
-		log.Print("security event=signin_failed")
+		d.audit(id, "signin_failed", peerIP(r))
 		w.WriteHeader(401)
-		return "", false
+		return "", nil, false
 	}
 	if legacy && !d.consumeOTP(r, id, s.Code) {
 		w.WriteHeader(401)
-		return "", false
+		return "", nil, false
 	}
-	return id, true
+	return id, hash, true
 }
 
 func (d directory) consumeOTP(r *http.Request, id, code string) bool {
@@ -450,12 +483,19 @@ func (d directory) login(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	id, ok := d.verifyPassword(w, r, s, false)
+	id, hash, ok := d.verifyPassword(w, r, s, false)
 	if !ok {
 		return
 	}
+	c := ceremony{kind: "factor", adminID: id, session: sessionHash(r), purpose: "totp", passwordHash: hash}
+	if s.Factor == "backup" {
+		c.purpose = "backup"
+		d.accounts.begin(w, c, map[string]string{"factor": c.purpose})
+		return
+	}
 	if !s.Force && d.trusted(r, id) {
-		d.session(w, r, id, "trusted", false)
+		c.purpose = "trusted"
+		d.session(w, r, c, false)
 		return
 	}
 	var byMail bool
@@ -463,7 +503,7 @@ func (d directory) login(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
-	c := ceremony{kind: "factor", adminID: id, session: sessionHash(r), purpose: "totp"}
+
 	if byMail {
 		if d.accounts.mail == nil {
 			w.WriteHeader(503)
@@ -494,22 +534,28 @@ func (d directory) factor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, ok := d.accounts.take(r, "factor")
-	if !ok || !sixDigits.MatchString(s.Code) {
+	if !ok {
 		w.WriteHeader(401)
+		return
+	}
+	if c.purpose == "backup" || len(s.Code) >= 26 {
+		c.purpose = "backup"
+		c.backupHash = backupDigest(c.adminID, s.Code)
+		d.session(w, r, c, false)
 		return
 	}
 	switch c.purpose {
 	case "totp":
 		ok = d.consumeOTP(r, c.adminID, s.Code)
 	case "email":
-		ok = subtle.ConstantTimeCompare(c.codeHash, digest([]byte(s.Code))) == 1
+		ok = sixDigits.MatchString(s.Code) && subtle.ConstantTimeCompare(c.codeHash, digest([]byte(s.Code))) == 1
 	default:
 		ok = false
 	}
 	if !ok {
-		log.Printf("security event=mfa_failed account=%s", c.adminID)
+		d.audit(c.adminID, "mfa_failed", peerIP(r))
 		w.WriteHeader(401)
 		return
 	}
-	d.session(w, r, c.adminID, c.purpose, s.Trust)
+	d.session(w, r, c, s.Trust)
 }

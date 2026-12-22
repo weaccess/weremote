@@ -425,3 +425,8 @@ body:has(#viewer:not([hidden])) #directory{display:none}
 #inviteForm {border-radius:12px;background:var(--soft);padding:16px;margin-top:0}
 #team #scope {margin-top:0}
 body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {display:none!important}
+#backupList{margin:0;padding:12px 4px;background:var(--nav);border:1px solid var(--outline);border-radius:10px;font:clamp(11px,3vw,15px)/1.7 monospace;text-align:center;user-select:all;overflow:auto}
+#eventList{list-style:none;padding:0;max-height:34vh;overflow:auto;margin:8px 0}
+#eventList li{border-top:1px solid var(--outline);padding:10px 0;font-weight:600;overflow-wrap:anywhere}
+#eventList small,#security .stack>small{display:block;color:var(--sub);font-weight:400;line-height:1.55}
+#loginCode[inputmode=text]{font-family:monospace;letter-spacing:normal}

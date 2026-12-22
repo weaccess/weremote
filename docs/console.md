@@ -1,6 +1,6 @@
 # Console WeRemote
 
-Le [pilote HTTPS sur une IP](port-partage.md) remplace l’adresse locale et les tunnels SSH par `https://remote.weaccess.pro`.
+Le [pilote HTTPS sur une IP](port-partage.md) remplace l’adresse locale et les tunnels SSH par `https://console.weaccess.pro`.
 
 Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la console locale sur http://localhost:28788/ et [créer son compte ou se connecter](comptes.md). Chaque adresse e-mail vérifiée appartient à une seule organisation. Le propriétaire gère les accès depuis **Utilisateurs**. Le navigateur conserve le thème et un cookie de session valable quatre heures. Les fiches et les favoris sont partagés entre les administrateurs de la même organisation.
 
@@ -11,6 +11,12 @@ Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la
 - **En ligne** indique une présence récente. **Se connecter** demande le partage du bureau quand le poste le propose. Si un mot de passe permanent est activé, la fiche offre aussi **Mot de passe**. Un **Test d’accord** n’ouvre aucune vidéo.
 - **Sessions actives** liste les demandes et accords en cours. **Historique** montre les 100 dernières ouvertures du relais pour l’organisation, ou pour le poste depuis **Dernières interventions**. Chaque ligne commence à l’ouverture du relais, avant la première image. Une interruption brutale du contrôleur peut laisser une fin inconnue. Cet historique débute avec cette version. Les heures de début et de fin sont conservées en base sans purge automatique. Aucun contenu du bureau ni du presse-papiers n’est archivé.
 - Chaque nouvelle intervention indique l’identifiant du compte utilisé. Les anciennes lignes restent sans identifiant. Le contrôleur accepte une seule prise en main simultanée.
+
+## Évolution prévue pour « Ajouter un poste »
+
+Lors de la création d’une invitation, permettre de renseigner **alias, site et groupe** dans cette même fenêtre. Les champs seront facultatifs. Proposer les sites de l’organisation et les groupes du site choisi, avec saisie libre pour en créer. Conserver le nom Windows d’origine à côté de l’alias.
+
+Associer ces valeurs à l’invitation côté serveur et les appliquer à l’inscription effective du poste. Une invitation expirée ou annulée ne doit créer aucune fiche. Vérifier le périmètre des techniciens dès l’apparition du poste. En attendant cette évolution, utiliser **Modifier la fiche** après l’inscription.
 
 ## Exécutable Windows
 

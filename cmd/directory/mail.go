@@ -89,6 +89,14 @@ func (m *mailer) send(to, tenant, purpose, link string, english bool) error {
 		}
 		body = action + "\r\n\r\nOpen this single-use link within 30 minutes to continue.\r\n\r\n" + link + "\r\n\r\nIf you do not recognize this organization or were not expecting this email, ignore this message."
 	}
+	if purpose == "reset" {
+		subject = "WeRemote · Réinitialiser votre mot de passe"
+		body = "Ouvrez ce lien personnel à usage unique dans les 15 minutes pour choisir un nouveau mot de passe. La double authentification reste active.\r\n\r\n" + link + "\r\n\r\nSi vous n’avez pas demandé ce changement, ignorez ce message et ne communiquez ce lien à personne."
+		if english {
+			subject = "WeRemote · Reset your password"
+			body = "Use this private, one-time link within 15 minutes to set a new password. Two-factor authentication stays active.\r\n\r\n" + link + "\r\n\r\nIf you did not request this change, ignore this message. Never share this link."
+		}
+	}
 	if purpose == "factor" {
 		subject = "WeRemote · Code de connexion"
 		body = "Votre code de connexion WeRemote est " + link + ". Il est valable 5 minutes, pour une seule tentative. Ne le communiquez à personne."

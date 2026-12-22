@@ -36,7 +36,7 @@ def certificate(folder, label):
     key, cert = folder / (label + '.key'), folder / (label + '.crt')
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                     '-days', '1', '-subj', '/CN=localhost', '-addext',
-                    'subjectAltName=IP:127.0.0.1,DNS:smtp,DNS:remote.test,DNS:directory.remote.test,DNS:relay.remote.test,DNS:legacy.test', '-keyout', key, '-out', cert],
+                    'subjectAltName=IP:127.0.0.1,DNS:smtp,DNS:console.test,DNS:directory.remote.test,DNS:relay.remote.test,DNS:legacy.test', '-keyout', key, '-out', cert],
                    stderr=subprocess.DEVNULL, check=True)
     for path in (cert, key):
         path.chmod(0o640)
@@ -76,6 +76,13 @@ def accounts_ui(browser,origin,mail):
     page.click('#verify button')
     page.wait_for_selector('#directory:visible')
     page.click('#account')
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.click('#generateBackup')
+    page.wait_for_selector('#backupList:visible')
+    codes=page.inner_text('#backupList').splitlines()
+    assert len(set(codes))==10
+    page.click('#showEvents')
+    page.wait_for_selector('#eventList:has-text("Backup codes generated")')
     page.click('#registerKey')
     page.wait_for_selector('#keyCount:has-text("1")')
     page.click('#security [data-close]')
@@ -103,12 +110,41 @@ def accounts_ui(browser,origin,mail):
     page.click('#factorForm button')
     page.wait_for_selector('#directory:visible')
     page.click('#account')
-    page.on('dialog',lambda dialog:dialog.accept())
     page.click('#removeKeys')
     page.wait_for_selector('#keyCount:has-text("0")')
+    page.click('#security [data-close]')
+    page.wait_for_function("document.querySelector('#backupList').textContent===''")
+    page.click('#logout')
+    page.click('#forgotLink')
+    page.fill('#resetEmail','alex@example.org')
+    page.click('#forgotForm button')
+    page.wait_for_selector('#recoverySent:visible')
+    reset=mail('alex@example.org',reset=True)
+    page.goto(origin+'/#reset='+reset)
+    page.wait_for_selector('#resetPasswordForm:visible')
+    assert page.url==origin+'/'
+    updated='Long-replacement-596!pass'
+    page.fill('#resetPassword',updated)
+    page.fill('#resetConfirm',updated)
+    page.click('#resetPasswordForm button')
+    page.wait_for_selector('#loginError:has-text("Password changed")')
+    page.fill('#loginName','alex@example.org')
+    page.fill('#loginPassword',updated)
+    page.check('#useBackup')
+    page.click('#signin button')
+    page.wait_for_selector('#factorLabel:has-text("Backup code")')
+    page.fill('#loginCode',codes[0])
+    page.click('#factorForm button')
+    page.wait_for_selector('#directory:visible')
+    page.click('#account')
+    page.click('#showEvents')
+    page.wait_for_selector('#eventList:has-text("Backup code sign-in")')
+    assert updated not in page.inner_text('#eventList') and codes[0] not in page.inner_text('#eventList')
+    print('PASS: password reset, backup codes and security log in Chromium')
     context.close()
     guest=browser.new_page(locale='fr-FR')
     guest.set_default_timeout(6500)
+    guest.on('response', lambda r: print('guest',r.status,r.url.split('/')[-1]) if '/auth/' in r.url else None)
     guest.goto(origin+'/#activate='+invitation)
     guest.wait_for_selector('#otpSeed:visible')
     assert guest.inner_text('#enrolling')=='example / sophie@example.org'
@@ -172,7 +208,7 @@ def check(folder, compose, env):
 
     def call(method, path, token='', client=None, body=b'', extra=None):
         if shared:
-            host='remote.test' if client is None else 'directory.remote.test'
+            host='console.test' if client is None else 'directory.remote.test'
             conn=HTTPSConnection(host, public, context=clients[client or 0], timeout=5)
             conn._create_connection=lambda addr,*args:socket.create_connection(('127.0.0.1',public),5)
         else:
@@ -224,7 +260,7 @@ def check(folder, compose, env):
         return value.split(';')[0].split('=',1)[1]
 
     seen=set()
-    def mail(address,code=False,notice=False):
+    def mail(address,code=False,notice=False,reset=False):
         for _ in range(90):
             for file in (folder/'mail').iterdir():
                 if file in seen:continue
@@ -232,6 +268,11 @@ def check(folder, compose, env):
                 if msg['To']!=address:continue
                 content=msg.get_content()
                 if not content:continue
+                if reset:
+                    if '#reset=' not in content:continue
+                    assert origin+'/#reset=' in content and '15 minutes' in content
+                    seen.add(file)
+                    return content.split('#reset=')[1][:64]
                 if notice:
                     if not ('compte activé' in msg['Subject'] or 'account activated' in msg['Subject']):continue
                     assert '#activate=' not in content and secret_login not in content
@@ -333,6 +374,42 @@ def check(folder, compose, env):
     assert call('GET','/api/devices',prior_session)[0]==401
     assert auth('login',email='verified@alpha.example',password=secret_login)[1]['data']['factor']=='totp'
     print('PASS: web signup, migration, TOTP, origin, admin invitation and revocation')
+    assert call('GET','/api/security')[0]==401
+    assert auth('backup')[0]==401
+    assert auth('forgot',email='missing@example.org')[0]==204
+    assert auth('forgot',email='verified@alpha.example')[0]==204
+    expired_reset=mail('verified@alpha.example',reset=True)
+    assert auth('setup',token_value=expired_reset)[0]==403
+    sql("UPDATE password_resets SET expires=now()-interval '1 minute'")
+    assert auth('reset',token_value=expired_reset,password=secret_login)[0]==403
+    assert auth('reset',token_value=migration,password=secret_login)[0]==403
+    assert auth('forgot',email=address('bravo'))[0]==204
+    reset=mail(address('bravo'),reset=True)
+    old=auth('backup',b)[1]
+    codes=auth('backup',b)[1]
+    assert len(set(codes))==10 and not set(codes).intersection(old)
+    def use_backup(password,code):
+        res=auth('login',email=address('bravo'),password=password,factor='backup')
+        assert res[0]==200
+        return auth('factor',flow=res[1]['flow'],code=code,trust=True)
+    assert use_backup(secret_login,old[0])[0]==401
+    attempt=auth('login',email=address('bravo'),password=secret_login,factor='backup')[1]
+    assert auth('reset',token_value=reset,password='short')[0]==400
+    updated='Updated-Credentials-1862!'
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        status=list(pool.map(lambda _:auth('reset',token_value=reset,password=updated)[0],range(2)))
+    assert sorted(status)==[204,403]
+    assert call('GET','/api/security',b)[0]==401
+    assert auth('factor',flow=attempt['flow'],code=codes[0])[0]==401
+    result=use_backup(updated,codes[0])
+    b=cookie(result)
+    assert '__Host-weremote-browser=' not in str(result[1])
+    assert use_backup(updated,codes[0])[0]==401
+    assert all(x['account']==address('bravo') for x in call('GET','/api/security',b)[1])
+    assert all(x['account']!=address('bravo') for x in call('GET','/api/security?tenant=bravo',a)[1])
+    assert 'password_reset' in {x['event'] for x in call('GET','/api/security',b)[1]}
+    assert all(value not in compose('logs','weremote') for value in (codes[0],updated,reset))
+    print('PASS: single use and rotation, concurrent and expired resets, revoked sessions and tenant audit isolation')
     assert call('GET', '/api/devices')[0] == 401
     assert call('GET', '/api/devices', a, 1)[0] == 404
     assert presence(1) == 403
@@ -371,6 +448,7 @@ def check(folder, compose, env):
     print('PASS: tenant isolation of shared site, group, favorite and alias')
     tech=signup('alpha','tech',join_token(a,'alpha','tech','technician','Lyon','Compta'))
     assert len(devices(tech))==1
+    assert {x['account'] for x in call('GET','/api/security',tech)[1]}=={address('alpha','tech')}
     assert call('POST','/api/invitations',tech)[0]==403
     assert call('PATCH',path,tech,body=change)[0]==403
     assert call('POST',path+'/revoke',tech)[0]==403
@@ -389,7 +467,10 @@ def check(folder, compose, env):
     assert devices(a)[0]['state'] == 'offline'
     assert presence(winner) == 204
     pending = invite(b)
-    new_b = reset_sessions('bravo')
+    auth_result=auth('login',email=address('bravo'),password=updated)
+    assert auth_result[1]['data']['factor']=='totp'
+    new_b=cookie(auth('factor',flow=auth_result[1]['flow'],code=otp(seeds['bravo','admin'],1)))
+    assert auth('team/reset',new_b)[0]==204
     assert call('GET', '/api/devices', b)[0] == 401
     assert enroll(pending, 3) == 403
     assert devices(new_b)[0]['id'] == bravo[0]['id']
@@ -503,12 +584,27 @@ def check(folder, compose, env):
             shared=True
             if os.getenv('WEREMOTE_SHARED_TEST') == '443':
                 public = 443
-            origin = 'https://remote.test' if public == 443 else f'https://remote.test:{public}'
+            origin = 'https://console.test' if public == 443 else f'https://console.test:{public}'
             env.update(DIRECTORY_ORIGIN=origin,DIRECTORY_HOST='directory.remote.test',DIRECTORY_LEGACY_HOST='legacy.test',
                        DIRECTORY_RELAY_HOST='relay.remote.test',DIRECTORY_ALLOWED_CIDRS='172.16.0.0/12,127.0.0.0/8,192.168.0.0/16,10.0.0.0/8',
                        DIRECTORY_PORT=str(public),DIRECTORY_SIGNUP='invite')
+            allowed=env['DIRECTORY_ALLOWED_CIDRS']
+            env['DIRECTORY_ALLOWED_CIDRS']='192.0.2.1/32'
+            compose('up','--no-build','--wait','-d','weremote')
+            assert presence(winner)==204
+            for host in ('console.test','relay.remote.test'):
+                try:
+                    with clients[0].wrap_socket(socket.create_connection(('127.0.0.1',public),5),server_hostname=host):
+                        raise AssertionError('Network restriction did not apply to '+host)
+                except ssl.SSLError as e:
+                    assert 'ALERT' in e.reason, e.reason
+            print('PASS: restricted HTTPS and TURN refuse an unlisted network while agent presence works')
+            env['DIRECTORY_ALLOWED_CIDRS']=allowed
             compose('up','--no-build','--wait','-d','weremote')
             assert call('GET','/api/options')[1]['signup'] is False
+            assert auth('request',tenant='denied',email='invitesonly@example.org')[0]==403
+            assert auth('forgot',email=address('alpha'))[0]==204
+            assert len(mail(address('alpha'),reset=True))==64
             assert call('GET','/api/devices',a,extra={'Host':'directory.remote.test'})[0]==421
             assert presence(0)==401 and presence(winner)==204
             assert call('GET','/api/devices',client=winner)[0]==404
@@ -522,7 +618,7 @@ def check(folder, compose, env):
             db.mkdir(parents=True)
             subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
             subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
-            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP remote.test 127.0.0.1, MAP relay.remote.test 127.0.0.1'])
+            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1'])
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
         page = browser.new_page(locale='fr-FR')
         page.on('pageerror',lambda err: print('browser error:',str(err)[:160]))
@@ -831,9 +927,10 @@ def check(folder, compose, env):
         assert call('GET','/api/devices',a)[0]==401
         a=other_admin
         assert page.is_visible('#login') and not page.locator('tbody tr').count()
-        if not shared:accounts_ui(browser,origin,mail)
         browser.close()
     assert presence(winner) == 403 and presence(other) == 204
+    # Force the long-lived throttle to its threshold without flooding the service.
+    sql("UPDATE signin_limits SET attempts=15")
     compose('restart', 'weremote')
     compose('up', '-d', '--wait', '--no-build')
     # Docker can reassign ephemeral ports after a restart.
@@ -845,6 +942,15 @@ def check(folder, compose, env):
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204
+    assert auth('login',email=address('bravo'),password=updated)[0]==429
+    assert any(e['event']=='password_reset' for e in call('GET','/api/security',new_b)[1])
+    print('PASS: persistent sign-in limit and security log after restart')
+    if not shared:
+        # Keep browser account journeys in their own rate-limit window.
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
+            accounts_ui(browser,origin,mail)
+            browser.close()
     notices=[]
     for file in (folder/'mail').iterdir():
         msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())

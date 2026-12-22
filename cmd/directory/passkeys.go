@@ -76,6 +76,7 @@ func (d directory) registerFinish(w http.ResponseWriter, r *http.Request, _ stri
 		w.WriteHeader(409)
 		return
 	}
+	d.audit(p.ID, "passkey_added", peerIP(r))
 	w.WriteHeader(204)
 }
 
@@ -125,7 +126,7 @@ func (d directory) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
-	d.session(w, r, u.ID, "passkey", false)
+	d.session(w, r, ceremony{adminID: u.ID, purpose: "passkey"}, false)
 }
 
 func (d directory) removePasskeys(w http.ResponseWriter, r *http.Request, _ string) {
@@ -151,5 +152,6 @@ func (d directory) removePasskeys(w http.ResponseWriter, r *http.Request, _ stri
 	if internal(w, tx.Commit()) {
 		return
 	}
+	d.audit(p.ID, "passkeys_removed", peerIP(r))
 	w.WriteHeader(204)
 }

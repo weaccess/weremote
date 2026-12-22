@@ -13,13 +13,27 @@
  <form id="signin" class="stack">
   <label>Adresse e-mail<input id="loginName" type="email" autocomplete="username" required maxlength="254" placeholder="nom@entreprise.fr"></label>
   <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required maxlength="72"></label>
+  <label class="check"><input type="checkbox" id="useBackup">Utiliser un code de secours</label>
   <label id="forceLabel" class="check" hidden><input type="checkbox" id="forceMFA">Demander un code même sur ce navigateur</label>
   <button class="btn primary">Se connecter à la console <span data-i="go"></span></button>
  </form>
  <button class="btn subtle" id="passkeyLogin"><span data-i="shield"></span>Connexion par clé d’accès</button>
+ <button class="authLink" id="forgotLink" hidden>Mot de passe oublié ?</button>
+ <form id="forgotForm" class="stack" hidden>
+  <label>Adresse e-mail<input id="resetEmail" type="email" required maxlength="254" autocomplete="email"></label>
+  <button class="btn primary">Envoyer un lien de réinitialisation</button>
+ </form>
+ <p id="recoverySent" hidden>Si un compte actif correspond à cette adresse, un lien valable 15 minutes vous sera envoyé. Vérifiez aussi vos courriers indésirables.</p>
+ <form id="resetPasswordForm" class="stack" hidden>
+  <label>Nouveau mot de passe<input id="resetPassword" type="password" required autocomplete="new-password" minlength="14" maxlength="72"></label>
+  <small>Au moins 14 caractères et 72 octets maximum.</small>
+  <label>Confirmer le mot de passe<input id="resetConfirm" type="password" required autocomplete="new-password" minlength="14" maxlength="72"></label>
+  <small>Les sessions ouvertes seront fermées. Votre double authentification reste active.</small>
+  <button class="btn primary">Réinitialiser mon mot de passe</button>
+ </form>
  <form id="factorForm" class="stack" hidden>
   <p id="factorText"></p>
-  <label>Code à six chiffres<input id="loginCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000 000" required></label>
+  <label><span id="factorLabel">Code à six chiffres</span><input id="loginCode" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000 000" required></label>
   <label id="trustLabel" class="check" hidden><input type="checkbox" id="trustBrowser">Faire confiance à ce navigateur pendant 7 jours</label>
   <button class="btn primary">Vérifier</button>
  </form>
@@ -79,6 +93,19 @@
   <button class="btn primary" id="registerKey">Ajouter une clé d’accès</button>
   <button class="btn" id="removeKeys">Retirer toutes mes clés d’accès</button>
   <button class="authLink" id="forget" hidden>Oublier tous mes navigateurs de confiance</button>
+  <h3>Codes de secours</h3>
+  <small>En cas de perte du second facteur, utilisez un code avec votre mot de passe. Conservez les codes hors de votre messagerie.</small>
+  <button class="btn" id="generateBackup">Générer 10 codes de secours</button>
+  <div id="backupPanel" class="stack" hidden>
+   <strong>Enregistrez ces codes maintenant. Ils ne seront plus affichés après fermeture.</strong>
+   <pre id="backupList"></pre>
+   <button class="btn" id="saveBackup">Télécharger les codes</button>
+  </div>
+  <button class="authLink" id="showEvents">Journal de sécurité</button>
+  <div id="eventPanel" hidden>
+   <small id="eventScope"></small>
+   <ol id="eventList"></ol>
+  </div>
   <button class="authLink" id="resetTeam" hidden>Fermer les autres sessions et annuler les invitations</button>
   <p id="securityStatus" role="status"></p>
  </div>

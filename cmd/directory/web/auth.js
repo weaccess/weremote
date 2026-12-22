@@ -1,4 +1,4 @@
-import {t} from './language.js';
+import {t,locale} from './language.js';
 
 const $=id=>document.getElementById(id);
 async function submit(path,body={},flow=''){
@@ -9,6 +9,7 @@ async function submit(path,body={},flow=''){
   return res.status===204?null:res.json();
 }
 const titles={
+  forgotForm:'Mot de passe oublié ?',resetPasswordForm:'Nouveau mot de passe',recoverySent:'Consultez votre messagerie',
   signin:'Connexion',signup:'Créer un compte',factorForm:'Double authentification',verify:'Activer mon compte',
   checkMail:'Consultez votre messagerie',migrate:'Migrer mon compte',confirmMigration:'Confirmer mon adresse',bootstrap:'Reprendre mon organisation'
 };
@@ -18,7 +19,7 @@ const linkError='Lien invalide, expiré ou déjà utilisé. Rouvrez le dernier l
 export function authentication(signedIn,refresh,devices){
   let pending,account,qr,timeout,options={},editing='',captcha='',version=0;
   const signupPage=location.search==='?signup=1';
-  window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#activate=')||['#migration','#reprise-pilote'].includes(location.hash))location.reload();});
+  window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#activate=')||location.hash.startsWith('#reset=')||['#migration','#reprise-pilote'].includes(location.hash))location.reload();});
   const fragment=location.hash;
   if(fragment)history.replaceState(null,'',location.pathname);
   function message(text=''){
@@ -38,6 +39,7 @@ export function authentication(signedIn,refresh,devices){
       if(mode!==id) $(id).reset?.();
     }
     $('passkeyLogin').hidden=mode!=='signin';
+    $('forgotLink').hidden=mode!=='signin'||!options.mail;
     $('authTitle').textContent=t(titles[mode]);
     $('switchAuth').textContent=t(mode==='signin'?'Créer un compte':'Retour à la connexion');
     $('switchAuth').hidden=mode==='signin' && !options.signup;
@@ -56,12 +58,12 @@ export function authentication(signedIn,refresh,devices){
       button.disabled=true;message();
       try {await fn();}
       catch(err){
-        if(['verify','factorForm','confirmMigration'].includes(id))stage('signin');
+        if(['resetPasswordForm','verify','factorForm','confirmMigration'].includes(id))stage('signin');
         if(id==='signup' && window.turnstile)window.turnstile.reset();
-        message(err.message==='429'?'Trop de tentatives. Patientez une minute.':
+        message(err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
           err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
           id==='signin'||id==='factorForm'||id==='migrate'?invalid:
-          id==='verify'||id==='confirmMigration'?linkError:
+          id==='resetPasswordForm'||id==='verify'||id==='confirmMigration'?linkError:
           id==='signup'||id==='bootstrap'?'Inscription refusée. Vérifiez les informations saisies.':
           id==='passkeyLogin'||id==='registerKey'?'Clé d’accès indisponible ou opération annulée.':
           id==='inviteForm'&&err.message==='409'?'Cette invitation ne peut pas être envoyée.':fresh);
@@ -72,15 +74,40 @@ export function authentication(signedIn,refresh,devices){
     stage('signin');$('signin').reset();
     await signedIn();
   }
+  $('forgotLink').onclick=()=>{
+    const email=$('loginName').value;
+    stage('forgotForm');$('resetEmail').value=email;$('resetEmail').focus();
+  };
+  action('forgotForm',async()=>{
+    const v=version;
+    await submit('forgot',{email:$('resetEmail').value});
+    if(v===version)stage('recoverySent');
+  });
+  action('resetPasswordForm',async()=>{
+    const password=$('resetPassword').value;
+    if(password!==$('resetConfirm').value||[...password].length<14||!password.trim()||new TextEncoder().encode(password).length>72){
+      message('Vérifiez la longueur et la confirmation du mot de passe.');return;
+    }
+    await submit('reset',{token:pending,password});
+    stage('signin');message('Mot de passe modifié. Reconnectez-vous avec votre second facteur.');
+  });
   action('signin',async()=>{
     const v=version,password=$('loginPassword').value;
     $('loginPassword').value='';
-    const res=await submit('login',{email:$('loginName').value,password,force:$('forceMFA').checked});
+    const res=await submit('login',{email:$('loginName').value,password,force:$('forceMFA').checked,factor:$('useBackup').checked?'backup':''});
     if(!res)return enter();
     if(v!==version)return;
     stage('factorForm');
     pending=res.flow;
-    $('factorText').textContent=t(res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
+    const backup=res.data.factor==='backup';
+    $('trustLabel').hidden=backup||!options.trust;
+    $('factorLabel').textContent=t(backup?'Code de secours':'Code à six chiffres');
+    const field=$('loginCode');
+    field.inputMode=backup?'text':'numeric';field.maxLength=backup?40:6;
+    field.pattern=backup?'[A-Za-z2-7\\-]{26,40}':'[0-9]{6}';
+    field.placeholder=backup?'XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX':'000 000';
+    field.spellcheck=false;
+    $('factorText').textContent=t(backup?'Saisissez un code de secours inutilisé.':res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
     $('loginCode').focus();
     timeout=setTimeout(()=>{stage('signin');message(invalid);},300000);
   });
@@ -215,6 +242,52 @@ export function authentication(signedIn,refresh,devices){
       return row;
     }));
   }
+  const eventLabels={
+    signin_totp:'Connexion par application',signin_email:'Connexion par e-mail',signin_backup:'Connexion par code de secours',
+    signin_trusted:'Connexion depuis un navigateur de confiance',signin_passkey:'Connexion par clé d’accès',
+    signin_failed:'Connexion refusée',mfa_failed:'Second facteur refusé',backup_failed:'Code de secours refusé',
+    backup_generated:'Codes de secours renouvelés',logout:'Déconnexion',activated:'Compte activé',
+    reset_requested:'Lien de réinitialisation envoyé',reset_mail_failed:'Échec de l’envoi du lien',password_reset:'Mot de passe modifié',
+    team_invite:'Invitation envoyée',invite_failed:'Invitation refusée',team_access:'Droits modifiés',team_disable:'Compte désactivé',
+    team_cancel:'Invitation annulée',team_reset:'Sessions et invitations révoquées',passkey_added:'Clé d’accès ajoutée.',passkeys_removed:'Clés retirées.'
+  };
+  function hideSecrets(){
+    $('backupList').textContent='';
+    $('eventList').replaceChildren();
+    $('backupPanel').hidden=$('eventPanel').hidden=true;
+  }
+  $('security').addEventListener('close',hideSecrets);
+  window.addEventListener('pagehide',hideSecrets);
+  action('generateBackup',async()=>{
+    if(!confirm(t('Générer de nouveaux codes ? Les codes précédents ne fonctionneront plus.')))return;
+    hideSecrets();
+    const codes=await submit('backup');
+    if(!$('security').open)return;
+    $('backupList').textContent=codes.join('\n');
+    $('backupPanel').hidden=false;
+    $('saveBackup').scrollIntoView({block:'nearest'});
+  });
+  $('saveBackup').onclick=()=>{
+    const link=document.createElement('a');
+    link.download='WeRemote-codes.txt';
+    link.href=URL.createObjectURL(new Blob([$('backupList').textContent],{type:'text/plain'}));
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+  };
+  action('showEvents',async()=>{
+    if(!$('eventPanel').hidden){$('eventPanel').hidden=true;return;}
+    const res=await fetch('/api/security',{headers:{'X-WeRemote':'1'},redirect:'error'});
+    if(!res.ok)throw new Error();
+    const rows=await res.json();
+    if(!$('security').open||!account)return;
+    $('eventScope').textContent=t(account.owner?'Organisation · 50 derniers événements sur 30 jours':'Mon compte · 50 derniers événements sur 30 jours');
+    $('eventList').replaceChildren(...rows.map(item=>{
+      const li=document.createElement('li'),detail=document.createElement('small');
+      detail.textContent=[new Date(item.at).toLocaleString(locale),item.account,item.ip].filter(Boolean).join(' · ');
+      li.append(t(eventLabels[item.event]||item.event),detail);return li;
+    }));
+    $('eventPanel').hidden=false;
+    $('eventPanel').scrollIntoView({block:'nearest'});
+  });
   action('account',async()=>{
     $('securityStatus').textContent='';
     $('security').showModal();
@@ -234,6 +307,10 @@ export function authentication(signedIn,refresh,devices){
       if(!res.ok)throw new Error();
       options=await res.json();
       $('forget').hidden=$('trustLabel').hidden=$('forceLabel').hidden=!options.trust;
+      if(fragment.startsWith('#reset=')){
+        if(!/^#reset=[a-f0-9]{64}$/.test(fragment))throw new Error();
+        stage('resetPasswordForm');pending=fragment.slice(7);return;
+      }
       if(fragment.startsWith('#activate=')){await activate(fragment.slice(10));return;}
       if(fragment==='#migration'){stage('migrate');return;}
       if(fragment==='#reprise-pilote' && location.hostname==='localhost'){stage('bootstrap');return;}
@@ -264,12 +341,13 @@ export function authentication(signedIn,refresh,devices){
       $('keyCount').textContent=data.passkeys;
       $('users').hidden=$('resetTeam').hidden=!data.owner;
       $('freshRequired').hidden=data.recent;
-      for(const id of ['registerKey','removeKeys','inviteAdmin','resetTeam'])$(id).disabled=!data.recent;
+      for(const id of ['registerKey','removeKeys','inviteAdmin','resetTeam','generateBackup'])$(id).disabled=!data.recent;
       $('removeKeys').hidden=!data.passkeys;
       if(data.passkeys>=8)$('registerKey').disabled=true;
       for(const b of $('members').querySelectorAll('button'))b.disabled=!data.recent;
     },
     reset(){
+      hideSecrets();$('security').close();$('team').close();
       account=null;
       document.body.classList.remove('technician');
       stage('signin');
