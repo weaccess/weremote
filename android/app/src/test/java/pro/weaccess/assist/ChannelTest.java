@@ -7,6 +7,15 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ChannelTest {
+    @Test public void shortInvitationIsNotAMediaKey() throws Exception {
+        String token=Channel.normalize("012 345-678");
+        assertTrue(Channel.shortCode(token));
+        assertEquals("4f0800606d495171b01d8e968e616f702213b916e4d393668917e8d9991251f4",Channel.proof(token));
+        assertFalse(Channel.shortCode("12345678"));
+        assertFalse(Channel.shortCode("1234567890"));
+        assertFalse(Channel.shortCode("123ABC789"));
+        assertThrows(GeneralSecurityException.class,()->new Channel(token,"00000000000000000000000000000000","frames"));
+    }
     @Test public void browserVector() throws Exception {
         String token=Channel.normalize("abcd-efgh jklm-npqr-stuv-wxyz");
         assertTrue(Channel.valid(token));

@@ -7,6 +7,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
+import java.security.KeyPair;
+import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Cipher;
 import okhttp3.OkHttpClient;
@@ -23,6 +25,7 @@ final class Session extends WebSocketListener {
     private final Context app;
     WeakReference<SupportActivity> screen;
     private String secret;
+    private KeyPair pairing;
     private final String expectedTenant;
     private final WebSocket ws;
     private Channel frames, gestures, feedback;
@@ -48,10 +51,15 @@ final class Session extends WebSocketListener {
         expectedTenant=tenant;
         app=owner.getApplicationContext();
         screen=new WeakReference<>(owner);
-        secret=code;
-        Request request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
-            .header("Authorization","Bearer "+Channel.proof(code)).build();
-        ws=transport.newWebSocket(request,this);
+        Request.Builder request=new Request.Builder().url("wss://"+BuildConfig.DIRECTORY_HOST+"/v1/android/assist")
+            .header("Authorization","Bearer "+Channel.proof(code));
+        if (Channel.shortCode(code)) {
+            // A short code locates the invitation only. Never use it as a media key.
+            if (tenant!=null) throw new IllegalArgumentException();
+            pairing=DirectoryClient.offer();
+            request.header("X-WeRemote-Key",Base64.getEncoder().encodeToString(pairing.getPublic().getEncoded()));
+        } else secret=code;
+        ws=transport.newWebSocket(request.build(),this);
         active=this;
         ui.postDelayed(timeout,120000);
     }
@@ -64,6 +72,10 @@ final class Session extends WebSocketListener {
                 if (expectedTenant!=null && !expectedTenant.equals(peer.getString("organization")))
                     throw new IllegalStateException();
                 String id=peer.getString("id");
+                if (pairing!=null) {
+                    secret=DirectoryClient.sessionCode(pairing,peer.getString("peer"));
+                    pairing=null;
+                }
                 frames=new Channel(secret,id,"frames");
                 gestures=new Channel(secret,id,"gestures");
                 feedback=new Channel(secret,id,"feedback");
@@ -149,6 +161,7 @@ final class Session extends WebSocketListener {
         if (active!=this) return;
         active=null;
         secret=null;
+        pairing=null;
         sharing=false;
         ui.removeCallbacks(timeout);
         ws.cancel();

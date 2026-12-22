@@ -27,7 +27,7 @@ import android.widget.*;
 import java.lang.ref.WeakReference;
 
 public final class SupportActivity extends Activity {
-    private final static int CAPTURE=41;
+    private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43;
     private LinearLayout body;
     private TextView status, help;
     private EditText code;
@@ -80,7 +80,7 @@ public final class SupportActivity extends Activity {
         text(BuildConfig.DIRECTORY_HOST,13,false);
         status=text("",17,true);
         code=add(new EditText(this));
-        code.setHint("Code d’inscription ou d’assistance");
+        code.setHint("9 chiffres ou code WR-…");
         code.setSaveEnabled(false);
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
@@ -106,7 +106,7 @@ public final class SupportActivity extends Activity {
             if (Session.active!=null) Session.active.end("Assistance terminée.");
         });
         Session s=Session.active;
-        if (s==null) ended("Scannez le QR code de la console ou saisissez le code du support.");
+        if (s==null) ended("Scannez le QR d’inscription ou saisissez le code du support. Pour une assistance ponctuelle, entrez les 9 chiffres.");
         else {
             s.screen=new WeakReference<>(this);
             if (s.sharing) running();
@@ -114,10 +114,52 @@ public final class SupportActivity extends Activity {
         }
     }
     private void scan() {
-        new IntentIntegrator(this).setCaptureActivity(ScanActivity.class)
-            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setBeepEnabled(false)
-            .setOrientationLocked(false).setBarcodeImageEnabled(false)
-            .setPrompt("Scannez le QR code d’inscription WeRemote").initiateScan();
+        if (Session.active!=null || isFinishing()) return;
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            status.setText("Caméra indisponible. Saisissez le code d’inscription.");
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_PERMISSION);
+            return;
+        }
+        try {
+            new IntentIntegrator(this).setCaptureActivity(ScanActivity.class)
+                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setBeepEnabled(false)
+                .setOrientationLocked(false).setBarcodeImageEnabled(false)
+                .setPrompt("Scannez le QR code d’inscription WeRemote").initiateScan();
+        } catch (RuntimeException unavailable) {
+            status.setText("Impossible d’ouvrir la caméra. Saisissez le code d’inscription.");
+        }
+    }
+    private void appSettings(String message,boolean notifications) {
+        new AlertDialog.Builder(this).setTitle(notifications?"Notifications désactivées":"Accès à la caméra refusé")
+            .setMessage(message).setNegativeButton("Fermer",null)
+            .setPositiveButton("Réglages",(dialog,which)->{
+                Intent intent=notifications ?
+                    new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()):
+                    new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()));
+                try {startActivity(intent);}
+                catch(android.content.ActivityNotFoundException unavailable) {
+                    Toast.makeText(this,"Ouvrez les paramètres de l’application WeRemote.",Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(request,permissions,results);
+        if (isFinishing() || isDestroyed()) return;
+        boolean allowed=results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED;
+        if (request==CAMERA_PERMISSION && Session.active==null) {
+            if (allowed && checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) {
+                scan();
+            } else {
+                status.setText("Caméra refusée. Vous pouvez saisir le code manuellement.");
+                if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA))
+                    appSettings("Autorisez la caméra dans les réglages pour scanner un QR ou saisissez le code manuellement.",false);
+            }
+        } else if (request==NOTIFICATIONS_PERMISSION && !allowed && Session.active!=null) {
+            status.setText("Vérifiez votre interlocuteur\n"+Session.active.identity+"\nActivez les notifications pour pouvoir arrêter le partage.");
+        }
     }
     void joining() {
         code.setText("");
@@ -133,7 +175,7 @@ public final class SupportActivity extends Activity {
             directory.preview(token);
             return;
         }
-        if (!Channel.valid(token)) {code.setError("Code d’inscription ou d’assistance incorrect."); return;}
+        if (!Channel.valid(token) && !Channel.shortCode(token)) {code.setError("Entrez les 9 chiffres de l’assistance ou le code WR-…"); return;}
         try {
             new Session(this,token);
             joining();
@@ -174,13 +216,13 @@ public final class SupportActivity extends Activity {
         touch.setVisibility(View.VISIBLE);
         share.setVisibility(View.VISIBLE);
         if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS_PERMISSION);
     }
     private void confirm() {
         Session s=Session.active;
         if (s==null || s.sharing || s.identity==null) return;
         if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
-            Toast.makeText(this,"Autorisez les notifications pour pouvoir arrêter le partage.",Toast.LENGTH_LONG).show();
+            appSettings("Autorisez les notifications pour pouvoir arrêter le partage à tout moment.",true);
             return;
         }
         if (touch.isChecked() && TouchService.current==null) {
@@ -225,7 +267,7 @@ public final class SupportActivity extends Activity {
                     code.setText(value);
                     join();
                 } else status.setText("QR code WeRemote invalide.");
-            }
+            } else status.setText("Scan interrompu. Réessayez ou saisissez le code manuellement.");
             return;
         }
         Session s=pending;

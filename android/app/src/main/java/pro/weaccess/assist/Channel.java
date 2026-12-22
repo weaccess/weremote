@@ -19,8 +19,11 @@ final class Channel {
         return s.replace("-","").replaceAll("\\s","").toUpperCase(Locale.ROOT);
     }
     static boolean valid(String s) { return s.matches("[A-HJ-NP-Z2-9]{24}"); }
+    static boolean shortCode(String s) { return s.matches("[0-9]{9}"); }
     static String proof(String code) throws GeneralSecurityException {
-        byte[] bytes=MessageDigest.getInstance("SHA-256").digest(ascii("WeRemote Android v2 "+code));
+        if (!shortCode(code) && !valid(code)) throw new GeneralSecurityException();
+        String label=shortCode(code)?"WeRemote Android pairing v1 ":"WeRemote Android v2 ";
+        byte[] bytes=MessageDigest.getInstance("SHA-256").digest(ascii(label+code));
         StringBuilder out=new StringBuilder();
         for(byte b:bytes) out.append(String.format(Locale.ROOT,"%02x",b&255));
         return out.toString();

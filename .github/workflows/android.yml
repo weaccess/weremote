@@ -49,32 +49,46 @@ jobs:
       - name: Check Android lint
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_17_X64" /tmp/gradle-8.13/bin/gradle :app:lintPilot --console=plain
-  oreo:
+  camera:
+    name: Android ${{ matrix.api }} scanner
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 26
+            image: system-images;android-26;default;x86
+          - api: 35
+            image: system-images;android-35;google_apis;x86_64
+    env:
+      SYSTEM_IMAGE: ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: weremote-android-pilot
       - uses: actions/download-artifact@v4
         with:
           name: weremote-android-instrumentation
-      - name: Launch on Android 8.0
+      - name: Test camera permissions, scanner and encrypted channels
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sdkmanager 'system-images;android-26;default;x86' 'emulator' > /tmp/sdk.log
+          sdkmanager "$SYSTEM_IMAGE" 'emulator' > /tmp/sdk.log
           export ANDROID_USER_HOME="$HOME/.android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          avdmanager create avd --force -n oreo -d pixel -p "$ANDROID_AVD_HOME/oreo.avd" -k 'system-images;android-26;default;x86'
+          avdmanager create avd --force -n oreo -d pixel -p "$ANDROID_AVD_HOME/oreo.avd" -k "$SYSTEM_IMAGE"
           avdmanager list avd
           emulator -list-avds | grep -w oreo
           adb start-server
-          emulator -avd oreo -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader >/tmp/emulator.log 2>&1 &
+          emulator -avd oreo -camera-back emulated -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader >/tmp/emulator.log 2>&1 &
           pid=$!
           trap 'tail -40 /tmp/emulator.log; adb emu kill || true' EXIT
           for i in {1..70}; do
@@ -93,6 +107,7 @@ jobs:
           adb shell cat /sdcard/screen.xml > /tmp/screen.xml
           grep -q 'Assistance Android' /tmp/screen.xml || (head -c 1000 /tmp/screen.xml; exit 1)
           grep -q 'Vérifier le code' /tmp/screen.xml
+          python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
           adb install app-pilot-androidTest.apk
           adb shell am instrument -w pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/probe.log
           grep -q 'OK (3 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)

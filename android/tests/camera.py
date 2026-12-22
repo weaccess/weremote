@@ -1,0 +1,57 @@
+"""Exercise the actual permission prompt and scanner activity on a fresh CI emulator."""
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+
+def shell(*args):
+    return subprocess.check_output(['adb', 'shell', *map(str, args)], text=True, timeout=25)
+
+
+def locate(predicate, scroll=False):
+    for attempt in range(5):
+        dump=shell('uiautomator', 'dump', '/sdcard/camera-test.xml')
+        if 'dumped to' not in dump:
+            time.sleep(1)
+            continue
+        tree=ET.fromstring(shell('cat', '/sdcard/camera-test.xml'))
+        for node in tree.iter('node'):
+            if predicate(node.attrib):
+                return node.attrib
+        if scroll and attempt==0:
+            shell('input', 'swipe', 500, 1400, 500, 400, 400)
+        time.sleep(0.5)
+    raise AssertionError('Expected UI missing. Last screen: '+shell('cat','/sdcard/camera-test.xml')[:4800])
+
+
+def tap(node):
+    x,y,r,b=map(int,re.findall(r'\d+',node['bounds']))
+    shell('input','tap',(x+r)//2,(y+b)//2)
+
+
+def scan():
+    tap(locate(lambda n:n['text']=='Scanner un QR code',scroll=True))
+
+
+def permission(*choices):
+    tap(locate(lambda n:n['resource-id'].split('/')[-1] in choices))
+
+
+scan()
+permission('permission_deny_button')
+locate(lambda n:'Caméra refusée' in n['text'])
+locate(lambda n:n['class']=='android.widget.EditText' and n['enabled']=='true')
+scan()
+permission('permission_allow_button','permission_allow_foreground_only_button')
+locate(lambda n:'Scannez le QR code d’inscription' in n['text'])
+time.sleep(2)
+assert 'pro.weaccess.assist.ScanActivity' in shell('dumpsys','activity','top')
+shell('input','keyevent','KEYCODE_BACK')
+locate(lambda n:'Scan interrompu' in n['text'])
+# The permission persists. A second scan opens the camera directly.
+scan()
+locate(lambda n:'Scannez le QR code d’inscription' in n['text'])
+shell('input','keyevent','KEYCODE_BACK')
+locate(lambda n:'Scan interrompu' in n['text'])
+print('PASS: camera denied, manual fallback, camera granted, scanner opened twice and cancelled')
