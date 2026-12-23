@@ -791,7 +791,7 @@ def check(folder, compose, env, offline):
     import socket
     server, _ = certificate(folder, 'server')
     clients = []
-    for i in range(7):
+    for i in range(11 if os.getenv('WEREMOTE_PUBLIC_TEST') else 7):
         ctx = ssl.create_default_context(cafile=str(server))
         if i:
             ctx.load_cert_chain(*certificate(folder, str(i)))
@@ -844,6 +844,77 @@ def check(folder, compose, env, offline):
             return res.status, json.loads(data) if res.status == 200 and method!='HEAD' else res.headers
         finally:
             conn.close()
+
+    def check_device_quota(browser, owner, other_org):
+        # Nine offline enrollments, plus three historical records that do not count.
+        sql("""INSERT INTO devices(tenant,id,fingerprint,hostname,android,expires,revoked,locked_access)
+            SELECT 'charlie',lpad(n::text,32,'0'),convert_to('mixed-'||n,'UTF8'),'PC-'||n,n%2=0,
+            CASE WHEN n=10 THEN now()-interval '1 day' ELSE now()+interval '1 year' END,
+            CASE WHEN n=11 THEN now() END,n=12 FROM generate_series(1,12) n""")
+
+        def capacity():
+            return call('GET','/api/devices',owner)[1]['capacity']
+
+        requests=[]
+        for i in [7,8,9,10]:
+            if i%2:
+                requests.append(('/v1/enroll',invite(owner),i))
+            else:
+                status,invitation=call('POST','/api/android-invitations',owner)
+                assert status==200
+                normalized=invitation['code'].replace('-','')
+                proof=hashlib.sha256(('WeRemote Android enroll v1 '+normalized).encode()).hexdigest()
+                requests.append(('/v1/android/enroll',proof,i))
+        assert capacity()['devices']==9 and capacity()['deviceLimit']==10
+
+        def claim(params):
+            return call('POST',*params,b'Quota-Test')
+
+        def full(result):
+            status,headers=result
+            assert status==409 and headers.get('X-WeRemote-Limit')=='quota_devices',status
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes=list(pool.map(claim,requests))
+        waiting=[params for params,result in zip(requests,outcomes) if result[0]==409]
+        assert len(waiting)==3 and capacity()['devices']==10, [r[0] for r in outcomes]
+        for params,result in zip(requests,outcomes):
+            if params in waiting:
+                full(result)
+            else:
+                assert result[0]==(201 if params[0]=='/v1/enroll' else 200)
+        for route in ['invitations','android-invitations']:
+            full(call('POST','/api/'+route,owner))
+            assert call('POST','/api/'+route,other_org)[0]==200
+        print('PASS: one shared tenth device across concurrent Android and Windows codes, isolated from other tenants')
+
+        tab=browser.new_page(locale='fr-FR')
+        tab.set_default_timeout(6000)
+        tab.context.add_cookies([dict(name='__Host-weremote',value=owner,url=origin+'/',secure=True,httpOnly=True,sameSite='Strict')])
+        tab.goto(origin)
+        tab.click('#invite')
+        assert tab.inner_text('#inviteUsage')=='10 / 10' and tab.is_disabled('#generateCode')
+        assert 'Révoquez' in tab.inner_text('#quotaNotice')
+        tab.click('#deviceForm [data-close]')
+        tab.click('#settings')
+        tab.click('#licenseButton')
+        assert tab.inner_text('#deviceUsage')=='10 / 10'
+        tab.close()
+
+        # The losing invitations stay usable until their original expiry.
+        assert call('POST','/api/devices/'+str(1).zfill(32)+'/revoke',owner)[0]==204
+        assert capacity()['devices']==9
+        assert claim(waiting.pop())[0] in (200,201)
+        full(claim(waiting[0]))
+        assert activate(owner,issue('charlie'))==204
+        assert not capacity().get('deviceLimit')
+        for params in waiting:
+            assert claim(params)[0] in (200,201)
+        assert capacity()['devices']==12 and presence(7)==204
+        sql("UPDATE tenants SET session_license='',license_revision=0 WHERE slug='charlie'")
+        full(call('POST','/api/invitations',owner))
+        assert capacity()['devices']==12 and presence(7)==204
+        print('PASS: device meter, slot release, pending codes, signed upgrade and existing fleets above ten')
 
     def windows_token(value):
         assert re.fullmatch(r'WR2-[A-Za-z0-9_-]+',value)
@@ -1467,6 +1538,7 @@ def check(folder, compose, env, offline):
             assert auth('team/invite',invited,email='extra@charlie.example',role='admin')[0]==409
             assert any(e['event']=='organization_invite' for e in call('GET','/api/security',a)[1])
             print('PASS: scoped operator invitation, separate free organization, single-use link and verified owner')
+            check_device_quota(browser,invited,new_b)
         page.click('#licenseButton')
         assert page.inner_text('#licenseTotal')=='0 / 1' and page.inner_text('#licenseMine')=='0 / 1'
         assert page.inner_text('#licenseState')=='Licence active'
@@ -1510,6 +1582,7 @@ def check(folder, compose, env, offline):
         assert not free_page.is_visible('#inviteUser')
         free_page.click('#licenseButton')
         assert free_page.inner_text('#licenseState')=='Licence gratuite' and free_page.is_visible('#freeLimits')
+        assert free_page.inner_text('#deviceUsage')=='1 / 10'
         free_page.close()
         assert any(e['event']=='license_activated' for e in call('GET','/api/security',a)[1])
         print('PASS: offline license, account permissions, organization isolation, UI import, renewal and rollback rejection')

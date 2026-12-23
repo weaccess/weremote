@@ -442,7 +442,10 @@ def audit():
                     "-c",
                     """SELECT
                 count(*) FILTER(WHERE owners <> 1),
-                count(*) FILTER(WHERE members > 0 AND session_license = '')
+                count(*) FILTER(WHERE members > 0 AND session_license = ''),
+                count(*) FILTER(WHERE session_license = '' AND
+                    (SELECT count(*) FROM devices d WHERE d.tenant=counts.slug
+                     AND NOT d.locked_access AND d.revoked IS NULL AND d.expires>now()) >= 10)
                 FROM (SELECT t.slug,t.session_license,
                 count(a.id) FILTER(WHERE a.owner) owners,
                 count(a.id) FILTER(WHERE NOT a.owner) members
@@ -452,7 +455,7 @@ def audit():
                 .decode()
                 .strip()
             )
-            owners, affected = map(int, result.split("|"))
+            owners, affected, full = map(int, result.split("|"))
             if owners:
                 problems.append("Au moins une organisation sans propriétaire unique actif")
             if affected:
@@ -460,6 +463,12 @@ def audit():
                     "Impact ·",
                     affected,
                     "organisation(s) sans licence avec comptes secondaires. Seul le propriétaire pourra se connecter.",
+                )
+            if full:
+                print(
+                    "Impact ·",
+                    full,
+                    "organisation(s) sans licence avec au moins 10 appareils. Nouvelles inscriptions bloquées, appareils existants conservés.",
                 )
         except (ValueError, sp.SubprocessError):
             problems.append(

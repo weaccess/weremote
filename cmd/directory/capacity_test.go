@@ -163,7 +163,12 @@ func TestLicensePolicy(t *testing.T) {
 	}
 	now := time.Now()
 	p := principal{ID: "me", Role: "admin", Tenant: "alpha"}
-	if u := cfg.entitlement(p, now); u.Status != "required" || u.Reason != "quota_license" || !u.CanImport {
+	free := cfg
+	free.required = false
+	if u := free.entitlement(p, now); u.Status != "default" || u.DeviceLimit != 10 {
+		t.Fatal(u)
+	}
+	if u := cfg.entitlement(p, now); u.DeviceLimit != 10 || u.Status != "required" || u.Reason != "quota_license" || !u.CanImport {
 		t.Fatal(u)
 	}
 	var s reservations
@@ -175,18 +180,18 @@ func TestLicensePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := cfg.entitlement(p, now); u.Status != "licensed" || u.Limit != 10 || u.PerUser != 2 {
+	if u := cfg.entitlement(p, now); u.Status != "licensed" || u.DeviceLimit != 0 || u.Limit != 10 || u.PerUser != 2 {
 		t.Fatal(u)
 	}
 	if _, reason := s.reserve(cfg, p, "r", nil, false); reason != "" {
 		t.Fatal(reason)
 	}
 	cfg.required = false
-	if u := cfg.entitlement(p, now.Add(time.Hour)); u.Status != "expired" || u.Limit != 0 || u.Reason != "quota_license" {
+	if u := cfg.entitlement(p, now.Add(time.Hour)); u.Status != "expired" || u.DeviceLimit != 10 || u.Limit != 0 || u.Reason != "quota_license" {
 		t.Fatal(u)
 	}
 	p.LicenseRevision++
-	if u := s.status(cfg, p); u.Status != "invalid" || u.Limit != 0 || u.Used != 1 {
+	if u := s.status(cfg, p); u.Status != "invalid" || u.DeviceLimit != 10 || u.Limit != 0 || u.Used != 1 {
 		t.Fatal(u)
 	}
 	p.LicenseRevision--

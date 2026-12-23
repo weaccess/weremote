@@ -294,7 +294,9 @@ async function api(path, method='GET', extra={}, body=undefined) {
       if(blocked) $('loginError').textContent=t(denied);
       return;
     }
-    const limit=limitMessage(res.headers.get('X-WeRemote-Limit'));
+    const reason=res.headers.get('X-WeRemote-Limit');
+    if(reason==='quota_devices' && ['invitations','android-invitations'].includes(path)) return {quotaReached:true};
+    const limit=limitMessage(reason);
     if(limit){
       error(limit);
       return;
@@ -382,6 +384,7 @@ async function refresh() {
   $('clientVersion').textContent='TailRemote '+data.windows.version+' · WeRemote '+data.windows.revision.slice(0,8);
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
+  updateDeviceQuota(data.capacity);
   account.show(data.account,data.tenant,data.capacity);
   settings.show(data);
   $('login').hidden = true;
@@ -417,7 +420,16 @@ window.addEventListener('weremote-language',()=>{
   refresh();
 });
 account.start();
-let invitationNumber=0,pendingPhone,fullInvitation='';
+let invitationNumber=0,pendingPhone,fullInvitation='',creatingCode=false,deviceLimitReached=false;
+function updateDeviceQuota(capacity) {
+  const max=capacity?.deviceLimit;
+  deviceLimitReached=!!max && capacity.devices>=max;
+  $('inviteQuota').hidden=!max;
+  $('inviteUsage').textContent=max?capacity.devices+' / '+max:'';
+  $('quotaNotice').hidden=!deviceLimitReached;
+  $('quotaNotice').textContent=deviceLimitReached?limitMessage('quota_devices'):'';
+  $('generateCode').disabled=creatingCode || deviceLimitReached;
+}
 $('platform').onchange=()=>{
   $('invitePlatform').textContent=$('platform').value==='android'?'ANDROID':'WINDOWS X64';
 };
@@ -434,7 +446,8 @@ function openInvitation(platform) {
   $('platform').onchange();
   $('deviceForm').hidden = false;
   $('deviceCode').hidden = $('inviteError').hidden = true;
-  $('generateCode').disabled = false;
+  creatingCode=false;
+  $('generateCode').disabled=deviceLimitReached;
   fleet.prepareInvitation();
   $('invitation').showModal();
 }
@@ -443,12 +456,23 @@ $('deviceForm').onsubmit = async e => {
   if ($('generateCode').disabled) return;
   const n=invitationNumber;
   const fields={alias:$('newAlias').value.trim(),site:$('newSite').value.trim(),group:$('newGroup').value.trim()};
+  creatingCode=true;
   $('generateCode').disabled = true;
   $('inviteError').hidden = true;
   const phone=$('platform').value==='android';
   const data = await api(phone?'android-invitations':'invitations','POST',{'Content-Type':'application/json'},JSON.stringify(fields));
   if (n!==invitationNumber || !$('invitation').open) return;
-  $('generateCode').disabled = false;
+  creatingCode=false;
+  $('generateCode').disabled=deviceLimitReached;
+  if (data?.quotaReached) {
+    // Another administrator may have just claimed the last available place.
+    $('generateCode').disabled=true;
+    $('inviteError').textContent=limitMessage('quota_devices');
+    $('inviteError').hidden=false;
+    await refresh();
+    if (deviceLimitReached) $('inviteError').hidden=true;
+    return;
+  }
   if (!data || (!phone && (!data.code?.startsWith('WR2-') || !data.server))) {
     $('inviteError').textContent=t(data?.missingServer?
       'Configurez le nom DNS de l’annuaire (DIRECTORY_HOST) et son port HTTPS avant de créer une invitation.':

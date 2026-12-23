@@ -4,7 +4,7 @@ Le [pilote HTTPS sur une IP](port-partage.md) remplace l’adresse locale et les
 
 Après la [mise à jour du contrôleur et du tunnel SSH](controle.md), ouvrir la console locale sur http://localhost:28788/ et [créer son compte ou se connecter](comptes.md). Chaque adresse e-mail vérifiée appartient à une seule organisation. Le propriétaire gère les accès depuis **Administration → Paramètres → Utilisateurs**. Le navigateur conserve le thème et un cookie de session valable quatre heures. Les fiches et les favoris sont partagés entre les administrateurs de la même organisation.
 
-La [formule gratuite](licences.md) est limitée au propriétaire et à une intervention simultanée. Une licence valide permet d’inviter des membres. Le propriétaire désigné par l’exploitant peut aussi [inviter une organisation indépendante](exploitation.md) depuis ce même onglet.
+La [formule gratuite](licences.md) est limitée au propriétaire, à 10 appareils enregistrés et à une intervention simultanée. Le compteur est visible dans **Ajouter un poste** et **Paramètres → Licences**. Une licence valide permet d’inviter des membres. Le propriétaire désigné par l’exploitant peut aussi [inviter une organisation indépendante](exploitation.md) depuis ce même onglet.
 
 Dans la barre du haut, le soleil active le mode clair et la lune le mode sombre. Le globe permet de choisir **Français**, **English** ou **Langue du navigateur**. Ce choix est aussi disponible dès la connexion. Il s’applique immédiatement et reste mémorisé dans ce navigateur pour cette console.
 

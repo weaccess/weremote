@@ -4,10 +4,13 @@ Dans la console, ouvrir **Administration → Paramètres → Licences**. Les com
 
 ## Offre gratuite
 
-**Un utilisateur et une intervention simultanée par organisation.** Le propriétaire utilise cette place de compte. Windows, Android et les différents navigateurs partagent la même place d’intervention. Le nombre d’appareils inscrits ne change pas.
+**1 utilisateur, 10 appareils enregistrés et 1 intervention simultanée par organisation.** Le propriétaire utilise la place de compte. Windows et Android partagent les mêmes plafonds.
 
+- Le compteur inclut les postes et téléphones inscrits, même hors ligne. Une révocation ou une expiration libère une place. Le service de déverrouillage d’un poste, une assistance Android ponctuelle et les invitations en attente ne consomment aucune place d’appareil.
+- À 10 appareils, le contrôleur bloque les nouvelles invitations d’appareils et leur enregistrement, y compris via un ancien code. Deux inscriptions simultanées ne peuvent pas prendre la même dernière place. Un code refusé faute de place reste réutilisable jusqu’à son expiration.
+- Un parc qui dépasse déjà 10 appareils reste utilisable. Aucune fiche n’est supprimée ou révoquée automatiquement. Pour ajouter un appareil, revenir sous 10 ou activer une licence valide. Les compteurs apparaissent dans **Ajouter un poste** et **Paramètres → Licences**.
 - Sans licence, le contrôleur refuse les nouvelles invitations de membres, leur activation et les connexions secondaires, y compris par passkey. Les sessions secondaires et les navigateurs de confiance correspondants sont retirés au redémarrage. Les fiches, les comptes et les historiques restent en base.
-- Une licence valide rétablit l’accès des comptes encore actifs et permet d’inviter des membres. Les conditions signées limitent les interventions simultanées. Elles ne fixent actuellement aucun plafond de comptes pour les équipes sous licence.
+- Une licence valide rétablit l’accès des comptes encore actifs et permet d’inviter des membres. Les conditions signées limitent les interventions simultanées. Elles ne fixent actuellement aucun plafond de comptes ni d’appareils pour les équipes sous licence.
 - Avant la mise à jour, lancer [le diagnostic](exploitation.md) et vérifier que chaque propriétaire peut se connecter. Une invitation à créer une organisation indépendante ne consomme aucune place dans l’organisation de l’émetteur.
 
 ## Décompte
@@ -34,6 +37,21 @@ Le plus petit plafond applicable l’emporte. Avec les valeurs ci-dessus et une 
 
 Les compteurs sont locaux à **un processus de contrôle**. Ne pas lancer plusieurs répliques pour un même ensemble de licences. Le redémarrage du contrôleur interrompt les interventions. Les licences restent dans PostgreSQL. Ces plafonds sont des règles d’admission. Avant de les augmenter, mesurer le débit entrant et sortant, la latence et la charge du serveur dans les conditions réelles.
 
+## Avant la mise à jour
+
+Le contrôleur de la révision `84d6539` sait déjà importer une licence. Sur le VPS, **attendre la confirmation de l’activation avant de mettre à jour le code ou l’image**. Vérifier les paramètres actuels sans afficher les secrets.
+
+```sh
+cd /srv/weremote
+git rev-parse --short HEAD
+grep -E '^(DIRECTORY_ORIGIN|DIRECTORY_LICENSE_PUBLIC_KEY|DIRECTORY_LICENSE_REQUIRED|DIRECTORY_MAX_[A-Z_]*SESSIONS)=' .env.directory
+```
+
+- Si une clé publique est déjà utilisée, conserver la clé de signature correspondante et passer directement à l’émission. Changer la clé publique invaliderait les autres licences du serveur.
+- Pour une première installation, générer la paire sur le poste de confiance, reporter la seule clé publique dans `.env.directory`, puis recharger **la version actuelle** hors intervention. Si le dépôt du VPS a déjà été mis à jour, `./directory.sh start` reconstruira le nouveau code. Dans ce cas, vérifier la version en service avant de procéder.
+- Conserver `DIRECTORY_LICENSE_REQUIRED=false` pour laisser les autres organisations utiliser la formule gratuite. Laisser cette variable vide ou absente a le même effet.
+- Après activation, vérifier **Licence active**, l’organisation, la révision, l’échéance et les plafonds. Sauvegarder la base et la configuration, puis suivre le [guide d’exploitation](exploitation.md). Vérifier à nouveau ces éléments après redémarrage.
+
 ## Émission de licences signées
 
 La signature Ed25519 se vérifie hors ligne, y compris pour un déploiement sur site. L’outil d’émission est fourni avec les sources. Aucune facturation ou validation auprès d’un service externe n’est nécessaire.
@@ -52,6 +70,10 @@ Sauvegarder et protéger le fichier privé `.wrkey` hors ligne. Copier **uniquem
 
 ```sh
 cd /srv/weremote
+umask 077
+chmod 600 .env.directory
+cp .env.directory ".env.directory.avant-licence-$(date +%Y%m%d-%H%M%S)"
+nano .env.directory
 ./directory.sh start
 ./directory.sh status
 ```
@@ -64,11 +86,34 @@ Sur l’ordinateur de l’émetteur, adapter l’identifiant exact de l’organi
 go run ./cmd/weremote-license issue \
   -key "$HOME/.weremote-licences/emetteur.wrkey" \
   -origin https://remote.weaccess.pro -tenant weaccess \
-  -revision 1 -sessions 5 -per-user 2 -until 2027-12-31 \
+  -revision 1 -sessions 10 -per-user 3 -until 2027-12-31 \
   > weaccess.wrlicense
 ```
 
 Transmettre le contenu de `weaccess.wrlicense` à l’administrateur concerné. Le jeton contient des informations lisibles sur le contrat. Il ne permet pas de se connecter. À chaque renouvellement ou modification, augmenter la révision pour cette organisation. Une révision identique ou antérieure est refusée.
+
+### Variante PowerShell pour les étapes 1 et 2
+
+Sur le poste de confiance avec Git et Go 1.26 ou plus récent, se placer à la racine du dépôt. Cet exemple de première émission enregistre le fichier privé hors du dépôt, dans le profil de l’utilisateur. Lancer le bloc de génération uniquement si le serveur ne possède pas encore de clé publique et si aucune clé d’émetteur n’existe. Le programme refuse d’écraser une clé existante.
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'WeRemote-Licences'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$key = Join-Path $dir 'emetteur.wrkey'
+go run ./cmd/weremote-license keygen -key $key
+if ($LASTEXITCODE -ne 0) { throw 'Échec de la génération de clé' }
+```
+
+Pour émettre la première licence de `weaccess` avec cette clé, ou une clé existante au même emplacement, choisir les paramètres du contrat avant d’exécuter ce bloc.
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'WeRemote-Licences'
+$key = Join-Path $dir 'emetteur.wrkey'
+$token = go run ./cmd/weremote-license issue -key $key -origin https://remote.weaccess.pro -tenant weaccess -revision 1 -sessions 10 -per-user 3 -until 2027-12-31
+if ($LASTEXITCODE -ne 0) { throw 'Échec de la signature' }
+$token | Set-Content -Encoding ascii -Path "$dir\weaccess.wrlicense"
+Invoke-Item $dir
+```
 
 ### 3. Activer dans la console
 
@@ -76,7 +121,7 @@ Dans les cinq minutes qui suivent une connexion par mot de passe et code tempora
 
 Si la console indique que la clé publique est absente, suivre l’étape 1 avant de reprendre l’import. Les techniciens peuvent uniquement consulter les plafonds.
 
-- En mode facultatif, seules les organisations qui n’ont jamais activé de licence bénéficient de l’offre gratuite. Une licence expirée, invalide ou dont la clé publique manque bloque les nouveaux partages de cette organisation. Une réduction du plafond ou une expiration laisse les interventions actives se terminer.
+- En mode facultatif, seules les organisations qui n’ont jamais activé de licence bénéficient de l’offre gratuite. Une licence expirée, invalide ou dont la clé publique manque bloque les nouveaux partages de cette organisation. Le plafond de 10 appareils s’applique aussi aux nouvelles inscriptions tant que la licence est invalide, expirée ou obligatoire et absente. Une réduction du plafond ou une expiration laisse les interventions actives se terminer.
 - Une fois toutes les organisations équipées, `DIRECTORY_LICENSE_REQUIRED=true` impose une licence dès la première intervention. Relancer le contrôleur après ce changement. Le propriétaire conserve l’accès à la console pour importer une licence.
 - En cas de changement de domaine ou de rotation de clé, préparer des licences de révision supérieure pour les organisations concernées. Prévoir une fenêtre de maintenance et conserver les sauvegardes de la base et de la configuration.
 
@@ -88,7 +133,7 @@ Exécuter `make test` pour contrôler les réservations concurrentes, les limite
 
 ```sh
 WEREMOTE_CONTROL_TEST=1 python3 tests/directory.py
-WEREMOTE_SHARED_TEST=1 WEREMOTE_CONTROL_TEST=lock python3 tests/directory.py
+WEREMOTE_SHARED_TEST=26443 WEREMOTE_PUBLIC_TEST=1 WEREMOTE_CONTROL_TEST=lock python3 tests/directory.py
 ```
 
-Le second scénario vérifie les limites des sessions Windows et Android et enchaîne le verrouillage et le bureau avec une licence d’une place. Les clés d’essai sont éphémères. Ces scénarios valident le fonctionnement à petite échelle.
+Le second scénario met quatre inscriptions Windows et Android en concurrence pour une dixième place, vérifie la révocation, l’import de licence et le maintien du parc existant. Il vérifie aussi les limites des sessions Windows et Android et enchaîne le verrouillage et le bureau avec une licence d’une place. Les clés d’essai sont éphémères. Ces scénarios valident le fonctionnement à petite échelle.

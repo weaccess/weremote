@@ -376,7 +376,7 @@
      <div><h3>Organisation</h3><strong id="licenseTotal"></strong><progress id="totalUsage" aria-label="Sessions de l’organisation"></progress><small id="totalRemaining"></small></div>
      <div><h3>Mes sessions</h3><strong id="licenseMine"></strong><progress id="myUsage" aria-label="Mes sessions"></progress><small id="myRemaining"></small></div>
     </div>
-    <p id="freeLimits" class="note" hidden>Offre gratuite · 1 utilisateur et 1 intervention simultanée par organisation.</p>
+    <p id="freeLimits" class="note" hidden>Offre gratuite · 1 utilisateur, 10 appareils et 1 intervention simultanée par organisation.</p>
     <p id="licenseReason" role="status"></p>
     <small class="note">Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.</small>
     <div class="settingsActions"><button class="authLink" id="showSessions"><span data-i="activity"></span>Voir les sessions actives</button></div>
@@ -386,6 +386,7 @@
     <div class="spread attribute"><span>Révision</span><strong id="licenseRevision"></strong></div>
     <div class="spread attribute"><span>Valable jusqu’au</span><strong id="licenseExpires"></strong></div>
     <div class="spread attribute"><span>Sessions par utilisateur</span><strong id="licensePerUser"></strong></div>
+    <div class="spread attribute" id="deviceUsageRow" hidden><span>Appareils enregistrés</span><strong id="deviceUsage"></strong></div>
     <button class="btn primary wide" id="activateLicense" aria-haspopup="dialog" hidden><span data-i="plus"></span>Ajouter une licence</button>
    </div>
   </div>
@@ -426,6 +427,10 @@
  <small>WEREMOTE · <span id="invitePlatform">WINDOWS X64</span></small>
  <form id="deviceForm" class="stack" autocomplete="off">
   <h2>Ajouter un poste</h2>
+  <div id="inviteQuota" hidden>
+   <div class="spread"><span>Appareils enregistrés</span><strong id="inviteUsage"></strong></div>
+   <small id="quotaNotice" role="status" hidden></small>
+  </div>
   <label id="platformField" hidden>Type d’appareil
    <select id="platform"><option value="windows">Windows x64</option><option value="android">Android 8.0+</option></select>
   </label>

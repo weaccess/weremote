@@ -6,7 +6,9 @@ const en = {
   "Adresse e-mail du propriétaire": "Owner email address",
   "Invitation à créer une organisation": "Organization invitation",
   "Seul le propriétaire peut se connecter. Activez une licence pour inviter ou réactiver des utilisateurs.": "Only the owner can sign in. Activate a license to invite or restore access for other users.",
-  "Offre gratuite · 1 utilisateur et 1 intervention simultanée par organisation.": "Free plan · 1 user and 1 concurrent session per organization.",
+  "Offre gratuite · 1 utilisateur, 10 appareils et 1 intervention simultanée par organisation.": "Free plan · 1 user, 10 devices and 1 concurrent session per organization.",
+  "Appareils enregistrés": "Registered devices",
+  "Limite d’appareils atteinte. Révoquez les appareils inutilisés ou activez une licence pour en ajouter.": "Device limit reached. Revoke unused devices or activate a license to add more.",
   "Accès suspendu": "Access suspended",
   "Licence nécessaire pour ce compte. Contactez le propriétaire de votre organisation.": "This account needs a license. Contact your organization owner.",
   "Vérification de sécurité": "Security check",
@@ -594,6 +596,7 @@ window.addEventListener('languagechange',()=>{if(preference==='auto') applyLangu
 applyLanguage();
 
 const limits={
+  "quota_devices": "Limite d’appareils atteinte. Révoquez les appareils inutilisés ou activez une licence pour en ajouter.",
   "quota_server": "Le serveur a atteint sa limite de sessions. Réessayez plus tard.",
   "quota_user": "Vous avez atteint votre limite de sessions simultanées.",
   "quota_tenant": "Toutes les places de votre organisation sont occupées.",
