@@ -10,8 +10,8 @@ android {
         minSdk 26
         targetSdk 36
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 12
-        versionName '0.8.3'
+        versionCode 13
+        versionName '0.8.4'
         def host = providers.gradleProperty('directoryHost').getOrElse('directory.remote.weaccess.pro')
         if (!(host ==~ /[a-zA-Z0-9.-]+(:[0-9]{1,5})?/)) throw new GradleException('Invalid directoryHost')
         def web = providers.gradleProperty('webHost').getOrElse('remote.weaccess.pro')
@@ -28,6 +28,11 @@ android {
             applicationIdSuffix '.pilot'
             signingConfig signingConfigs.debug
         }
+    }
+    // Keep the default release (Google Play) free of the direct exemption permission.
+    sourceSets.pilot.manifest.srcFile 'src/console/AndroidManifest.xml'
+    if (providers.gradleProperty('consoleApk').getOrElse('false') == 'true') {
+        sourceSets.release.manifest.srcFile 'src/console/AndroidManifest.xml'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
