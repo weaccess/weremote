@@ -78,6 +78,7 @@ public final class AboutActivity extends Activity {
             button("Mes données et mes choix",()->startActivity(new Intent(this,AboutActivity.class).putExtra("privacy",true)));
         } else {
             line("Vos choix de partage",27,INK,true);
+            card("Alertes Firebase facultatives","Sur le cloud WeRemote, vous pouvez autoriser Google à transmettre une alerte en cas de retard. Google traite un identifiant d’installation et les métadonnées de livraison. Aucune image, identité du support ou clé de session ne passe par Firebase. Décochez l’option pour arrêter ces alertes.");
             card("Écran et notifications","Avec votre accord, le support voit l’écran partagé pendant 20 minutes au maximum. Masquez vos notifications privées. Ne saisissez aucun mot de passe.");
             card("Gestes facultatifs","Le service d’accessibilité permet des gestes dans l’application choisie. Son nom est vérifié sur ce téléphone. La lecture seule reste disponible.");
             card("Inscription facultative","Si vous inscrivez le téléphone, votre organisation voit son modèle et sa disponibilité. Pour le dissocier, utilisez « Retirer ce téléphone ».");

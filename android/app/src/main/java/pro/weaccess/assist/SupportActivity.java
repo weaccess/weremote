@@ -47,7 +47,7 @@ public final class SupportActivity extends Activity {
     private TextView status, help;
     private EditText code,server;
     private Button verify,share,stop,settings;
-    private CheckBox touch,resumeAfterBoot;
+    private CheckBox touch,resumeAfterBoot,cloudAlerts;
     private Spinner target;
     private final ArrayList<String> packages=new ArrayList<>();
     private Session pending;
@@ -220,6 +220,21 @@ public final class SupportActivity extends Activity {
             if (directory.background()) directory.background(false);
             else enableBackground();
         });
+        cloudAlerts=add(new CheckBox(this));
+        cloudAlerts.setSaveEnabled(false);
+        cloudAlerts.setFilterTouchesWhenObscured(true);
+        cloudAlerts.setMinHeight(dp(48));
+        cloudAlerts.setOnClickListener(v->{
+            if (!cloudAlerts.isChecked()) {directory.cloud(false);return;}
+            cloudAlerts.setChecked(false);
+            new AlertDialog.Builder(this).setTitle("Activer les alertes Firebase ?")
+                .setMessage("En cas de retard de l’annuaire, Google pourra transmettre une alerte à ce téléphone. "+
+                    "Google traite un identifiant d’installation et les métadonnées de livraison. "+
+                    "Les images, les codes et l’identité du support restent hors de Firebase. "+
+                    "Vous pouvez désactiver ces alertes ici. Chaque partage nécessite votre accord.")
+                .setNegativeButton("Annuler",null)
+                .setPositiveButton("Activer",(d,w)->directory.cloud(true)).show();
+        });
         resumeAfterBoot=add(new CheckBox(this));
         resumeAfterBoot.setId(R.id.resume_after_boot);
         resumeAfterBoot.setSaveEnabled(false);
@@ -278,6 +293,10 @@ public final class SupportActivity extends Activity {
         unlink.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         unlink.setEnabled(!busy);
         availability.setVisibility(idle && linked?View.VISIBLE:View.GONE);
+        cloudAlerts.setVisibility(showBattery && directory.alerts.offered()?View.VISIBLE:View.GONE);
+        cloudAlerts.setChecked(directory.alerts.enabled());
+        cloudAlerts.setText(directory.alerts.enabled() && !directory.alerts.ready()?
+            "Alertes Firebase en attente · liaison directe active":"Alertes Firebase en complément de l’annuaire");
         resumeAfterBoot.setVisibility(idle && linked && background?View.VISIBLE:View.GONE);
         resumeAfterBoot.setChecked(directory.resumeAfterBoot());
         availability.setText(background?"Désactiver les demandes en arrière-plan":"Activer les demandes en arrière-plan");

@@ -93,12 +93,14 @@ final class DirectoryClient {
         Refused(int status) {this.status=status;}
     }
     private JSONObject post(String path,String token,byte[] data) throws Exception {
-        return post(path,token,data,false);
+        return post(path,token,data,false,null);
     }
-    private JSONObject post(String path,String token,byte[] data,boolean waitForHeartbeat) throws Exception {
+    private JSONObject post(String path,String token,byte[] data,boolean waitForHeartbeat,String alerts) throws Exception {
         Request.Builder request=new Request.Builder().url("https://"+server+"/v1/android/"+path)
             .post(RequestBody.create(data,MediaType.get("application/octet-stream")));
         if (waitForHeartbeat) request.header("Prefer","wait=5");
+        if (alerts!=null && CloudPolicy.cloud(server,BuildConfig.APPLICATION_ID))
+            request.header("X-WeRemote-FCM",alerts);
         if (token!=null) request.header("Authorization","Bearer "+token);
         try(Response r=http.newCall(request.build()).execute()) {
             if (!r.isSuccessful()) throw new Refused(r.code());
@@ -112,8 +114,9 @@ final class DirectoryClient {
         if (model.length()>48) model=model.substring(0,48);
         return post("enroll",token,("Android-"+model).getBytes(StandardCharsets.US_ASCII));
     }
-    JSONObject ready(KeyPair key,boolean background) throws Exception {
-        return post("ready",null,key.getPublic().getEncoded(),background);
+    JSONObject ready(KeyPair key,boolean background,String alerts) throws Exception {
+        return post("ready",null,key.getPublic().getEncoded(),background,alerts);
     }
+    void stopAlerts() throws Exception {post("push-stop",null,new byte[0]);}
     void unlink() throws Exception {post("unlink",null,new byte[0]);}
 }
