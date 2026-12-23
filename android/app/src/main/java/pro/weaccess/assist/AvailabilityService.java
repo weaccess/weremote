@@ -2,6 +2,7 @@ package pro.weaccess.assist;
 
 import android.Manifest;
 import android.app.*;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
@@ -28,11 +29,18 @@ public final class AvailabilityService extends Service {
         notifications.createNotificationChannel(new NotificationChannel(REQUEST,
             "Demandes d’assistance",NotificationManager.IMPORTANCE_HIGH));
     }
-    boolean notificationsAllowed() {
-        return notifications.areNotificationsEnabled() &&
-            notifications.getNotificationChannel(READY).getImportance()!=NotificationManager.IMPORTANCE_NONE &&
-            notifications.getNotificationChannel(REQUEST).getImportance()!=NotificationManager.IMPORTANCE_NONE;
+    private static boolean enabled(NotificationChannel channel) {
+        return channel!=null && channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
     }
+    static boolean notificationsAllowed(Context context) {
+        if (Build.VERSION.SDK_INT>=33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            return false;
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        return manager.areNotificationsEnabled() && enabled(manager.getNotificationChannel(READY)) &&
+            enabled(manager.getNotificationChannel(REQUEST));
+    }
+    boolean notificationsAllowed() {return notificationsAllowed(this);}
     private PendingIntent open() {
         Intent show=new Intent(this,SupportActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -47,6 +55,12 @@ public final class AvailabilityService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         String command=intent==null?null:intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(command) && !directory.resumeAfterBoot()) {
+            // The user may have opted out while Android queued the start.
+            if (directory.listening()) return START_STICKY;
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         if ("decline".equals(command)) {
             if (ringing!=null && ringing==Session.active && !ringing.sharing)
                 ringing.end("Demande refusée.");
@@ -79,8 +93,7 @@ public final class AvailabilityService extends Service {
     }
     void notifyRequest(Session session) {
         if (ringing==session) return;
-        if (!notificationsAllowed() || (Build.VERSION.SDK_INT>=33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)) {
+        if (!notificationsAllowed()) {
             session.end("Notifications indisponibles.");
             directory.unavailable();
             return;

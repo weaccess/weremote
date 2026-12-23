@@ -43,7 +43,7 @@ public final class SupportActivity extends Activity {
     private TextView status, help;
     private EditText code,server;
     private Button verify,share,stop,settings;
-    private CheckBox touch;
+    private CheckBox touch,resumeAfterBoot;
     private Spinner target;
     private final ArrayList<String> packages=new ArrayList<>();
     private Session pending;
@@ -206,6 +206,14 @@ public final class SupportActivity extends Activity {
             if (directory.background()) directory.background(false);
             else enableBackground();
         });
+        resumeAfterBoot=add(new CheckBox(this));
+        resumeAfterBoot.setId(R.id.resume_after_boot);
+        resumeAfterBoot.setSaveEnabled(false);
+        resumeAfterBoot.setText("Reprendre les demandes après redémarrage");
+        resumeAfterBoot.setTextSize(16);
+        resumeAfterBoot.setMinHeight(dp(48));
+        resumeAfterBoot.setFilterTouchesWhenObscured(true);
+        resumeAfterBoot.setOnClickListener(v->directory.resumeAfterBoot(resumeAfterBoot.isChecked()));
         unlink=button("Retirer ce téléphone",0xffb62940,()->new AlertDialog.Builder(this)
             .setTitle("Retirer ce téléphone de l’annuaire ?")
             .setMessage("La connexion sera révoquée. Une nouvelle invitation sera nécessaire.")
@@ -250,6 +258,8 @@ public final class SupportActivity extends Activity {
         unlink.setVisibility(idle && linked?View.VISIBLE:View.GONE);
         unlink.setEnabled(!busy);
         availability.setVisibility(idle && linked?View.VISIBLE:View.GONE);
+        resumeAfterBoot.setVisibility(idle && linked && background?View.VISIBLE:View.GONE);
+        resumeAfterBoot.setChecked(directory.resumeAfterBoot());
         availability.setText(background?"Désactiver les demandes en arrière-plan":"Activer les demandes en arrière-plan");
         for (View input:new View[]{code,verify}) {
             input.setVisibility(manualExpanded?View.VISIBLE:View.GONE);
@@ -258,7 +268,7 @@ public final class SupportActivity extends Activity {
     }
     void offerBackground() {
         new AlertDialog.Builder(this).setTitle("Recevoir les demandes en arrière-plan ?")
-            .setMessage("WeRemote restera disponible après fermeture de la fenêtre. Une notification permanente permet de désactiver cette option. Aucun partage sans votre accord.")
+            .setMessage("Vous pourrez recevoir les demandes après fermeture de la fenêtre et les désactiver depuis la notification. La reprise après redémarrage est facultative. Chaque partage exige votre accord.")
             .setNegativeButton("Pas maintenant",null)
             .setPositiveButton("Activer",(d,w)->enableBackground()).show();
     }
