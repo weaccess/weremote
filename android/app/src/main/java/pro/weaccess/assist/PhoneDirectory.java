@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.WindowManager;
+import android.os.SystemClock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -30,6 +31,7 @@ final class PhoneDirectory {
     private KeyPair key;
     private boolean busy, enrolling;
     private int generation;
+    private long retryNotBefore;
     private final Runnable tick=this::poll;
 
     private PhoneDirectory(Context app) {
@@ -63,6 +65,7 @@ final class PhoneDirectory {
         if (owner!=activity) return;
         owner=null;
         if (!listening()) suspend();
+        else schedule(0); // Start a network-paced request before the CPU sleeps.
     }
     void background(boolean enable) {
         enable=enable && linked();
@@ -118,7 +121,7 @@ final class PhoneDirectory {
         render();
         Session.ui.removeCallbacks(tick);
         if ((owner!=null || listening()) && linked() && Session.active==null && !busy)
-            Session.ui.postDelayed(tick,ms);
+            Session.ui.postDelayed(tick,Math.max(ms,retryNotBefore-SystemClock.elapsedRealtime()));
     }
     private interface Job {JSONObject run() throws Exception;}
     private interface Result {void accept(JSONObject result) throws Exception;}
@@ -147,7 +150,8 @@ final class PhoneDirectory {
                     status(failure==429?"Trop de tentatives. Patientez une minute.":
                         !linked() && failure==403?"Code incorrect, utilisé ou expiré.":
                         "Annuaire indisponible. Vérifiez la connexion et la version du serveur.");
-                    schedule(failure==429?60000:12000);
+                    if (failure==429) retryNotBefore=SystemClock.elapsedRealtime()+60000;
+                    schedule(12000);
                     return;
                 }
                 try {result.accept(data);}
@@ -220,10 +224,14 @@ final class PhoneDirectory {
             unavailable();
             if (owner==null) return;
         }
+        // Handler delays stop counting in suspend. Let an authenticated HTTPS
+        // reply pace the visible background listener instead. No wake lock.
+        final boolean wait=owner==null && listening();
+        final long started=SystemClock.elapsedRealtime();
         final KeyPair[] offer={key};
         execute(()->{
             if (offer[0]==null) offer[0]=DirectoryClient.offer();
-            return transport(server(),false).ready(offer[0]);
+            return transport(server(),false).ready(offer[0],wait);
         },data->{
             String tenant=data.getString("organization");
             key=offer[0];
@@ -241,7 +249,9 @@ final class PhoneDirectory {
                 prefs.edit().putBoolean("background",false).apply();
                 owner.offerBackground();
             }
-            schedule(5000);
+            // Older controllers may ignore Prefer. Never poll them in a tight loop.
+            schedule(owner==null && listening() ?
+                PresenceCadence.delay(wait,SystemClock.elapsedRealtime()-started) : 5000);
         },true);
     }
     void remove() {

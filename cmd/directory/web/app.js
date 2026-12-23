@@ -442,8 +442,20 @@ $('deviceForm').onsubmit = async e => {
   $('phoneInstructions').hidden=!phone;
   if(phone) {
     pendingPhone=data.device;
-    setQR($('phoneQR'),data.qr);
-    $('phoneTenant').textContent=$('org').textContent;
+    const legacy=$('legacyPhoneQR');
+    const named=!!(data.namedQR && data.namedInvitation);
+    legacy.checked=false;
+    $('legacyPhoneChoice').hidden=!named;
+    $('phoneTenant').textContent=data.organization || $('org').textContent;
+    $('phoneReference').textContent=data.reference || '';
+    legacy.onchange=()=>{
+      const useName=named && !legacy.checked;
+      fullInvitation=(useName?data.namedInvitation:data.invitation) || '';
+      setQR($('phoneQR'),useName?data.namedQR:data.qr);
+      $('phoneComparison').hidden=!useName || !data.reference;
+      $('copyInvitation').textContent=t('Copier l’invitation complète');
+    };
+    legacy.onchange();
   }
   $('target').textContent = $('org').textContent;
   $('assigned').textContent = Object.values(fields).filter(Boolean).join(' · ');
@@ -471,7 +483,8 @@ function clearInvitation() {
   clearTimeout(timer);
   removeQR($('phoneQR'));
   fullInvitation=$('invitationHost').textContent='';
-  $('phoneTenant').textContent='';
+  $('legacyPhoneQR').onchange=null;
+  $('phoneReference').textContent=$('phoneTenant').textContent='';
   $('code').textContent = $('assigned').textContent = '';
 }
 $('invitation').onclose = () => {

@@ -322,7 +322,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.8.3'
+    assert page.text_content('#apkVersion')=='0.8.4'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -557,12 +557,23 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     qr=zxingcpp.read_barcode(Image.open(io.BytesIO(page.locator('#phoneQR').screenshot())))
     host='directory.remote.test' if public==443 else f'directory.remote.test:{public}'
     assert page.text_content('#invitationHost')==host==page.text_content('#apkHost')
-    assert qr and qr.text==f'WR1|android|{host}|{raw}'
+    assert qr and qr.text==f'WR2|android|{host}|phones|{raw}'
+    assert page.text_content('#phoneTenant')=='phones'
     assert page.is_visible('#copyInvitation')
     key=hashlib.sha256(('WeRemote Android enroll v1 '+raw.replace('-','')).encode()).hexdigest()
+    ref=hashlib.sha256(f'WeRemote Android compare v1\n{host}\nphones\n{key}'.encode()).hexdigest()[:12].upper()
+    assert page.text_content('#phoneReference')==f'{ref[:4]}-{ref[4:8]}-{ref[8:]}'
+    page.check('#legacyPhoneQR')
+    legacy=zxingcpp.read_barcode(Image.open(io.BytesIO(page.locator('#phoneQR').screenshot())))
+    assert legacy and legacy.text==f'WR1|android|{host}|{raw}' and page.is_hidden('#phoneComparison')
+    page.uncheck('#legacyPhoneQR')
+    assert page.is_visible('#phoneComparison')
     assert call('POST','/v1/android/preview',key,0)[0]==401
     assert call('POST','/v1/enroll',key,5,b'windows')[0]==403
-    assert call('POST','/v1/android/preview',key,5)[1]['organization']=='phones'
+    preview=call('POST','/v1/android/preview',key,5)[1]
+    assert preview['organization']=='phones' and preview['alias']=='Téléphone test'
+    assert preview['operator'] and preview['expires'].endswith('Z')
+    print('PASS: Android organization, comparison reference, legacy QR and directory preview')
     assert not call('GET','/api/devices',admin)[1]['devices']
     assert call('POST','/v1/android/enroll',key,5,b'Android-Pixel')[0]==200
     assert call('POST','/v1/android/enroll',key,6,b'Android-replay')[0]==403
@@ -583,6 +594,7 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     assert call('POST','/api/devices/'+device+'/requests',admin)[0]==409
     page.wait_for_selector('#phoneComplete:visible')
     assert page.text_content('#code')=='' and page.get_attribute('#phoneQR','src') is None
+    assert page.text_content('#phoneReference')=='' and page.text_content('#phoneTenant')==''
     assert 'Téléphone test' in page.text_content('#registeredName')
     page.click('#callPhone')
     page.wait_for_selector('#androidStatus:has-text("Demande envoyée")')

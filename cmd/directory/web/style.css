@@ -502,7 +502,11 @@ body.technician :is(.fav,.edit,.danger,#invite,#deploy,#organize,.download) {dis
 #invitationHost,#supportHost{display:block;overflow-wrap:anywhere;user-select:all;margin-top:4px}
 #copyInvitation{margin-bottom:12px}
 #phoneQR{display:block;max-width:100%;height:auto;margin:8px auto;border-radius:10px;image-rendering:pixelated}
-#phoneTenant{display:block;text-align:center;color:var(--link)}
+#phoneTenant{display:block;text-align:center;color:var(--link);overflow-wrap:anywhere}
+#phoneComparison{text-align:center;margin:8px 0 12px}
+#phoneReference{display:block;font-size:18px;font-weight:650;letter-spacing:1px;user-select:all}
+#legacyPhoneChoice{display:flex;align-items:center;gap:8px;line-height:1.35}
+#legacyPhoneChoice input{width:16px;height:16px;flex-shrink:0;accent-color:var(--accent)}
 .phoneIllustration{height:100px;display:grid;place-items:center;background:var(--tint);border-radius:14px;color:var(--link);font-size:52px}
 #invitation:has(#phoneInstructions:not([hidden])) #code{font-size:18px;text-align:center;user-select:all}
 #androidScreen.guide{cursor:crosshair}

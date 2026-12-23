@@ -33,6 +33,23 @@ func (s *sharedPort) enrollmentQR(code string) (string, []byte, error) {
 	return value, image, err
 }
 
+// Keep WR1 for older apps. The server-confirmed tenant is checked again
+// after preview. Neither the QR label nor the comparison value is a credential.
+func (s *sharedPort) namedEnrollmentQR(tenant, code string) (string, []byte, error) {
+	if !slugRE.MatchString(tenant) {
+		return "", nil, errors.New("invalid organization")
+	}
+	value := "WR2|android|" + s.agentAuthority() + "|" + tenant + "|" + code
+	image, err := phoneQR(value)
+	return value, image, err
+}
+
+func phoneReference(server, tenant, proof string) string {
+	b := digest([]byte("WeRemote Android compare v1\n" + server + "\n" + tenant + "\n" + proof))
+	ref := strings.ToUpper(hex.EncodeToString(b[:6]))
+	return ref[:4] + "-" + ref[4:8] + "-" + ref[8:]
+}
+
 func phoneQR(value string) ([]byte, error) {
 	code, err := qr.Encode(value, qr.M, qr.Auto)
 	if err != nil {
@@ -83,6 +100,10 @@ func (d directory) phoneInvitation(w http.ResponseWriter, r *http.Request, tenan
 	if internal(w, err) {
 		return
 	}
+	named, namedPNG, err := d.shared.namedEnrollmentQR(tenant, code)
+	if internal(w, err) {
+		return
+	}
 	proof := hex.EncodeToString(digest([]byte("WeRemote Android enroll v1 WR" + raw)))
 	ctx := r.Context()
 	tx, err := d.db.BeginTx(ctx, nil)
@@ -102,7 +123,12 @@ func (d directory) phoneInvitation(w http.ResponseWriter, r *http.Request, tenan
 		return
 	}
 	d.audit(p.ID, "phone_invite", peerIP(r))
-	reply(w, map[string]any{"code": code, "server": d.shared.agentAuthority(), "invitation": invitation, "qr": pngData, "device": deviceID, "expires": expires})
+	reply(w, map[string]any{
+		"code": code, "server": d.shared.agentAuthority(), "organization": tenant,
+		"invitation": invitation, "qr": pngData, "device": deviceID, "expires": expires,
+		"namedInvitation": named, "namedQR": namedPNG,
+		"reference": phoneReference(d.shared.agentAuthority(), tenant, proof),
+	})
 }
 
 // A domain-separated fingerprint prevents the certificate from also acting
@@ -200,13 +226,14 @@ func (d directory) claimPhone(w http.ResponseWriter, r *http.Request, fp []byte)
 	}
 	defer tx.Rollback()
 	var tenant, creator, operator, deviceID string
+	var expires time.Time
 	var row details
-	err = tx.QueryRowContext(ctx, `SELECT i.tenant,i.creator,coalesce(a.email,a.login),i.alias,i.site,i.team,i.device_id
+	err = tx.QueryRowContext(ctx, `SELECT i.tenant,i.creator,coalesce(a.email,a.login),i.alias,i.site,i.team,i.device_id,i.expires
         FROM android_invitations i JOIN admins a ON i.creator=a.id AND i.tenant=a.tenant
         JOIN console_sessions s ON s.token_hash=i.session_hash AND s.admin_id=a.id
         WHERE i.token_hash=$1 AND i.expires>clock_timestamp() AND s.expires>clock_timestamp()
         AND NOT a.disabled AND a.role='admin' FOR UPDATE OF i FOR SHARE OF a,s`, token).
-		Scan(&tenant, &creator, &operator, &row.Alias, &row.Site, &row.Group, &deviceID)
+		Scan(&tenant, &creator, &operator, &row.Alias, &row.Site, &row.Group, &deviceID, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
@@ -215,7 +242,7 @@ func (d directory) claimPhone(w http.ResponseWriter, r *http.Request, fp []byte)
 		return
 	}
 	if r.PathValue("action") == "preview" {
-		reply(w, map[string]string{"organization": tenant, "operator": operator, "alias": row.Alias})
+		reply(w, map[string]any{"organization": tenant, "operator": operator, "alias": row.Alias, "expires": expires.UTC()})
 		return
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,android,control_capable)
