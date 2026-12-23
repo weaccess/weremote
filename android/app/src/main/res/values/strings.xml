@@ -1,4 +1,5 @@
 <resources>
+    <item type="id" name="resume_after_boot"/>
     <style name="Assist" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#2156CB</item>
