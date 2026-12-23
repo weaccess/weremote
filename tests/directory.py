@@ -175,7 +175,7 @@ def accounts_ui(browser,origin,mail,sql):
     page.click('#removeKeys')
     page.wait_for_selector('#keyCount:has-text("0")')
     page.click('#security [data-close]')
-    page.wait_for_function("document.querySelector('#backupList').textContent===''")
+    page.wait_for_selector('#backupList:empty',state='attached')
     page.click('#logout')
     page.click('#forgotLink')
     page.fill('#resetEmail','alex@example.org')
@@ -667,10 +667,15 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         original=page.viewport_size
         for width,height in [(1024,600),(375,700),(640,360)]:
             page.set_viewport_size(dict(width=width,height=height))
-            page.wait_for_function('''() => {
-                const b=document.getElementById('androidScreen').getBoundingClientRect();
-                return b.height>innerHeight*.77 && b.bottom<=innerHeight && Math.abs(b.width/b.height-.45)<.01;
-            }''')
+            # Inspect the layout without evaluating a JS string inside the CSP-protected page.
+            deadline=time.monotonic()+5
+            while True:
+                box=page.locator('#androidScreen').bounding_box()
+                if (box and box['height']>height*.77 and box['y']+box['height']<=height
+                        and abs(box['width']/box['height']-.45)<.01):
+                    break
+                assert time.monotonic()<deadline, (width,height,box)
+                page.wait_for_timeout(30)
             assert page.locator('#androidEnd').bounding_box()['y'] < height
         before=page.locator('#androidScreen').bounding_box()['height']
         page.select_option('#androidZoom','2')
@@ -688,9 +693,9 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         page.set_viewport_size(original)
         if page.evaluate('document.fullscreenEnabled'):
             page.click('#androidFull')
-            page.wait_for_function('document.fullscreenElement?.id==="androidSession"')
+            page.wait_for_selector('#androidSession:fullscreen')
             page.click('#androidFull')
-            page.wait_for_function('!document.fullscreenElement')
+            page.wait_for_selector(':fullscreen',state='detached')
         print('PASS: Android viewer portrait, landscape, zoom, panning and fullscreen')
         assert len(ws.recv(timeout=3))==25
         assert call('GET','/api/history',admin)[1][0]['active']
@@ -1623,7 +1628,7 @@ def check(folder, compose, env, offline):
                     assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
                     with synthetic_desktop(page,ws,offer) as ended:
                         page.wait_for_timeout(500)
-                        page.wait_for_function("document.querySelector('#streamInfo').textContent.includes('Première image')")
+                        page.wait_for_selector('#streamInfo:has-text("Première image")',state='attached')
                         latency=re.search(r'Première image · (\d+) ms',page.text_content('#streamInfo'))
                         assert latency and int(latency[1])>0
                         print('First frame with test source (ms):', latency[1])
@@ -1634,12 +1639,12 @@ def check(folder, compose, env, offline):
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
                             page.click('#expand')
-                            page.wait_for_function('document.fullscreenElement!==null')
+                            page.wait_for_selector('#viewer:fullscreen')
                             return
                         if switching:
                             assert page.evaluate('document.fullscreenElement!==null')
                             page.click('#expand')
-                            page.wait_for_function('document.fullscreenElement===null')
+                            page.wait_for_selector(':fullscreen',state='detached')
                             print('PASS: desktop resumed in same full-screen viewer after lock stream')
                         events=call('GET','/api/history',a)[1]
                         assert len(events)==1 and events[0]['active'] and not events[0]['ended']
