@@ -24,9 +24,9 @@ function error(message='') {
 }
 let tracked = null, pinTimer, requesting = false;
 const decisions = {
-  confirming: t('Code à saisir'), invalid: t('Code incorrect · Demande annulée'),
-  pending: t('En attente de confirmation locale'), approved: t('Accord temporaire donné'),
-  declined: t('Demande refusée'), cancelled: t('Demande annulée'), withdrawn: t('Accord retiré'), expired: t('Demande expirée')
+  confirming: 'Code à saisir', invalid: 'Code incorrect · Demande annulée',
+  pending: 'En attente de confirmation locale', approved: 'Accord temporaire donné',
+  declined: 'Demande refusée', cancelled: 'Demande annulée', withdrawn: 'Accord retiré', expired: 'Demande expirée'
 };
 function clearRequest() {
   tracked?.viewer?.close();
@@ -45,7 +45,7 @@ function displayRequest() {
   const active = ['pending','confirming','approved'].includes(device.decision);
   if (device.decision !== 'pending') tracked.pin = '';
   $('consent').hidden = false;
-  $('requestTitle').textContent = device.name + ' · ' + decisions[device.decision];
+  $('requestTitle').textContent = device.name + ' · ' + t(decisions[device.decision]);
   $('pin').textContent = tracked.pin;
   $('pin').hidden = !tracked.pin;
   $('requestNote').textContent = tracked.pin
@@ -410,6 +410,11 @@ async function refresh() {
 
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
 const settings=settingsPage(account,refresh);
+window.addEventListener('weremote-language',()=>{
+  if($('directory').hidden) return;
+  render();
+  refresh();
+});
 account.start();
 let invitationNumber=0,pendingPhone,fullInvitation='';
 $('platform').onchange=()=>{

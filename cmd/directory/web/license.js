@@ -9,21 +9,47 @@ const labels={
 export function licensePanel(refresh){
   const panel=$('licenseDialog'),form=$('licenseForm'),input=$('licenseToken');
   const result=$('licenseResult'),button=$('licenseSubmit');
-  let saving=false;
+  const file=$('licenseFile'),add=$('activateLicense'),setup=$('licenseSetup');
+  let saving=false,reading=false;
   let generation=0;
-  $('activateLicense').onclick=()=>{
+  function controls(){
+    file.disabled=button.disabled=input.disabled || saving || reading;
+    input.readOnly=saving || reading;
+  }
+  add.onclick=()=>{
+    if(add.hidden) return;
     document.body.classList.remove('menu');
     panel.showModal();
     refresh();
   };
   panel.onclose=()=>{generation++;form.reset();result.textContent='';};
-  input.oninput=()=>{result.textContent='';};
+  input.oninput=()=>{file.value='';result.textContent='';};
+  file.onchange=async()=>{
+    const selected=file.files[0],request=generation;
+    if(!selected || file.disabled) return;
+    input.value=result.textContent='';
+    reading=true;
+    controls();
+    try{
+      if(selected.size>input.maxLength+2) throw Error();
+      const token=(await selected.text()).trim();
+      if(request!==generation || !panel.open || input.disabled) return;
+      if(token.length>input.maxLength || !/^wr1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw Error();
+      input.value=token;
+      result.textContent=t('Fichier chargé. Vérifiez le jeton avant de confirmer.');
+    }catch{
+      if(request===generation){
+        file.value='';
+        result.textContent=t('Fichier invalide. Choisissez une licence .wrlicense.');
+      }
+    }finally{reading=false;controls();}
+  };
   form.onsubmit=async e=>{
     e.preventDefault();
-    if(saving || form.hidden || input.disabled || !input.value.trim()) return;
+    if(button.disabled || form.hidden || !input.value.trim()) return;
     const request=generation;
-    saving=button.disabled=true;
-    input.readOnly=true;
+    saving=true;
+    controls();
     result.textContent='';
     try{
       const res=await fetch('/api/license',{
@@ -37,17 +63,21 @@ export function licensePanel(refresh){
         [401,403].includes(res.status)?'Action refusée. Reconnectez-vous avec un code temporaire.':'Service indisponible.');
       await refresh();
     }catch{if(request===generation) result.textContent=t('Service indisponible.');}
-    finally{saving=input.readOnly=false;button.disabled=input.disabled;}
+    finally{saving=false;controls();}
   };
   return {
     close(){panel.close();form.reset();},
     reset(){
       this.close();
-      $('licenseButton').hidden=true;
+      $('licenseButton').hidden=add.hidden=setup.hidden=form.hidden=true;
       for(const id of ['licenseState','licenseTenant','licenseTotal','licenseMine','licenseExpires','licenseReason','licensePerUser','licenseRevision','totalRemaining','myRemaining']) $(id).textContent='';
     },
     show(usage,account,tenant){
       $('licenseButton').hidden=!usage;
+      add.hidden=!usage || account.role!=='admin';
+      setup.hidden=add.hidden || !!usage?.canImport;
+      form.hidden=add.hidden || !usage?.canImport;
+      if(add.hidden) this.close();
       if(!usage) return;
       const total=usage.used+' / '+usage.limit;
       for(const [id,n,max] of [['total',usage.used,usage.limit],['my',usage.mine,usage.perUser]]){
@@ -66,10 +96,9 @@ export function licensePanel(refresh){
       $('licenseRevision').textContent=usage.revision?'v'+usage.revision:'—';
       $('licenseExpires').textContent=dates?dates+' UTC':'—';
       $('licenseReason').textContent=limitMessage(usage.reason);
-      form.hidden=!usage.canImport;
-      if(form.hidden) this.close();
-      input.disabled=!account.recent;
-      button.disabled=input.disabled || saving;
+      input.disabled=form.hidden || !account.recent;
+      if(input.disabled) form.reset();
+      controls();
       $('licenseFresh').hidden=account.recent;
     }
   };

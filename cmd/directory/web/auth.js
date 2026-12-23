@@ -1,4 +1,4 @@
-import {t,locale} from './language.js';
+import {t,locale,setLabel} from './language.js';
 import {denied} from './networks.js';
 import {memberTable} from './settings.js';
 
@@ -28,7 +28,7 @@ export function authentication(signedIn,refresh,devices){
   if(fragment)history.replaceState(null,'',location.pathname);
   function message(text=''){
     const output=$('team').open?$('teamStatus'):$('security').open?$('securityStatus'):!$('teamPanel').hidden?$('memberStatus'):$('loginError');
-    output.textContent=t(text);
+    setLabel(output,text);
   }
   function stage(mode){
     version++;
@@ -44,8 +44,8 @@ export function authentication(signedIn,refresh,devices){
     }
     $('passkeyLogin').hidden=mode!=='signin';
     $('forgotLink').hidden=mode!=='signin'||!options.mail;
-    $('authTitle').textContent=t(titles[mode]);
-    $('switchAuth').textContent=t(mode==='signin'?'Créer un compte':'Retour à la connexion');
+    setLabel($('authTitle'),titles[mode]);
+    setLabel($('switchAuth'),mode==='signin'?'Créer un compte':'Retour à la connexion');
     $('switchAuth').hidden=mode==='signin' && !options.signup;
     message();
   }
@@ -106,13 +106,13 @@ export function authentication(signedIn,refresh,devices){
     pending=res.flow;
     const backup=res.data.factor==='backup';
     $('trustLabel').hidden=backup||!options.trust;
-    $('factorLabel').textContent=t(backup?'Code de secours':'Code à six chiffres');
+    setLabel($('factorLabel'),backup?'Code de secours':'Code à six chiffres');
     const field=$('loginCode');
     field.inputMode=backup?'text':'numeric';field.maxLength=backup?40:6;
     field.pattern=backup?'[A-Za-z2-7\\-]{26,40}':'[0-9]{6}';
     field.placeholder=backup?'XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX':'000 000';
     field.spellcheck=false;
-    $('factorText').textContent=t(backup?'Saisissez un code de secours inutilisé.':res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
+    setLabel($('factorText'),backup?'Saisissez un code de secours inutilisé.':res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
     $('loginCode').focus();
     timeout=setTimeout(()=>{stage('signin');message(invalid);},300000);
   });
@@ -252,7 +252,7 @@ export function authentication(signedIn,refresh,devices){
       if(n!==teamVersion) return;
       $('team').close();
       await members();
-      if(n===teamVersion) $('memberStatus').textContent=t(update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien est valable 30 minutes.');
+      if(n===teamVersion) setLabel($('memberStatus'),update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien est valable 30 minutes.');
     } finally {saving=false;}
   });
   async function members(){
@@ -269,11 +269,11 @@ export function authentication(signedIn,refresh,devices){
   }
   async function loadTeam(){
     const n=++teamVersion;
-    $('memberStatus').textContent=t('Chargement…');
+    setLabel($('memberStatus'),'Chargement…');
     try{
       await members();
-      if(n===teamVersion) $('memberStatus').textContent=account.recent?'':t(fresh);
-    }catch{if(n===teamVersion) $('memberStatus').textContent=t('Service indisponible.');}
+      if(n===teamVersion) setLabel($('memberStatus'),account.recent?'':fresh);
+    }catch{if(n===teamVersion) setLabel($('memberStatus'),'Service indisponible.');}
   }
   const eventLabels={
     license_activated:'Licence activée',license_rejected:'Licence refusée',
@@ -374,9 +374,9 @@ export function authentication(signedIn,refresh,devices){
     show(data,tenant){
       account=data;
       table.access(data.recent);
-      if(!data.recent && !$('teamPanel').hidden) $('memberStatus').textContent=t(fresh);
+      if(!data.recent && !$('teamPanel').hidden) setLabel($('memberStatus'),fresh);
       document.body.classList.toggle('technician',data.role==='technician');
-      $('account').textContent=t('Mon compte');
+      setLabel($('account'),'Mon compte');
       $('profileName').textContent=tenant+' / '+data.login;
       $('keyCount').textContent=data.passkeys;
       $('resetTeam').hidden=!data.owner;

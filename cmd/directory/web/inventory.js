@@ -4,7 +4,7 @@ import {icon} from './icons.js';
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const states = {all:t('Tous'),online:t('En ligne'),busy:t('En intervention'),offline:t('Hors ligne'),inactive:t('Inactifs')};
+const states = {all:'Tous',online:'En ligne',busy:'En intervention',offline:'Hors ligne',inactive:'Inactifs'};
 const live = d => ['pending','confirming','approved'].includes(d.decision);
 const inactive = d => ['revoked','expired'].includes(d.state);
 const state = d => inactive(d) ? 'inactive' : live(d) && d.control ? 'busy' : d.state;
@@ -12,11 +12,11 @@ const title = d => (d.alias || d.name)+(d.lockedAccess?' · '+t('Écran verrouil
 const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
 const compare = (a,b) => a.localeCompare(b,locale,{numeric:true,sensitivity:'base'});
 const options = list => list.map(s=>'<option>'+esc(s)+'</option>').join('');
-const clientLabels = {same:t('Même révision'),different:t('Révision différente'),unknown:t('Révision inconnue')};
+const clientLabels = {same:'Même révision',different:'Révision différente',unknown:'Révision inconnue'};
 const mobile = matchMedia('(max-width:960px)');
 function badge(d) {
   const name=state(d);
-  const label={revoked:t('Révoqué'),expired:t('Expiré')}[d.state] || states[name];
+  const label=t({revoked:'Révoqué',expired:'Expiré'}[d.state] || states[name]);
   return '<span class="status '+d.state+' '+({online:'s0',offline:'s1',busy:'s2',inactive:'s3'}[name])+'">'+label+'</span>';
 }
 function favorite(d) {
@@ -174,7 +174,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       ${d.android && !d.available && !inactive(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
-      ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),clientLabels[d.clientStatus]+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
+      ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),t(clientLabels[d.clientStatus])+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
       ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
       ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
@@ -221,7 +221,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
-    const signature=JSON.stringify([rows,scope,filter,site,group,access,client,query,direction,selected,showDetails,busy()]);
+    const signature=JSON.stringify([locale,rows,scope,filter,site,group,access,client,query,direction,selected,showDetails,busy()]);
     if(signature===previous) return;
     previous=signature;
     $('organize').disabled=!rows.some(d=>d.state!=='revoked');
@@ -247,7 +247,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     $('filterLabel').textContent=group||access||client?t('Filtres •'):t('Filtres');
     $('tabs').innerHTML=Object.entries(states).map(([k,label])=>{
       const n=k==='all'?base.length:base.filter(d=>state(d)===k).length;
-      return '<button data-state="'+k+'" aria-pressed="'+(k===filter)+'">'+label+' <span class="tag">'+n+'</span></button>';
+      return '<button data-state="'+k+'" aria-pressed="'+(k===filter)+'">'+t(label)+' <span class="tag">'+n+'</span></button>';
     }).join('');
     const body=document.querySelector('tbody');
     body.replaceChildren(...visible.map(d=>{

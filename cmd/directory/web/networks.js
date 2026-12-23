@@ -1,4 +1,4 @@
-import {t} from './language.js';
+import {t,setLabel} from './language.js';
 import {icon} from './icons.js';
 
 const $=id=>document.getElementById(id);
@@ -11,7 +11,8 @@ export function networkAccess(){
   const panel=$('networks'),form=$('networkForm'),enabled=$('networkEnabled');
   const input=$('networkList'),add=$('addNetworkIP'),save=$('networkSave');
   let policy,revision=0,saving=false,draft=[];
-  const notice=text=>{$('networkStatus').textContent=t(text);};
+  const notice=text=>setLabel($('networkStatus'),text);
+  window.addEventListener('weremote-language',()=>{if(policy) render();});
   function render(){
     const editable=policy?.recent && !saving;
     enabled.disabled=!editable;

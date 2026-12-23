@@ -60,6 +60,14 @@ def accounts_ui(browser,origin,mail,sql):
     page.goto(origin)
     page.wait_for_selector('#switchAuth:visible')
     assert page.get_attribute('html','lang')=='en' and page.inner_text('#switchAuth')=='Sign up'
+    assert page.input_value('#loginLanguage')=='auto'
+    page.select_option('#loginLanguage','fr')
+    assert page.inner_text('#authTitle')=='Connexion'
+    page.reload()
+    page.wait_for_selector('#switchAuth:visible')
+    assert page.inner_text('#switchAuth')=='Créer un compte' and page.input_value('#loginLanguage')=='fr'
+    page.select_option('#loginLanguage','auto')
+    assert page.inner_text('#switchAuth')=='Sign up'
     assert page.locator('#loginOrg,#adminInvite,#joinMode').count()==0
     page.click('#switchAuth')
     page.fill('#newOrg','example')
@@ -77,11 +85,15 @@ def accounts_ui(browser,origin,mail,sql):
     seed=page.inner_text('#otpSeed')
     assert page.evaluate('document.querySelector("#otpQR").naturalWidth')>0
     page.fill('#fullName','Alex Martin')
+    page.select_option('#loginLanguage','fr')
+    assert page.inner_text('#otpSeed')==seed and page.input_value('#fullName')=='Alex Martin'
+    page.select_option('#loginLanguage','en')
     for field in ['newPassword','repeatPassword']:
         page.fill('#'+field,'Temporary-pass-for-test-230!')
     page.fill('#confirmCode',otp(seed))
     page.click('#verify button')
     page.wait_for_selector('#directory:visible')
+    assert page.input_value('#language')=='en'
     page.click('#settings')
     page.wait_for_selector('#teamPanel:visible')
     assert page.locator('#settingsTabs [role=tab]:visible').count()==3
@@ -1338,14 +1350,42 @@ def check(folder, compose, env, offline):
         assert page.get_attribute('html','lang')=='fr'
         assert page.inner_text('#org') == 'alpha'
         assert page.inner_text('.machine strong')=='<Écran>'
+        for control in ['light','theme']:
+            assert page.inner_text('#'+control)=='' and page.get_attribute('#'+control,'aria-label')
+            assert page.locator('#'+control+' svg').count()==1
+        page.select_option('#language','en')
+        assert page.get_attribute('#theme','title')=='Dark mode'
+        assert 'Online' in page.inner_text('#tabs') and page.inner_text('.machine strong')=='<Écran>'
+        page.select_option('#language','auto')
+        assert page.get_attribute('html','lang')=='fr' and page.get_attribute('#theme','title')=='Mode sombre'
+        print('PASS: icon-only theme controls and live language selection')
         signed=issue('alpha')
         assert activate(a,issue('bravo'))==400
         assert any(e['event']=='license_rejected' for e in call('GET','/api/security',a)[1])
         page.click('#settings')
         page.click('#licenseButton')
         assert page.inner_text('#licenseTotal')=='0 / 10' and page.inner_text('#licenseMine')=='0 / 3'
+        assert not page.locator('#licensePanel a[target="_blank"]').count()
+        assert page.inner_text('#licensePanel #activateLicense')=='Ajouter une licence'
+        # An admin still sees setup instructions when the issuer key is absent.
+        unconfigured=call('GET','/api/devices',a)[1]
+        unconfigured['capacity'].pop('canImport',None)
+        page.route('**/api/devices',lambda route:route.fulfill(json=unconfigured))
+        page.click('#refresh')
+        page.wait_for_selector('#licenseForm[hidden]',state='attached')
         page.click('#activateLicense')
-        page.fill('#licenseToken',signed)
+        assert 'DIRECTORY_LICENSE_PUBLIC_KEY' in page.inner_text('#licenseSetup') and page.is_hidden('#licenseToken')
+        page.click('#licenseDialog [data-close]')
+        page.unroute('**/api/devices')
+        page.click('#refresh')
+        page.wait_for_selector('#licenseForm:not([hidden])',state='attached')
+        page.click('#activateLicense')
+        page.set_input_files('#licenseFile',dict(name='test.wrlicense',mimeType='text/plain',buffer=b'unrelated'))
+        page.wait_for_selector('#licenseResult:has-text("Fichier invalide")')
+        assert not page.input_value('#licenseToken')
+        page.set_input_files('#licenseFile',dict(name='test.wrlicense',mimeType='text/plain',buffer=(signed+'\n').encode()))
+        page.wait_for_selector('#licenseResult:has-text("Fichier chargé")')
+        assert page.input_value('#licenseToken')==signed
         page.click('#licenseSubmit')
         page.wait_for_selector('#licenseState:has-text("Licence active")')
         assert page.inner_text('#licenseTotal')=='0 / 1' and not page.input_value('#licenseToken')
@@ -1363,6 +1403,9 @@ def check(folder, compose, env, offline):
         page.wait_for_selector('#networkEnabled:enabled')
         page.check('#networkEnabled')
         page.fill('#networkList','192.0.2.1-192.0.2.8')
+        page.select_option('#language','en')
+        assert page.input_value('#networkList')=='192.0.2.1-192.0.2.8' and page.is_checked('#networkEnabled')
+        page.select_option('#language','fr')
         page.once('dialog',lambda dialog:dialog.accept())
         page.click('#networkSave')
         page.wait_for_selector('#networkStatus:has-text("exclut")')
