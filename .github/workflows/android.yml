@@ -24,7 +24,9 @@ jobs:
           curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
           echo '20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip' | sha256sum -c
           unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot :app:assemblePilotAndroidTest :app:assembleRelease :app:bundleRelease --console=plain
+          /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot :app:assemblePilotAndroidTest :app:bundleRelease --console=plain
+          # Only the console APK opts into the app-specific Android confirmation.
+          /tmp/gradle-8.13/bin/gradle :app:assembleRelease -PconsoleApk=true --console=plain
           cp app/build/outputs/apk/pilot/app-pilot.apk WeRemote-Assistance.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose --print-certs WeRemote-Assistance.apk
@@ -34,6 +36,16 @@ jobs:
           bundle=app/build/outputs/bundle/release/app-release.aab
           unzip -tq "$bundle"
           unzip -Z1 "$bundle" | grep -Fx base/manifest/AndroidManifest.xml
+          permission=android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+          for apk in WeRemote-Assistance.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+            "$tools/aapt" dump permissions "$apk" | grep -Fx "uses-permission: name='$permission'"
+          done
+          unzip -p "$bundle" base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/play-manifest.pb"
+          grep -aFq android.permission.INTERNET "$RUNNER_TEMP/play-manifest.pb"
+          if grep -aFq "$permission" "$RUNNER_TEMP/play-manifest.pb"; then
+            echo "Unexpected direct battery exemption permission in Play bundle"
+            exit 1
+          fi
           sha256sum WeRemote-Assistance.apk "$bundle"
           PATH="$tools:$PATH" python3 ../tests/android_release.py
           python3 ../tests/android_sync.py
