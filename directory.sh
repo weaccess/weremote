@@ -20,6 +20,9 @@ fi
 [ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }
 compose(){
   # Apply overrides after the base file.
+  if [ -n "${DIRECTORY_FIREBASE_DIR:-}" ] || grep -q '^DIRECTORY_FIREBASE_DIR=.' .env.directory; then
+    set -- -f compose.directory.firebase.yaml "$@"
+  fi
   if [ -n "${DIRECTORY_ANDROID_AUTO_CERT:-}" ] || grep -q '^DIRECTORY_ANDROID_AUTO_CERT=.' .env.directory; then
     set -- -f compose.directory.android-sync.yaml "$@"
   elif grep -q '^DIRECTORY_ANDROID_SHA256=.' .env.directory; then
@@ -75,5 +78,6 @@ case "${1:-}" in
   stop) compose down ;;
   status) compose ps ;;
   android-status) compose logs --tail 20 android-sync ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | android-enable sha256 | android-status" >&2; exit 1 ;;
+  firebase-check) compose run --rm --no-deps --build weremote firebase-check ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | android-enable sha256 | android-status | firebase-check" >&2; exit 1 ;;
 esac

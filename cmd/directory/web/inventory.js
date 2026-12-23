@@ -7,6 +7,7 @@ const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<',
 const states = {all:'Tous',online:'En ligne',busy:'En intervention',offline:'Hors ligne',inactive:'Inactifs'};
 const live = d => ['pending','confirming','approved'].includes(d.decision);
 const inactive = d => ['revoked','expired'].includes(d.state);
+const canNotify = d => d.android && d.androidNotify && d.control && !d.available && d.state==='offline' && !live(d);
 const state = d => inactive(d) ? 'inactive' : live(d) && d.control ? 'busy' : d.state;
 const title = d => (d.alias || d.name)+(d.lockedAccess?' · '+t('Écran verrouillé'):'');
 const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
@@ -129,6 +130,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     selected=id;showDetails=true;render();
   }
   function action(d){
+    if(canNotify(d)) return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+' title="'+t('Notifier et demander une assistance')+'">'+t('Notifier')+icon('bell')+'</button>';
     if(!d.lockedAccess && d.available && !live(d) && d.control && !inactive(d))
       return '<button class="action btn subtle connect" '+(busy()?'disabled':'')+'><span class="long">'+(d.password?t('Code unique'):t('Se connecter'))+'</span><span class="tiny">'+(d.android?t('Ouvrir'):'Code')+'</span>'+icon('up')+'</button>';
     return '<button class="action view">'+(live(d)?t('Voir le statut'):t('Voir la fiche'))+'</button>';
@@ -171,7 +173,8 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
       ${d.lockedAccess?'<div class="info">'+icon('shield')+(!d.linked?t('Déverrouillage indisponible sur ce poste.'):!d.owner?t('Accès réservé au propriétaire.'):d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
       ${join && d.control && d.password && (!d.lockedAccess || d.lockAllowed)?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
-      ${d.android && !d.available && !inactive(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
+      ${canNotify(d)?'<button class="btn primary wide connect" '+disabled+'>'+icon('bell')+t('Notifier et demander une assistance')+'</button><div class="info">'+t('Le téléphone reste hors ligne tant qu’il ne répond pas à l’annuaire.')+'</div>':''}
+      ${d.android && !d.available && !inactive(d) && !canNotify(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
       ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),t(clientLabels[d.clientStatus])+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}

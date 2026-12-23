@@ -351,7 +351,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.8.5'
+    assert page.text_content('#apkVersion')=='0.9.0'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -618,6 +618,27 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     device=record['id']
     assert all(row['id']!=device for row in call('GET','/api/devices',other)[1]['devices'])
     assert call('POST','/api/devices/'+device+'/revoke',other)[0]==404
+    notify_path='/api/devices/'+device+'/notify'
+    assert call('POST',notify_path,admin)[0]==404  # no Firebase on private installations
+    # Simulate the cloud alert acknowledgement in a separate tab. The controller
+    # stays offline until the real phone certificate publishes a new key below.
+    tab=browser.new_page(locale='fr-FR')
+    tab.context.add_cookies(page.context.cookies())
+    tab.set_default_timeout(6000)
+    offline=call('GET','/api/devices',admin)[1]
+    assert offline['devices'][0]['state']=='offline' and not offline['devices'][0].get('androidNotify')
+    offline['devices'][0]['androidNotify']=True
+    tab.route('**/api/devices',lambda route:route.fulfill(json=offline))
+    tab.route('**'+notify_path,lambda route:route.fulfill(status=202))
+    tab.goto(origin)
+    tab.click('tbody .connect:has-text("Notifier")')
+    tab.wait_for_selector('#androidStatus:has-text("transmise à Firebase")')
+    assert tab.is_visible('tbody .offline') and not tab.is_visible('#androidScreen')
+    assert not call('GET','/api/devices',admin)[1]['devices'][0].get('androidKey')
+    tab.click('#androidEnd')
+    tab.wait_for_selector('#androidViewer',state='hidden')
+    tab.close()
+    print('PASS: Firebase acknowledgement is not presence, cancellation leaves the device offline')
     private=ec.generate_private_key(ec.SECP256R1())
     pub=private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
     def ready():

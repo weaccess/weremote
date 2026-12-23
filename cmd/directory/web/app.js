@@ -247,7 +247,7 @@ deployment.addEventListener('close',()=>{
   for (const message of deployment.querySelectorAll('.downloadError')) message.textContent='';
 });
 function connectPhone(device) {
-  if ($('deployTabs').hidden || !device.androidKey) return;
+  if ($('deployTabs').hidden || (!device.androidKey && !device.androidNotify)) return;
   android.connect(device);
 }
 function abandon() {
@@ -388,6 +388,7 @@ async function refresh() {
   $('directory').hidden = $('logout').hidden = false;
   if (data.account.role==='technician' || (!data.android && ($('androidViewer').open || !$('androidPanel').hidden))) android.close();
   $('deployTabs').hidden=!data.android;
+  android.presence(devices);
   $('platformField').hidden=!data.android;
   $('pilotWarning').hidden=!!data.android?.release;
   $('apkUpdate').hidden=!data.android?.release;
@@ -523,7 +524,7 @@ let ticks = 0, polling = false;
 setInterval(async () => {
   ticks++;
   if ($('directory').hidden || polling || requesting || $('access').open) return;
-  if (tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) : ticks%(pendingPhone?4:20)===0) {
+  if (tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) : ticks%(pendingPhone || android.waiting()?4:20)===0) {
     polling = true;
     try { await refresh(); } finally { polling = false; }
   }

@@ -17,6 +17,13 @@ func server(addr string, h http.Handler) *http.Server {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "firebase-check" {
+		if err := checkFirebase(); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("Firebase Cloud Messaging : configuration et envoi à blanc validés, aucune notification envoyée")
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "health" {
 		c := http.Client{Timeout: 2 * time.Second}
 		resp, err := c.Get("http://127.0.0.1:8080/health")
@@ -34,7 +41,7 @@ func main() {
 	db.SetMaxOpenConns(12)
 	d := directory{db: db, pilot: &controlSlot{}}
 	if len(os.Args) != 1 {
-		log.Fatal("usage: directory [health]")
+		log.Fatal("usage: directory [health|firebase-check]")
 	}
 	d.accounts, err = newAuth(os.Getenv("DIRECTORY_ORIGIN"), os.Getenv("DIRECTORY_AUTH_KEY"))
 	if err != nil {
@@ -73,7 +80,6 @@ func main() {
 	} else if err != sql.ErrNoRows {
 		log.Fatal("unable to verify TOTP configuration")
 	}
-	go d.cleanupSecurity()
 	var crt, key string
 	config := &tls.Config{}
 	host := os.Getenv("DIRECTORY_HOST")
@@ -87,6 +93,14 @@ func main() {
 	} else {
 		d.privateAgent = privateAgentAuthority(host, os.Getenv("DIRECTORY_PORT"))
 	}
+	d.alerts, err = loadFirebase(os.Getenv("DIRECTORY_FIREBASE_DIR"), d.shared)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if d.alerts != nil {
+		log.Print("Firebase Cloud Messaging disponible en complément de la présence Android")
+	}
+	go d.cleanupSecurity()
 	if pin := os.Getenv("DIRECTORY_ANDROID_AUTO_CERT"); pin != "" {
 		err = d.configureAndroidFeed("/published", pin)
 	} else {

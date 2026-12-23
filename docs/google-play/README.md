@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.8.5, code 14** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.9.0, code 15** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51301725352) · [Parcours d’assistance](../android.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51312011691) · [Parcours d’assistance](../android.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 
@@ -94,6 +94,7 @@ Comparer le certificat avec la clé d’import enregistrée dans Play Console. D
 | Disponibilité | Service de premier plan `specialUse` pour les demandes en arrière-plan sur téléphone inscrit, après activation volontaire et avec notification de retrait. Décrire le besoin et vérifier l’admissibilité avant dépôt. |
 | Batterie | Conseil facultatif après activation de la réception. Le bundle Play ouvre la fiche de WeRemote via `ACTION_APPLICATION_DETAILS_SETTINGS`. Compiler avec `:app:bundleRelease` sans le paramètre `consoleApk`. La CI et l’import refusent un bundle qui déclare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Vérifier les [conditions Google Play](https://developer.android.com/training/monitoring-device-state/doze-standby#exemption-cases) avant toute modification. |
 | Redémarrage | `RECEIVE_BOOT_COMPLETED` permet de reprendre la réception après le premier déverrouillage si le client a coché l’option. Montrer la notification et sa désactivation dans la vidéo de démonstration. La capture et les gestes nécessitent toujours un nouvel accord. |
+| Notifications Firebase | Facultatives et réservées au cloud. Documenter les identifiants d’installation, jetons de livraison et métadonnées de connexion du SDK dans la déclaration de sécurité des données. Tester le consentement, le retrait et la voie HTTPS sans Google. |
 | Caméra | Lecture locale des QR codes, permission demandée au lancement du scanner. La saisie manuelle reste disponible. |
 | Sécurité des données | Examiner séparément le flux écran et gestes, les identifiants de session et d’appareil, le modèle, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
 | Conservation | Événements de sécurité en base pendant 30 jours. Les fiches inscrites persistent après révocation jusqu’à suppression. Documenter la rétention des journaux techniques et des sauvegardes. |

@@ -176,7 +176,7 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
-		var tenant string
+		var tenant, deviceID string
 		var offer []byte
 		// Do not hand a pending offer to a different foreground key, nor
 		// extend the fixed deadline of an already accepted session.
@@ -184,13 +184,18 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
             ready_until=CASE WHEN decision IN ('approved','confirming') AND decision_until>now() THEN ready_until ELSE now()+interval '20 seconds' END,
             android_key=$2,decision=CASE WHEN decision IN ('pending','confirming','approved') AND (android_key IS DISTINCT FROM $2 OR ready_until<=now()) THEN 'cancelled' ELSE decision END
             WHERE android AND fingerprint=$1 AND revoked IS NULL AND expires>now()
-            RETURNING tenant,CASE WHEN decision='pending' AND decision_until>now() THEN android_peer END`, fp, key).Scan(&tenant, &offer)
+            RETURNING tenant,id,CASE WHEN decision='pending' AND decision_until>now() THEN android_peer END`, fp, key).Scan(&tenant, &deviceID, &offer)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(410)
 			return
 		}
 		if internal(w, err) {
 			return
+		}
+		response := map[string]any{"organization": tenant, "peer": base64.StdEncoding.EncodeToString(offer)}
+		if d.alerts != nil {
+			d.alerts.register(alertPhone{tenant, deviceID}, r.Header.Get("X-WeRemote-FCM"), time.Now())
+			response["firebase"] = d.alerts.options
 		}
 		// With the screen off Android can suspend Handler timers. Pace the
 		// next poll with network traffic instead. Only an authenticated idle
@@ -204,8 +209,21 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Preference-Applied", "wait=5")
 			}
 		}
-		reply(w, map[string]any{"organization": tenant, "peer": base64.StdEncoding.EncodeToString(offer)})
-	case "unlink":
+		reply(w, response)
+	case "push-stop", "unlink":
+		if d.alerts != nil {
+			var phone alertPhone
+			err := d.db.QueryRowContext(ctx, `SELECT tenant,id FROM devices WHERE android AND fingerprint=$1`, fp).Scan(&phone.tenant, &phone.device)
+			if err == nil {
+				d.alerts.register(phone, "", time.Now())
+			} else if err != sql.ErrNoRows && internal(w, err) {
+				return
+			}
+		}
+		if r.PathValue("action") == "push-stop" {
+			w.WriteHeader(204)
+			return
+		}
 		_, err := d.db.ExecContext(ctx, `UPDATE devices SET revoked=now(),ready_until=NULL,android_key=NULL,android_peer=NULL,decision='cancelled'
             WHERE android AND fingerprint=$1 AND revoked IS NULL`, fp)
 		if !internal(w, err) {
