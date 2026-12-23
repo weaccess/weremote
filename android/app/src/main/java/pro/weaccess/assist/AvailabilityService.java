@@ -13,7 +13,7 @@ import android.os.IBinder;
 // launch the projection UI. A tap opens the normal local consent screen.
 public final class AvailabilityService extends Service {
     private static final String READY="availability", REQUEST="assistance_requests";
-    private static final int LISTENING=24, INCOMING=25;
+    private static final int LISTENING=24, INCOMING=25, HINT=26;
     private static final int IMMUTABLE=PendingIntent.FLAG_IMMUTABLE;
     private NotificationManager notifications;
     private PhoneDirectory directory;
@@ -41,10 +41,22 @@ public final class AvailabilityService extends Service {
             enabled(manager.getNotificationChannel(REQUEST));
     }
     boolean notificationsAllowed() {return notificationsAllowed(this);}
-    private PendingIntent open() {
-        Intent show=new Intent(this,SupportActivity.class)
+    private static PendingIntent open(Context context) {
+        Intent show=new Intent(context,SupportActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(this,LISTENING,show,IMMUTABLE);
+        return PendingIntent.getActivity(context,LISTENING,show,IMMUTABLE);
+    }
+    static void hint(Context context) {
+        Notification alert=new Notification.Builder(context,REQUEST)
+            .setSmallIcon(R.drawable.mark).setContentTitle("WeRemote · Demande d’assistance")
+            .setContentText("Ouvrez WeRemote pour vérifier la demande auprès de votre annuaire.")
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(context))
+            .setOnlyAlertOnce(true).setAutoCancel(true).setTimeoutAfter(45000).build();
+        try {context.getSystemService(NotificationManager.class).notify(HINT,alert);}
+        catch(SecurityException denied) { /* permission changed */ }
+    }
+    static void dismissHint(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(HINT);
     }
     private PendingIntent action(String action,int id) {
         return PendingIntent.getService(this,id,new Intent(this,AvailabilityService.class).setAction(action),
@@ -76,7 +88,7 @@ public final class AvailabilityService extends Service {
         Notification.Builder ready=new Notification.Builder(this,READY)
             .setSmallIcon(R.drawable.mark).setContentTitle("WeRemote · Disponible")
             .setContentText("Réception des demandes active. Votre accord reste obligatoire.")
-            .setContentIntent(open()).setOngoing(true).setOnlyAlertOnce(true)
+            .setContentIntent(open(this)).setOngoing(true).setOnlyAlertOnce(true)
             .addAction(button("Désactiver l’arrière-plan",stop)).setDeleteIntent(stop);
         if (Build.VERSION.SDK_INT>=31)
             ready.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
@@ -95,6 +107,7 @@ public final class AvailabilityService extends Service {
         return START_STICKY;
     }
     void notifyRequest(Session session) {
+        dismissHint(this);
         if (ringing==session) return;
         if (!notificationsAllowed()) {
             session.end("Notifications indisponibles.");
@@ -107,9 +120,9 @@ public final class AvailabilityService extends Service {
             .setSmallIcon(R.drawable.mark).setContentTitle("Demande d’assistance WeRemote")
             .setStyle(new Notification.BigTextStyle().bigText(session.identity))
             .setContentText(session.identity).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setCategory(Notification.CATEGORY_EVENT).setContentIntent(open())
+            .setCategory(Notification.CATEGORY_EVENT).setContentIntent(open(this))
             .setTimeoutAfter(120000).setDeleteIntent(decline)
-            .addAction(button("Refuser",decline)).addAction(button("Examiner",open())).build();
+            .addAction(button("Refuser",decline)).addAction(button("Examiner",open(this))).build();
         notifications.notify(INCOMING,request);
     }
     void dismissRequest() {

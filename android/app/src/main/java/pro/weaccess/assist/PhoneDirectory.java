@@ -28,6 +28,7 @@ final class PhoneDirectory {
     private SupportActivity owner;
     private AvailabilityService service;
     private DirectoryClient client;
+    final CloudAlerts alerts;
     private KeyPair key;
     private boolean busy, enrolling;
     private int generation;
@@ -37,6 +38,7 @@ final class PhoneDirectory {
     private PhoneDirectory(Context app) {
         this.app=app;
         prefs=app.getSharedPreferences("directory",Context.MODE_PRIVATE);
+        alerts=new CloudAlerts(app,this::render);
     }
     boolean linked() {return prefs.getBoolean("linked",false);}
     // A linked 0.7 installation predates the server field. Never apply the
@@ -57,6 +59,7 @@ final class PhoneDirectory {
     }
     void resumed(SupportActivity activity) {
         owner=activity;
+        AvailabilityService.dismissHint(app);
         if (background() && service==null) background(true);
         if (service!=null) service.dismissRequest();
         schedule(0);
@@ -73,6 +76,7 @@ final class PhoneDirectory {
         // Disabling availability or removing the profile also revokes boot consent.
         if (!enable) change.remove("resumeAfterBoot");
         change.apply();
+        if (!enable) cloud(false);
         // The user can re-enable requests before onDestroy() of the old
         // listener. Ask Android to start the service even in that window.
         if (enable && owner!=null) {
@@ -86,6 +90,30 @@ final class PhoneDirectory {
     void unavailable() {
         background(false);
         status("Notifications indisponibles. Gardez WeRemote ouvert pour recevoir les demandes.");
+    }
+    void cloud(boolean enable) {
+        if (enable) {
+            if (listening() && owner!=null && Session.active==null) alerts.enable();
+            return;
+        }
+        if (!alerts.enabled()) return;
+        alerts.disable();
+        AvailabilityService.dismissHint(app);
+        DirectoryClient previous=client;
+        if (previous!=null && CloudPolicy.cloud(previous.server,BuildConfig.APPLICATION_ID))
+            io.execute(()->{
+                try {previous.stopAlerts();} catch(Exception ignored) { /* opt-out is already local */ }
+            });
+    }
+    void signal(String sender,String binding,String kind,long sent) {
+        if (!background() || !CloudPolicy.cloud(server(),BuildConfig.APPLICATION_ID) ||
+            Session.active!=null || !AvailabilityService.notificationsAllowed(app) ||
+            !CloudPolicy.signal(prefs.getString("cloudBinding",null),prefs.getString("cloudSender",null),
+                sender,binding,kind,sent,System.currentTimeMillis())) return;
+        if (owner==null) AvailabilityService.hint(app);
+        // Do not start a service or open an activity. Only an existing listener
+        // may check for an authenticated request, subject to the HTTP backoff.
+        schedule(0);
     }
     void started(AvailabilityService listener) {
         service=listener;
@@ -227,14 +255,16 @@ final class PhoneDirectory {
         // Handler delays stop counting in suspend. Let an authenticated HTTPS
         // reply pace the visible background listener instead. No wake lock.
         final boolean wait=owner==null && listening();
+        final String route=listening()?alerts.route():null;
         final long started=SystemClock.elapsedRealtime();
         final KeyPair[] offer={key};
         execute(()->{
             if (offer[0]==null) offer[0]=DirectoryClient.offer();
-            return transport(server(),false).ready(offer[0],wait);
+            return transport(server(),false).ready(offer[0],wait,route);
         },data->{
             String tenant=data.getString("organization");
             key=offer[0];
+            alerts.configure(server(),listening()?data.optJSONObject("firebase"):null);
             String peer=data.optString("peer","");
             if (!peer.isEmpty()) {
                 String token=DirectoryClient.sessionCode(key,peer);
@@ -263,6 +293,7 @@ final class PhoneDirectory {
     private void reset(String message) {
         suspend();
         background(false);
+        alerts.configure(server(),null);
         prefs.edit().remove("linked").remove("background").remove("server").apply();
         DirectoryClient previous=client;
         client=null;

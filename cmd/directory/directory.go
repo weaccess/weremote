@@ -41,6 +41,7 @@ type directory struct {
 	pilot           *controlSlot
 	accounts        *authService
 	feed            *androidFeed
+	alerts          *cloudAlerts
 	androidAPK      []byte
 	androidManifest json.RawMessage
 }
@@ -95,6 +96,7 @@ func clientRevision(r *http.Request) string {
 type device struct {
 	Android        bool   `json:"android,omitempty"`
 	AndroidKey     []byte `json:"androidKey,omitempty"`
+	AndroidNotify  bool   `json:"androidNotify,omitempty"`
 	LockedAccess   bool   `json:"lockedAccess,omitempty"`
 	LockPhase      string `json:"lockPhase,omitempty"`
 	Linked         bool   `json:"linked,omitempty"`
@@ -141,6 +143,9 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		if dev.Android && current(r).Role == "technician" {
 			dev.Control = false
 			dev.Available = false
+		} else if dev.Android && dev.State == "offline" && dev.Control && current(r).VerifiedEmail {
+			// A notification route is not evidence that the phone is online.
+			dev.AndroidNotify = d.alerts.available(alertPhone{tenant, dev.ID}, time.Now())
 		}
 		devices = append(devices, dev)
 	}
@@ -195,6 +200,7 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("DELETE /api/devices/{id}", auth(d.deleteDevice))
 	mux.HandleFunc("GET /api/history", auth(d.history))
 	mux.HandleFunc("POST /api/android-invitations", auth(d.phoneInvitation))
+	mux.HandleFunc("POST /api/devices/{id}/notify", auth(d.notifyPhone))
 	mux.HandleFunc("GET /android/assist", auth(d.androidOperator))
 	mux.HandleFunc("GET /api/android-package", auth(d.androidPackage))
 	mux.HandleFunc("POST /api/android-package/qr", auth(d.androidDownloadQR))
@@ -271,6 +277,7 @@ func (d directory) admin() http.Handler {
 			w.WriteHeader(404)
 			return
 		}
+		d.alerts.register(alertPhone{tenant, r.PathValue("id")}, "", time.Now())
 		w.WriteHeader(204)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

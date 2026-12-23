@@ -1,0 +1,13 @@
+services:
+  weremote:
+    group_add:
+      - "${DIRECTORY_FIREBASE_GID:-10001}"
+    environment:
+      DIRECTORY_FIREBASE_DIR: /run/weremote-firebase
+    volumes:
+      - type: bind
+        source: ${DIRECTORY_FIREBASE_DIR:?Missing DIRECTORY_FIREBASE_DIR}
+        target: /run/weremote-firebase
+        read_only: true
+        bind:
+          create_host_path: false

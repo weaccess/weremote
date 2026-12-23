@@ -233,6 +233,13 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	if !state("waiting") {
 		return
 	}
+	if i.call != nil && d.alerts.available(alertPhone{i.call.tenant, i.call.device}, time.Now()) {
+		// Allow one normal five-second poll first. Do not involve Google for
+		// a request already received, declined or cancelled.
+		peer := peerIP(r)
+		timer := time.AfterFunc(7*time.Second, func() { d.remindPhone(ctx, i.call, p.ID, peer) })
+		defer timer.Stop()
+	}
 	valid := func() bool {
 		check, end := context.WithTimeout(ctx, 3*time.Second)
 		defer end()

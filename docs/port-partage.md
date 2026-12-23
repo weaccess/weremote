@@ -15,7 +15,7 @@ Dans la zone OVH `weaccess.pro`, saisir les sous-domaines relatifs `remote`, `di
 
 ## Clients communs au cloud et aux installations sur site
 
-**Un seul APK Android 0.8.5 et un seul MSI Windows x64** suffisent pour toutes les installations. Configurer les trois noms DNS de chaque installation dans `.env.directory`. Par exemple, pour une entreprise dont le domaine est `exemple.fr`, adapter les lignes existantes sans changer les secrets, les paramètres SMTP et les réseaux autorisés.
+**Un seul APK Android 0.9.0 et un seul MSI Windows x64** suffisent pour toutes les installations. Configurer les trois noms DNS de chaque installation dans `.env.directory`. Par exemple, pour une entreprise dont le domaine est `exemple.fr`, adapter les lignes existantes sans changer les secrets, les paramètres SMTP et les réseaux autorisés.
 
 ```dotenv
 DIRECTORY_ORIGIN=https://remote.exemple.fr

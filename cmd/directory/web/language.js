@@ -1,6 +1,16 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Notifier": "Notify",
+  "Notifier et demander une assistance": "Notify and request support",
+  "Le téléphone reste hors ligne tant qu’il ne répond pas à l’annuaire.": "The phone stays offline until it checks in with the directory.",
+  "Notification Android transmise": "Android notification submitted",
+  "Envoi de la notification…": "Sending notification…",
+  "Notification transmise à Firebase. En attente de la réponse du téléphone…": "Submitted to Firebase. Waiting for the phone to respond…",
+  "Aucune réponse du téléphone dans les 45 secondes.": "The phone did not respond within 45 seconds.",
+  "Notification limitée. Réessayez dans une minute.": "Notification rate limit reached. Try again in a minute.",
+  "Notification indisponible. Actualisez le parc ou ouvrez WeRemote sur le téléphone.": "Notification unavailable. Refresh the device list or open WeRemote on the phone.",
+  "Attente annulée.": "Stopped waiting.",
   "Déplacer la vue sans contrôler le téléphone": "Pan without controlling the phone",
   "Session interrompue. Relancez la demande depuis le parc.": "Session interrupted. Try connecting again from the device list.",
   "Paramètres": "Settings",

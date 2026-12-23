@@ -33,6 +33,7 @@ func (d directory) audit(id, event, ip string) {
 
 func (d directory) cleanupSecurity() {
 	for {
+		d.alerts.prune(time.Now())
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		for _, q := range []string{
 			"DELETE FROM android_downloads WHERE expires<=now()",

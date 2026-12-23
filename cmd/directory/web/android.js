@@ -116,7 +116,7 @@ export function androidAssistance(onEnd){
   const dialog=$('androidViewer'),canvas=$('androidScreen'),copy=$('androidCopy');
   const stage=$('androidStage'),zoom=$('androidZoom'),session=$('androidSession');
   const pan=$('androidPan');
-  let active,video,target,drag;
+  let active,video,target,drag,notification;
   function setPan(enabled){
     drag=null;
     pan.hidden=zoom.value==='1';
@@ -153,7 +153,7 @@ export function androidAssistance(onEnd){
   document.addEventListener('fullscreenchange',()=>{
     $('androidFull').setAttribute('aria-pressed',String(document.fullscreenElement===session));
   });
-  const status=message=>{$(active?'androidStatus':'androidNotice').textContent=t(message);};
+  const status=message=>{$(active || notification?'androidStatus':'androidNotice').textContent=t(message);};
   function hideCode(){
     $('androidInvite').hidden=true;
     $('androidCode').textContent='';
@@ -161,14 +161,20 @@ export function androidAssistance(onEnd){
   }
   $('androidNotice').textContent=t('Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.');
   function finish(message='Assistance terminée.',notify=true){
-    if(!active) return;
+    if(!active && !notification) return;
+    if(notification){
+      clearTimeout(notification.timer);
+      notification.controller.abort();
+      notification=null;
+      if(message==='Assistance terminée.') message='Attente annulée.';
+    }
     const device=target;
     target=null;
     const ws=active;
     active=null;
     video?.close();
     video=null;
-    ws.close();
+    ws?.close();
     if(document.fullscreenElement===session) document.exitFullscreen().catch(()=>{});
     dialog.close();
     stage.hidden=zoom.hidden=$('androidFull').hidden=true;
@@ -193,8 +199,28 @@ export function androidAssistance(onEnd){
     catch {copy.textContent=t('Sélectionnez le code');}
   };
   $('androidCreate').onclick=()=>start(null);
+  async function notify(device){
+    const request={controller:new AbortController(),deadline:Date.now()+45000};
+    notification=request;
+    target=device;
+    dialog.showModal();
+    $('androidEnd').focus();
+    status('Envoi de la notification…');
+    request.timer=setTimeout(()=>{
+      if(notification===request) finish('Aucune réponse du téléphone dans les 45 secondes.');
+    },45000);
+    try {
+      const response=await fetch('/api/devices/'+encodeURIComponent(device.id)+'/notify',{
+        method:'POST',headers:{'X-WeRemote':'1'},redirect:'error',signal:request.controller.signal
+      });
+      if(notification!==request) return;
+      if(response.status!==202) return finish(limitMessage(response.headers.get('X-WeRemote-Limit')) ||
+        (response.status===429?'Notification limitée. Réessayez dans une minute.':'Notification indisponible. Actualisez le parc ou ouvrez WeRemote sur le téléphone.'));
+      status('Notification transmise à Firebase. En attente de la réponse du téléphone…');
+    }catch{if(notification===request) finish('Notification indisponible. Actualisez le parc ou ouvrez WeRemote sur le téléphone.');}
+  }
   function start(device){
-    if(active) return;
+    if(active || notification) return;
     if(!crypto.subtle || location.protocol!=='https:') {
       const message='Ouvrez la console via HTTPS ou localhost';
       return device?onEnd(device,t(message)):status(message);
@@ -204,7 +230,7 @@ export function androidAssistance(onEnd){
     ws.binaryType='arraybuffer';
     target=device;
     $('deployment').close();
-    dialog.showModal();
+    if(!dialog.open) dialog.showModal();
     $('androidEnd').focus();
     status('Création de l’invitation…');
     const fail=()=>{if(active===ws) finish(device?'Session interrompue. Relancez la demande depuis le parc.':'Session interrompue. Créez un nouveau code pour réessayer.');};
@@ -358,9 +384,26 @@ export function androidAssistance(onEnd){
     };
   }
   return {
-    connect(device){
-      if(active || !device.androidKey) return;
+    waiting(){return !!notification;},
+    presence(devices){
+      if(!notification) return;
+      const device=devices.find(d=>d.id===target.id);
+      if(!device || !device.control || ['revoked','expired'].includes(device.state) ||
+          ['pending','confirming','approved'].includes(device.decision))
+        return finish('Téléphone indisponible. Actualisez la fiche et réessayez.');
+      if(Date.now()>=notification.deadline) return finish('Aucune réponse du téléphone dans les 45 secondes.');
+      // FCM acceptance never starts a session. Only an authenticated heartbeat
+      // restores the one-use public key required by the normal consent flow.
+      if(!device.available || !device.androidKey || device.state!=='online') return;
+      clearTimeout(notification.timer);
+      notification.controller.abort();
+      notification=null;
       start(device);
+    },
+    connect(device){
+      if(active || notification) return;
+      if(device.androidKey) start(device);
+      else if(device.androidNotify && device.state==='offline') notify(device);
     },
     close(){finish('',false);$('deployment').close();}
   };
