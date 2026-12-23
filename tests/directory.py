@@ -1350,9 +1350,9 @@ def check(folder, compose, env, offline):
         assert page.get_attribute('html','lang')=='fr'
         assert page.inner_text('#org') == 'alpha'
         assert page.inner_text('.machine strong')=='<Écran>'
-        for control in ['light','theme']:
-            assert page.inner_text('#'+control)=='' and page.get_attribute('#'+control,'aria-label')
-            assert page.locator('#'+control+' svg').count()==1
+        for theme_button in ['#light','#theme']:
+            assert page.inner_text(theme_button)=='' and page.get_attribute(theme_button,'aria-label')
+            assert page.locator(theme_button+' svg').count()==1
         page.select_option('#language','en')
         assert page.get_attribute('#theme','title')=='Dark mode'
         assert 'Online' in page.inner_text('#tabs') and page.inner_text('.machine strong')=='<Écran>'
