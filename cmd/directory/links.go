@@ -21,6 +21,10 @@ type emailLink struct {
 }
 
 func (d directory) requestLink(w http.ResponseWriter, r *http.Request) {
+	// After the global/IP guards but before form and Turnstile validation.
+	if r.URL.Path == "/api/auth/request" {
+		log.Print("signup request=received")
+	}
 	s, ok := readSignIn(w, r)
 	if !ok {
 		return

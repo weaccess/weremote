@@ -4,8 +4,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/textproto"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +42,29 @@ func TestSMTPReasonDoesNotExposeRelayDetails(t *testing.T) {
 	} {
 		if got := smtpReason(err); got != want {
 			t.Errorf("got %s, expected %s", got, want)
+		}
+	}
+}
+
+func TestSignupRequestTraceBeforeValidation(t *testing.T) {
+	var logs strings.Builder
+	original := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(original)
+	d := directory{accounts: &authService{}}
+	for _, tc := range []struct {
+		input  string
+		status int
+	}{
+		{`{"email":"invalid-private"}`, 400},
+		{`{"email":"private@example.test","tenant":"test","captcha":"private-proof"}`, 403},
+	} {
+		logs.Reset()
+		r := httptest.NewRequest(http.MethodPost, "/api/auth/request", strings.NewReader(tc.input))
+		w := httptest.NewRecorder()
+		d.requestLink(w, r)
+		if w.Code != tc.status || !strings.Contains(logs.String(), "signup request=received") || strings.Contains(logs.String(), "private") {
+			t.Fatal("missing or unsafe request trace")
 		}
 	}
 }
