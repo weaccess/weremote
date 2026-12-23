@@ -160,6 +160,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     if(!d){panel.replaceChildren();return;}
     const join=d.available && !inactive(d) && !live(d);
     const primary=join && d.control && !d.lockedAccess;
+    const awaitingKey=d.android && d.control && d.state==='online' && !d.available && !live(d);
     const disabled=busy()?'disabled':'';
     const line=(k,v)=>'<div class="spread"><dt>'+k+'</dt><dd>'+v+'</dd></div>';
     const path=[$('org').textContent,d.site,d.group].filter(Boolean).map(esc).join(' <b>/</b> ');
@@ -174,11 +175,11 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       ${d.lockedAccess?'<div class="info">'+icon('shield')+(!d.linked?t('Déverrouillage indisponible sur ce poste.'):!d.owner?t('Accès réservé au propriétaire.'):d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
       ${join && d.control && d.password && (!d.lockedAccess || d.lockAllowed)?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
       ${canNotify(d)?'<button class="btn primary wide connect" '+disabled+'>'+icon('bell')+t('Notifier et demander une assistance')+'</button><div class="info">'+t('Le téléphone reste hors ligne tant qu’il ne répond pas à l’annuaire.')+'</div>':''}
-      ${d.android && !d.available && !inactive(d) && !canNotify(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
+      ${d.android && d.state==='offline' && !canNotify(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
       ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),t(clientLabels[d.clientStatus])+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
-      ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):t('Indisponible'))}
+      ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):awaitingKey?t('En attente du téléphone'):t('Indisponible'))}
       ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
       <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>

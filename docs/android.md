@@ -62,6 +62,8 @@ Pour annuler la reprise tout en restant disponible, décocher la case. **Désact
 
 À partir de la version 0.8.5, mettre à jour le contrôleur **et** l’APK pour améliorer la réception écran éteint. Quand le service de réception est actif en arrière-plan, le téléphone envoie sa présence et demande à l’annuaire de différer la réponse de cinq secondes si aucune intervention n’est en attente. La réponse HTTPS déclenche la prochaine interrogation. Le téléphone évite ainsi de dépendre d’un minuteur local suspendu pendant le sommeil du processeur. Un serveur antérieur reste compatible avec le minuteur local.
 
+Après une assistance, un téléphone dont la présence est encore valide reste **En ligne**. La fiche peut afficher brièvement **En attente du téléphone** dans la ligne **Accès**. Le bouton **Se connecter** réapparaît quand le téléphone transmet sa nouvelle clé temporaire. Chaque intervention requiert un nouvel accord.
+
 L’annuaire conserve la limite de vingt secondes sans signe de vie. Si Android suspend le réseau, le téléphone peut encore passer hors ligne. Après un arrêt forcé, rouvrir WeRemote. Si la notification ne revient pas, vérifier les autorisations de notification et les restrictions de démarrage du fabricant. L’économie d’énergie et la veille profonde peuvent retarder ou interrompre la réception.
 
 Le [service de disponibilité](../android/app/src/main/java/pro/weaccess/assist/AvailabilityService.java) reste distinct du service de capture. Depuis Android 14 il utilise le type de service de premier plan `specialUse` pour la réception de demandes sur un annuaire auto-hébergé. Vérifier la déclaration et son acceptation par Google Play avant toute diffusion sur le magasin.

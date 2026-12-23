@@ -124,7 +124,8 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
       WHEN android THEN CASE WHEN ready_until>now() THEN 'online' ELSE 'offline' END
       WHEN last_seen > now()-interval '45 seconds' THEN 'online'
       ELSE 'offline' END, last_seen,expires,
- coalesce(ready_until>now() AND (NOT screen_locked OR ($5 AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
+ coalesce(ready_until>now() AND (NOT android OR android_key IS NOT NULL)
+    AND (NOT screen_locked OR ($5 AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
  coalesce(request_id,''),
  CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,

@@ -647,8 +647,10 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     tab.wait_for_selector('#androidViewer',state='hidden')
     tab.close()
     print('PASS: Firebase acknowledgement is not presence, cancellation leaves the device offline')
-    private=ec.generate_private_key(ec.SECP256R1())
-    pub=private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+    def new_offer():
+        private=ec.generate_private_key(ec.SECP256R1())
+        return private,private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+    private,pub=new_offer()
     def ready():
         return call('POST','/v1/android/ready',client=5,body=pub)
     assert call('POST','/v1/android/ready',client=6,body=pub)[0]==410
@@ -664,16 +666,19 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     assert page.text_content('#phoneReference')=='' and page.text_content('#phoneTenant')==''
     assert 'Téléphone test' in page.text_content('#registeredName')
     page.click('#callPhone')
-    page.wait_for_selector('#androidStatus:has-text("Demande envoyée")')
-    assert page.is_visible('#androidViewer') and page.is_hidden('#deployment')
-    assert page.is_hidden('#androidCode')
-    started=time.monotonic()
-    peer=serialization.load_der_public_key(base64.b64decode(idle_ready()[1]['peer']))
-    assert time.monotonic()-started < 4
+    def accept_request():
+        page.wait_for_selector('#androidStatus:has-text("Demande envoyée")')
+        assert page.is_visible('#androidViewer') and page.is_hidden('#deployment')
+        assert page.is_hidden('#androidCode')
+        started=time.monotonic()
+        peer=serialization.load_der_public_key(base64.b64decode(idle_ready()[1]['peer']))
+        assert time.monotonic()-started < 4
+        digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),peer)).digest()
+        code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
+        proof=hashlib.sha256(b'WeRemote Android v2 '+code).hexdigest()
+        return code,proof
+    code,proof=accept_request()
     print('PASS: idle Android HTTPS pacing, immediate delivery of a pending offer')
-    digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),peer)).digest()
-    code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
-    proof=hashlib.sha256(b'WeRemote Android v2 '+code).hexdigest()
     def phone(index):
         return connect(f'wss://directory.remote.test:{public}/v1/android/assist',
                        sock=socket.create_connection(('127.0.0.1',public)),ssl=clients[index],
@@ -728,6 +733,28 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         print('PASS: Android viewer portrait, landscape, zoom, panning and fullscreen')
         assert len(ws.recv(timeout=3))==25
         assert call('GET','/api/history',admin)[1][0]['active']
+        page.click('#androidEnd')
+    # Hold the next authenticated heartbeat until the console has rendered
+    # the gap after the call. Presence must not offer the previous key.
+    page.wait_for_selector('#androidViewer',state='hidden')
+    page.wait_for_selector('#panel dd:has-text("En attente du téléphone")')
+    assert page.inner_text('#fleet tr.selected .status')=='En ligne'
+    assert not page.locator('#fleet .connect, #panel .connect').count()
+    record=call('GET','/api/devices',admin)[1]['devices'][0]
+    assert record['state']=='online' and not record['available'] and not record.get('androidKey')
+    assert not call('GET','/api/history',admin)[1][0]['active']
+    private,pub=new_offer()
+    assert ready()[0]==200
+    page.click('#refresh')
+    page.click('#fleet tr.selected .connect')
+    code,proof=accept_request()
+    with phone(5) as ws:
+        again=json.loads(ws.recv(timeout=4))
+        assert again['id']!=invitation['id']
+        ws.send('view')
+        page.wait_for_selector('#androidStatus:has-text("En attente de la première image")')
+        assert call('GET','/api/history',admin)[1][0]['active']
+        print('PASS: Android stays online after ending assistance, fresh offer required for next session')
         assert call('POST','/api/devices/'+device+'/revoke',admin)[0]==204
         try:
             ws.recv(timeout=9)
