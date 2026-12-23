@@ -61,8 +61,11 @@ with zipfile.ZipFile(io.BytesIO(play)) as package:
         parser.error("unexpected Play artifact contents")
     bundle = package.read("app-release.aab")
 with zipfile.ZipFile(io.BytesIO(bundle)) as aab:
-    if ("base/manifest/AndroidManifest.xml" not in aab.namelist()
-            or dex_hashes(aab, "base/dex/") != release_dex):
+    play_manifest = aab.read("base/manifest/AndroidManifest.xml")
+    if (b"android.permission.INTERNET" not in play_manifest or
+            b"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in play_manifest):
+        parser.error("unexpected Google Play manifest permissions")
+    if dex_hashes(aab, "base/dex/") != release_dex:
         parser.error("Play bundle code differs from the release APK")
 web = root / "cmd/directory/web"
 previous = json.loads((web / "android.json").read_text())

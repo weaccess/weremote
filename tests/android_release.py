@@ -33,7 +33,9 @@ class AndroidRelease(unittest.TestCase):
             bundle = archive.read("app-release.aab")
         self.assertEqual(sha256(bundle), meta["bundleSha256"])
         with zipfile.ZipFile(io.BytesIO(bundle)) as aab:
-            self.assertIn("base/manifest/AndroidManifest.xml", aab.namelist())
+            permissions = aab.read("base/manifest/AndroidManifest.xml")
+            self.assertIn(b"android.permission.INTERNET", permissions)
+            self.assertNotIn(b"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", permissions)
             self.assertEqual(dex_hashes(aab, "base/dex/"), build["releaseDex"])
 
     def test_apksigner_formats(self):

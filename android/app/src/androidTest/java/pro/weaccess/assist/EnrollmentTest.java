@@ -18,13 +18,17 @@ import static org.junit.Assert.*;
 public class EnrollmentTest {
     @Test public void codeAndCameraPayload() throws Exception {
         String code="WR-ABCD-EFGH-JKLM-NPQR";
-        BitMatrix qr=new QRCodeWriter().encode("WR1|android|directory.local.test:8443|"+code,BarcodeFormat.QR_CODE,320,320);
+        BitMatrix qr=new QRCodeWriter().encode("WR2|android|directory.local.test:8443|weaccess|"+code,BarcodeFormat.QR_CODE,320,320);
         int[] pixels=new int[320*320];
         for (int i=0;i<pixels.length;i++) pixels[i]=qr.get(i%320,i/320)?0xff000000:0xffffffff;
         String raw=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(
             new RGBLuminanceSource(320,320,pixels)))).getText();
         Enrollment parsed=new Enrollment(raw,BuildConfig.DIRECTORY_HOST);
         assertEquals("directory.local.test:8443",parsed.server);
+        assertEquals("weaccess",parsed.organization);
+        assertTrue(parsed.review().contains("Organisation annoncée · weaccess"));
+        assertTrue(parsed.review().contains("https://directory.local.test:8443"));
+        assertFalse(parsed.matchesOrganization("other"));
         assertTrue(DirectoryClient.enrollment(parsed.code));
         assertFalse(DirectoryClient.enrollment("https://example.test/"));
         assertFalse(DirectoryClient.enrollment("WR0000000000000000"));

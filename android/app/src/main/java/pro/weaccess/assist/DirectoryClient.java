@@ -28,7 +28,7 @@ final class DirectoryClient {
     static boolean enrollment(String normalized) {
         return normalized.matches("WR[A-HJ-NP-Z2-9]{16}");
     }
-    static String proof(String code) throws Exception {
+    static String proof(String code) {
         if (!enrollment(code)) throw new IllegalArgumentException();
         return okio.ByteString.encodeUtf8("WeRemote Android enroll v1 "+code).sha256().hex();
     }

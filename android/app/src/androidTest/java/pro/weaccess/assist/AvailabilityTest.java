@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.PatternMatcher;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -40,16 +41,27 @@ public class AvailabilityTest {
     private static boolean protectedForm(SupportActivity activity) {
         return (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)!=0;
     }
-    // Intercept the navigation. This test must never change system battery policy.
+    private static IntentFilter batteryIntent(String action,String packageName) {
+        IntentFilter filter=new IntentFilter(action);
+        filter.addDataScheme("package");
+        filter.addDataSchemeSpecificPart(packageName,PatternMatcher.PATTERN_LITERAL);
+        return filter;
+    }
+    // Intercept both package-specific intents. Never change system battery policy.
     private void checkBatteryAdvice(Instrumentation test,SupportActivity activity) {
-        Instrumentation.ActivityMonitor settings=test.addMonitor(
-            new IntentFilter(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),null,true);
+        String pkg=activity.getPackageName();
+        Instrumentation.ActivityMonitor direct=test.addMonitor(
+            batteryIntent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,pkg),null,true);
+        Instrumentation.ActivityMonitor details=test.addMonitor(
+            batteryIntent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,pkg),null,true);
         try {
             test.runOnMainSync(()->{
                 View tip=activity.findViewById(R.id.battery_tip);
                 View later=activity.findViewById(R.id.battery_later);
                 Button action=activity.findViewById(R.id.battery_settings);
                 assertEquals(View.VISIBLE,action.getVisibility());
+                assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                    activity.checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS));
                 boolean exempt=activity.getSystemService(PowerManager.class)
                     .isIgnoringBatteryOptimizations(activity.getPackageName());
                 if (exempt) {
@@ -65,24 +77,36 @@ public class AvailabilityTest {
                     assertTrue(PhoneDirectory.get(activity).listening());
                     action.performClick();
                     assertEquals(View.VISIBLE,tip.getVisibility());
-                    assertEquals(activity.getString(R.string.battery_open),action.getText().toString());
+                    assertEquals(activity.getString(R.string.battery_request),action.getText().toString());
                 }
-                assertEquals(0,settings.getHits());
+                assertEquals(0,direct.getHits());
+                assertEquals(0,details.getHits());
                 action.performClick();
-                assertEquals(1,settings.getHits());
+                assertEquals(exempt?0:1,direct.getHits());
+                assertEquals(exempt?1:0,details.getHits());
+                // Declining the confirmation must not launch another settings screen.
+                activity.batteryState(exempt);
+                PhoneDirectory.get(activity).render();
+                assertEquals(View.GONE,tip.getVisibility());
+                assertEquals(exempt?0:1,direct.getHits());
+                assertEquals(exempt?1:0,details.getHits());
                 // Simulate the two possible results when returning from Settings.
                 activity.batteryState(true);
                 assertEquals(activity.getString(R.string.battery_exempt),action.getText().toString());
                 assertEquals(View.GONE,tip.getVisibility());
+                action.performClick();
+                assertEquals(exempt?0:1,direct.getHits());
+                assertEquals(exempt?2:1,details.getHits());
                 activity.batteryState(false);
-                assertEquals(activity.getString(exempt?R.string.battery_open:R.string.battery_optimized),action.getText().toString());
+                assertEquals(activity.getString(exempt?R.string.battery_request:R.string.battery_optimized),action.getText().toString());
                 assertEquals(exempt?View.VISIBLE:View.GONE,tip.getVisibility());
                 activity.batteryState(exempt);
                 assertTrue(PhoneDirectory.get(activity).listening());
                 assertFalse(PhoneDirectory.get(activity).resumeAfterBoot());
             });
         } finally {
-            test.removeMonitor(settings);
+            test.removeMonitor(direct);
+            test.removeMonitor(details);
         }
     }
     @Test public void visibleListenerAndLocalConsent() throws Exception {

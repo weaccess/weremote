@@ -181,7 +181,7 @@ public final class SupportActivity extends Activity {
         scan.setMinHeight(dp(122));
         status=text("",16,true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        batteryTip=text(getString(R.string.battery_tip),16,false);
+        batteryTip=text("",16,false);
         batteryTip.setId(R.id.battery_tip);
         batteryTip.setTextColor(0xff415572);
         batterySettings=button("",blue,this::batteryAction);
@@ -211,7 +211,7 @@ public final class SupportActivity extends Activity {
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(301)});
+        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Enrollment.MAX_LENGTH+1)});
         verify=button("Vérifier le code",blue,this::join);
         styleAction(verify,blue,Color.WHITE);
         learn=button("Fonctionnement et confidentialité",blue,()->startActivity(new Intent(this,AboutActivity.class)));
@@ -297,13 +297,22 @@ public final class SupportActivity extends Activity {
         if (offer) getPreferences(MODE_PRIVATE).edit().putBoolean(BATTERY_ADVICE_SEEN,true).apply();
         displayBattery(!batteryExempt && (offer || batteryExpanded));
     }
+    private boolean canRequestBatteryExemption() {
+        return checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            ==PackageManager.PERMISSION_GRANTED;
+    }
     private void displayBattery(boolean expand) {
         batteryExpanded=batteryVisible && expand;
         batteryTip.setVisibility(batteryExpanded?View.VISIBLE:View.GONE);
         batteryLater.setVisibility(batteryTip.getVisibility());
         batterySettings.setVisibility(batteryVisible?View.VISIBLE:View.GONE);
-        batterySettings.setText(batteryExpanded?R.string.battery_open:
-            (batteryExempt?R.string.battery_exempt:R.string.battery_optimized));
+        if (batteryExpanded) {
+            boolean direct=canRequestBatteryExemption();
+            batteryTip.setText(direct?R.string.battery_tip:R.string.battery_manual);
+            batterySettings.setText(direct?R.string.battery_request:R.string.battery_open);
+        } else {
+            batterySettings.setText(batteryExempt?R.string.battery_exempt:R.string.battery_optimized);
+        }
     }
     private void batteryAction() {
         if (Session.active!=null || !directory.listening()) return;
@@ -312,18 +321,23 @@ public final class SupportActivity extends Activity {
             return;
         }
         displayBattery(false);
-        // Only open ordinary system settings. Android and the user decide the policy.
-        Intent details=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            android.net.Uri.fromParts("package",getPackageName(),null));
-        for (Intent intent:new Intent[]{new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),details}) {
+        android.net.Uri app=android.net.Uri.fromParts("package",getPackageName(),null);
+        // Only a local tap can open the system confirmation. A refusal just
+        // returns to onResume(), which reads the actual policy from Android.
+        if (!batteryExempt && canRequestBatteryExemption() &&
+                !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
             try {
-                startActivity(intent);
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,app));
                 return;
             } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
-                // Some manufacturers only expose battery settings in the app details.
+                // Some manufacturers expose only the application's settings page.
             }
         }
-        Toast.makeText(this,"Ouvrez Paramètres → Applications → WeRemote Assistance → Batterie.",Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,app));
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(this,"Ouvrez Paramètres → Applications → WeRemote Assistance → Batterie.",Toast.LENGTH_LONG).show();
+        }
     }
     void offerBackground() {
         new AlertDialog.Builder(this).setTitle("Recevoir les demandes en arrière-plan ?")
@@ -432,9 +446,8 @@ public final class SupportActivity extends Activity {
         }
         code.setText("");
         AlertDialog confirm=new AlertDialog.Builder(this)
-            .setTitle("Vérifiez le serveur")
-            .setMessage("https://"+invitation.server+
-                "\n\nComparez cette adresse avec celle de votre organisation avant d’envoyer la demande de vérification. Aucun écran ne sera partagé.")
+            .setTitle("Vérifiez l’invitation")
+            .setMessage(invitation.review())
             .setNegativeButton("Annuler",null)
             .setPositiveButton("Vérifier",(d,w)->{
                 if (Session.active!=null || directory.linked() || isFinishing()) return;

@@ -3,8 +3,10 @@
     <item type="id" name="battery_tip"/>
     <item type="id" name="battery_settings"/>
     <item type="id" name="battery_later"/>
-    <string name="battery_tip">Désactiver l’optimisation de la batterie pour WeRemote ?\n\nAndroid peut retarder les demandes en veille. Pour limiter ces retards, affichez « Toutes les applications », puis choisissez « WeRemote Assistance » et « Ne pas optimiser » ou « Sans restriction ». Ce choix est facultatif et peut augmenter la consommation de batterie.</string>
-    <string name="battery_open">Ouvrir les réglages</string>
+    <string name="battery_tip">Recevoir les demandes en veille ?\n\nVous pouvez demander à Android de désactiver l’optimisation de la batterie pour WeRemote Assistance. Ce choix est facultatif et peut augmenter la consommation de batterie. Vous pourrez accepter ou refuser dans la fenêtre Android.</string>
+    <string name="battery_request">Demander l’autorisation à Android</string>
+    <string name="battery_manual">Android peut retarder les demandes en veille. Dans la fiche de WeRemote Assistance, ouvrez « Batterie » et choisissez « Sans restriction » ou « Ne pas optimiser ». Ce choix est facultatif et peut augmenter la consommation de batterie.</string>
+    <string name="battery_open">Ouvrir la fiche de WeRemote</string>
     <string name="battery_optimized">Batterie · Optimisation active</string>
     <string name="battery_exempt">Batterie · Optimisation désactivée</string>
     <style name="Assist" parent="android:style/Theme.Material.Light.NoActionBar">
