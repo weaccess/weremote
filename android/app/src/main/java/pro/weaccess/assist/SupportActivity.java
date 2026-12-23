@@ -211,7 +211,7 @@ public final class SupportActivity extends Activity {
         code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(301)});
+        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Enrollment.MAX_LENGTH+1)});
         verify=button("Vérifier le code",blue,this::join);
         styleAction(verify,blue,Color.WHITE);
         learn=button("Fonctionnement et confidentialité",blue,()->startActivity(new Intent(this,AboutActivity.class)));
@@ -446,9 +446,8 @@ public final class SupportActivity extends Activity {
         }
         code.setText("");
         AlertDialog confirm=new AlertDialog.Builder(this)
-            .setTitle("Vérifiez le serveur")
-            .setMessage("https://"+invitation.server+
-                "\n\nComparez cette adresse avec celle de votre organisation avant d’envoyer la demande de vérification. Aucun écran ne sera partagé.")
+            .setTitle("Vérifiez l’invitation")
+            .setMessage(invitation.review())
             .setNegativeButton("Annuler",null)
             .setPositiveButton("Vérifier",(d,w)->{
                 if (Session.active!=null || directory.linked() || isFinishing()) return;

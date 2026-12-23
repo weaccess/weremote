@@ -4,6 +4,10 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.view.WindowManager;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.security.KeyPair;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -170,15 +174,33 @@ final class PhoneDirectory {
         execute(()->transport(invitation.server,true).preview(DirectoryClient.proof(invitation.code)),data->{
             if (owner==null) return;
             String organization=data.getString("organization");
+            if (!invitation.matchesOrganization(organization)) {
+                status("Inscription bloquée. L’organisation de l’annuaire ne correspond pas à l’invitation. Contactez votre support habituel.");
+                return;
+            }
             String operator=data.getString("operator");
+            if (!operator.matches("[!-~]{1,254}")) throw new IllegalArgumentException();
+            String alias=data.optString("alias","");
+            if (alias.length()>128 || alias.matches("(?s).*[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}].*")) alias="";
+            String expires="";
+            if (data.has("expires")) {
+                expires="\nExpiration · "+DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm",java.util.Locale.FRANCE)
+                    .withZone(ZoneId.systemDefault()).format(Instant.parse(data.getString("expires")));
+            }
             status("Vérifiez votre interlocuteur avant de confirmer.");
-            new AlertDialog.Builder(owner)
-                .setTitle("Inscrire ce téléphone dans "+organization+" ?")
-                .setMessage("Serveur · "+invitation.server+"\nInvitation de "+operator+"\n"+data.optString("alias")+
-                    "\n\nL’organisation verra le modèle et la disponibilité de ce téléphone. "+
-                    "Chaque partage exigera votre accord. Vous pouvez retirer le téléphone à tout moment.")
+            AlertDialog confirm=new AlertDialog.Builder(owner)
+                .setTitle("Inscrire ce téléphone ?")
+                .setMessage("Organisation · "+organization+"\nServeur · "+invitation.server+
+                    "\nInvitation de · "+operator+expires+
+                    "\nRéférence · "+invitation.reference(organization)+
+                    (alias.isEmpty()?"":"\nAlias · "+alias)+
+                    "\n\nEn cas de doute, annulez et rappelez votre support au numéro habituel. "+
+                    "L’organisation verra le modèle et la disponibilité de ce téléphone. Chaque partage exigera votre accord.")
                 .setNegativeButton("Annuler",null)
-                .setPositiveButton("Inscrire",(d,w)->enroll(invitation)).show();
+                .setPositiveButton("Inscrire",(d,w)->enroll(invitation)).create();
+            confirm.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            confirm.show();
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         },false);
     }
     private void enroll(Enrollment invitation) {
