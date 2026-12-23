@@ -57,7 +57,10 @@ public class BootTest {
             option.performClick();
             assertTrue(directory.resumeAfterBoot());
         });
+        test.waitForIdleSync();
+        test.runOnMainSync(()->assertTrue("Opt-in lost after reactivation",directory.resumeAfterBoot()));
         waitFor(()->notification(app,24));
+        test.runOnMainSync(()->assertTrue("No active listener",directory.listening()));
         test.runOnMainSync(activity::finishAndRemoveTask);
         waitFor(activity::isDestroyed);
         assertNull(Session.active);

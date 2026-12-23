@@ -158,7 +158,10 @@ jobs:
           grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
           # Cold boot with persisted consent. Do not start the app again after boot.
           adb shell am instrument -w -e class "$boot" -e prepareBoot true "$runner" | tee /tmp/boot-probe.log
-          grep -q 'OK (1 test)' /tmp/boot-probe.log
+          grep -q 'OK (1 test)' /tmp/boot-probe.log || {
+            adb logcat -d -s ActivityManager NotificationService AndroidRuntime | grep -E 'weaccess|FATAL' | tail -50
+            exit 1
+          }
           adb shell sync
           adb emu kill
           wait "$pid" || true
