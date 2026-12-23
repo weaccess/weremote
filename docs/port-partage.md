@@ -1,5 +1,7 @@
 # Pilote HTTPS sur une IPv4
 
+Ce guide décrit le mode **restreint**. Pour préparer le [mode public et les invitations de nouvelles organisations](exploitation.md), commencer par la sauvegarde et le contrôle des licences.
+
 Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) pour partager **TCP 443**. Le navigateur et le poste établissent chacun des connexions sortantes. Aucune redirection de port sur les postes et aucun tunnel SSH pour l’opérateur dans ce mode.
 
 | Entrée DNS de type A | Client | Accès |
@@ -66,15 +68,16 @@ Modifier les paramètres existants sans doublon. **Remplacer 203.0.113.42 par l�
 DIRECTORY_HOST=directory.remote.weaccess.pro
 DIRECTORY_ORIGIN=https://remote.weaccess.pro
 DIRECTORY_RELAY_HOST=relay.remote.weaccess.pro
+DIRECTORY_ACCESS_MODE=restricted
 DIRECTORY_ALLOWED_CIDRS=203.0.113.42/32
 DIRECTORY_LEGACY_HOST=annuaire.weaccess.pro
 DIRECTORY_SIGNUP=invite
 DIRECTORY_TRUST_BROWSER=false
 ```
 
-Pour tester aussi la création d’organisations, enregistrer `remote.weaccess.pro` dans **Cloudflare Turnstile**. Le DNS peut rester chez OVH. Utiliser un widget géré, remplir `DIRECTORY_TURNSTILE_SITE_KEY` et `DIRECTORY_TURNSTILE_SECRET` dans le même fichier puis remplacer `DIRECTORY_SIGNUP=invite` par `DIRECTORY_SIGNUP=open`. Le serveur refuse le démarrage en HTTPS si l’inscription libre est activée sans les deux clés. La vérification contrôle le nom du site et l’action `signup`. Le filtrage IP reste actif. Tester d’abord sur invitation.
+Pour tester la création libre d’organisations, enregistrer `remote.weaccess.pro` dans **Cloudflare Turnstile**. Le DNS peut rester chez OVH. Utiliser un widget géré, remplir `DIRECTORY_TURNSTILE_SITE_KEY` et `DIRECTORY_TURNSTILE_SECRET` dans le même fichier puis remplacer `DIRECTORY_SIGNUP=invite` par `DIRECTORY_SIGNUP=open`. Le serveur refuse le démarrage en HTTPS si l’inscription libre est activée sans les deux clés. La vérification contrôle le nom du site et l’action `signup`. Le filtrage IP reste actif. Tester d’abord sur invitation.
 
-Omettre `DIRECTORY_LEGACY_HOST` si aucun poste n’utilise l’ancien nom. Pour une nouvelle inscription, le client Windows préremplit `directory.remote.weaccess.pro`. Ce champ reste modifiable. L’alias permet de garder les profils existants. Il ne modifie pas l’adresse enregistrée sur Windows.
+Omettre `DIRECTORY_LEGACY_HOST` si aucun poste n’utilise l’ancien nom. Pour une nouvelle inscription Windows, le code WR2 configure l’adresse en lecture seule. L’alias permet de garder les profils existants. Il ne modifie pas l’adresse enregistrée sur Windows.
 
 `DIRECTORY_RELAY_HOST` active le port partagé. Le port public vaut 443 par défaut. Sans `DIRECTORY_TLS_DIR`, le contrôleur accepte les conditions de Let's Encrypt et demande un certificat par nom à la première connexion. Seul le défi TLS-ALPN-01 échappe au filtrage IP de la console et du relais. Le pare-feu doit laisser parvenir ce défi au contrôleur. Avec `DIRECTORY_TLS_DIR`, fournir une chaîne PEM `server.crt` couvrant **tous** les noms utilisés et la clé `server.key`. Le joker `*.weaccess.pro` ne couvre pas `relay.remote.weaccess.pro` ni `directory.remote.weaccess.pro`.
 

@@ -70,6 +70,8 @@ func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
 	u := usage{Limit: min(cfg.tenant, cfg.server), Status: "default", Revision: p.LicenseRevision, CanImport: len(cfg.public) > 0 && p.Role == "admin"}
 	u.PerUser = min(cfg.user, u.Limit)
 	if p.License == "" && p.LicenseRevision == 0 && !cfg.required {
+		// One shared free seat, irrespective of operator, site or platform.
+		u.Limit, u.PerUser = 1, 1
 		return u
 	}
 	t, err := license.Verify(cfg.public, p.License, p.Tenant, cfg.origin, now)
@@ -91,6 +93,24 @@ func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
 	u.Reason = "quota_license"
 	u.Limit, u.PerUser = 0, 0
 	return u
+}
+
+// Only a valid license for this particular organization and origin unlocks
+// additional users. The owner keeps access to renew a license.
+func (cfg sessionLimits) teamEnabled(p principal) bool {
+	return cfg.entitlement(p, time.Now()).Status == "licensed"
+}
+
+func (d directory) teamInTransaction(tx *sql.Tx, tenant string) error {
+	var p principal
+	err := tx.QueryRow("SELECT slug,session_license,license_revision FROM tenants WHERE slug=$1 FOR UPDATE", tenant).Scan(&p.Tenant, &p.License, &p.LicenseRevision)
+	if err != nil {
+		return err
+	}
+	if !d.limits.teamEnabled(p) {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 // All channels share a single atomic admission decision. No IP, organization
@@ -181,12 +201,15 @@ func (d directory) admit(ctx context.Context, id string, token []byte, resume bo
 		return nil, "unavailable"
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `SELECT a.id,t.slug,t.session_license,t.license_revision FROM tenants t
+	err = tx.QueryRowContext(ctx, `SELECT a.id,a.owner,t.slug,t.session_license,t.license_revision FROM tenants t
     JOIN admins a ON a.tenant=t.slug JOIN console_sessions s ON s.admin_id=a.id
     WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled FOR SHARE OF t,s,a`, token).
-		Scan(&p.ID, &p.Tenant, &p.License, &p.LicenseRevision)
+		Scan(&p.ID, &p.Owner, &p.Tenant, &p.License, &p.LicenseRevision)
 	if err != nil {
 		return nil, "unavailable"
+	}
+	if !p.Owner && !d.limits.teamEnabled(p) {
+		return nil, "quota_license"
 	}
 	return d.pilot.seats.reserve(d.limits, p, id, token, resume)
 }
@@ -241,4 +264,47 @@ func (d directory) activateLicense(w http.ResponseWriter, r *http.Request, tenan
 		return
 	}
 	w.WriteHeader(204)
+}
+
+// A controller upgrade must not leave secondary session cookies from the
+// previous free plan usable (including old Android download grants).
+// Run before accepting requests. Never delete an account or revoke a device.
+func (d directory) retireTeamSessions() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT slug,session_license,license_revision FROM tenants t WHERE
+ EXISTS(SELECT 1 FROM admins a WHERE a.tenant=t.slug AND NOT a.owner AND NOT a.disabled) FOR SHARE`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var blocked []string
+	for rows.Next() {
+		var p principal
+		if err := rows.Scan(&p.Tenant, &p.License, &p.LicenseRevision); err != nil {
+			return err
+		}
+		if !d.limits.teamEnabled(p) {
+			blocked = append(blocked, p.Tenant)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, tenant := range blocked {
+		for _, q := range []string{
+			"DELETE FROM console_sessions WHERE admin_id IN (SELECT id FROM admins WHERE tenant=$1 AND NOT owner)",
+			"DELETE FROM trusted_browsers WHERE admin_id IN (SELECT id FROM admins WHERE tenant=$1 AND NOT owner)",
+		} {
+			if _, err := tx.ExecContext(ctx, q, tenant); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }

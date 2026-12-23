@@ -1,0 +1,11 @@
+[Unit]
+Description=WeRemote · Supervision
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+Unit=weremote-ops@watch.service
+
+[Install]
+WantedBy=timers.target

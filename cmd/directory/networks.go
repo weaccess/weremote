@@ -78,7 +78,8 @@ func (d directory) networkRejected(w http.ResponseWriter, r *http.Request, id st
 // invitation details. During session creation the shared tenant lock excludes
 // a concurrent policy change until the session is visible for revocation.
 func (d directory) networkCheck(w http.ResponseWriter, r *http.Request, tx *sql.Tx, tenant, id string) bool {
-	const query = `SELECT console_networks FROM tenants
+	const query = `SELECT console_networks,slug,session_license,license_revision,
+ EXISTS(SELECT 1 FROM admins a WHERE a.id=$2 AND a.tenant=tenants.slug AND a.owner AND NOT a.disabled) FROM tenants
  WHERE slug=COALESCE(NULLIF($1,''),(SELECT tenant FROM admins WHERE id=$2 AND NOT disabled))`
 	var row *sql.Row
 	if tx == nil {
@@ -87,12 +88,20 @@ func (d directory) networkCheck(w http.ResponseWriter, r *http.Request, tx *sql.
 		row = tx.QueryRowContext(r.Context(), query+" FOR SHARE", tenant, id)
 	}
 	var networks pq.StringArray
-	err := row.Scan(&networks)
+	var p principal
+	err := row.Scan(&networks, &p.Tenant, &p.License, &p.LicenseRevision, &p.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(401)
 		return false
 	}
 	if internal(w, err) {
+		return false
+	}
+	// All password, passkey and second-factor flows pass here. Recheck
+	// under the tenant lock immediately before creating a browser session.
+	if id != "" && !p.Owner && !d.limits.teamEnabled(p) {
+		w.Header().Set("X-WeRemote-Denied", "license")
+		w.WriteHeader(http.StatusForbidden)
 		return false
 	}
 	if networkAllows(networks, peerIP(r)) {

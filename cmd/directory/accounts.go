@@ -63,6 +63,10 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		if internal(w, err) {
 			return
 		}
+		if !p.Owner && !d.limits.teamEnabled(p) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if !networkAllows(p.Networks, peerIP(r)) {
 			d.networkRejected(w, r, p.ID, 401)
 			return
@@ -137,13 +141,41 @@ func (d directory) team(w http.ResponseWriter, r *http.Request, tenant string) {
 	}
 }
 
+func (d directory) canInviteOrg(p principal) bool {
+	return p.Owner && p.VerifiedEmail && p.ID != "" && p.ID == d.accounts.registrar && !d.accounts.policy.Signup
+}
+
 func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string) {
 	p := current(r)
 	if !p.Owner || !p.Recent {
 		w.WriteHeader(403)
 		return
 	}
+	if r.PathValue("action") == "organization" {
+		if !d.canInviteOrg(p) {
+			w.WriteHeader(403)
+			return
+		}
+		s, ok := readSignIn(w, r)
+		if !ok {
+			return
+		}
+		if !validEmail(s.Email) || !slugRE.MatchString(s.Tenant) {
+			w.WriteHeader(400)
+			return
+		}
+		if !d.accounts.allow("organization-invites:"+p.ID, 10) {
+			w.WriteHeader(429)
+			return
+		}
+		d.issueLink(w, r, emailLink{Email: s.Email, Tenant: s.Tenant, Purpose: "create", Role: "admin", AdminID: p.ID}, s.Language == "en")
+		return
+	}
 	if r.PathValue("action") == "invite" {
+		if !d.limits.teamEnabled(p) {
+			rejectLimit(w, "quota_members")
+			return
+		}
 		s, ok := readSignIn(w, r)
 		if !ok {
 			return
@@ -226,6 +258,9 @@ func (d directory) manage(w http.ResponseWriter, r *http.Request, tenant string)
 			return
 		}
 	case "reset":
+		if _, err = tx.Exec("DELETE FROM email_links WHERE purpose='create' AND admin_id=$1", p.ID); internal(w, err) {
+			return
+		}
 		if _, err = tx.Exec("DELETE FROM trusted_browsers WHERE admin_id IN (SELECT id FROM admins WHERE tenant=$1)", tenant); internal(w, err) {
 			return
 		}

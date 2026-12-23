@@ -322,12 +322,23 @@
     <option value="admin">Administrateur</option><option value="technician">Technicien</option>
    </select>
   </div>
+  <p id="memberLimit" class="note" hidden>Seul le propriétaire peut se connecter. Activez une licence pour inviter ou réactiver des utilisateurs.</p>
   <p id="memberStatus" role="status"></p>
   <div class="memberGrid">
    <div class="urow ulabel"><span>Utilisateur</span><span>Rôle</span><span class="userScope">Site et groupe</span><span class="mfa">Double authentification</span><span>Statut</span></div>
    <div id="members"></div>
   </div>
   <div class="spread settingsFoot"><span id="memberSummary"></span><span class="flex"><span data-i="shield"></span>Gestion réservée au propriétaire</span></div>
+  <details class="settingsCard" id="orgInvitation" hidden>
+   <summary>Inviter une nouvelle organisation</summary>
+   <form id="orgInviteForm" class="stack">
+    <small>Le destinataire deviendra propriétaire d’un parc indépendant. Le lien expire après 30 minutes.</small>
+    <label>Identifiant de l’organisation<input id="inviteOrgSlug" required maxlength="63" autocapitalize="off" spellcheck="false" pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{0,62}" placeholder="mon-entreprise"></label>
+    <label>Adresse e-mail du propriétaire<input id="inviteOrgEmail" type="email" autocomplete="off" required maxlength="254"></label>
+    <button class="btn primary" id="sendOrgInvite">Envoyer l’invitation</button>
+    <small role="status" id="orgInviteStatus"></small>
+   </form>
+  </details>
  </section>
  <section id="networks" role="tabpanel" aria-labelledby="networkAccess" hidden>
   <form id="networkForm" class="settingsColumns">
@@ -365,6 +376,7 @@
      <div><h3>Organisation</h3><strong id="licenseTotal"></strong><progress id="totalUsage" aria-label="Sessions de l’organisation"></progress><small id="totalRemaining"></small></div>
      <div><h3>Mes sessions</h3><strong id="licenseMine"></strong><progress id="myUsage" aria-label="Mes sessions"></progress><small id="myRemaining"></small></div>
     </div>
+    <p id="freeLimits" class="note" hidden>Offre gratuite · 1 utilisateur et 1 intervention simultanée par organisation.</p>
     <p id="licenseReason" role="status"></p>
     <small class="note">Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.</small>
     <div class="settingsActions"><button class="authLink" id="showSessions"><span data-i="activity"></span>Voir les sessions actives</button></div>

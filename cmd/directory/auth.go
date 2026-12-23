@@ -41,6 +41,7 @@ type ceremony struct {
 }
 type authService struct {
 	policy     registrationPolicy
+	registrar  string // existing verified owner ID, never returned by /api/options
 	origin     *url.URL
 	box        cipher.AEAD
 	web        *wa.WebAuthn
@@ -403,7 +404,7 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(429)
 		return
 	}
-	owner, err := consumeSignup(tx, &c)
+	owner, err := d.consumeSignup(tx, &c)
 	if err == nil && c.purpose != "create" && !d.networkCheck(w, r, tx, c.tenant, "") {
 		return
 	}
@@ -434,7 +435,7 @@ func (d directory) verifyPassword(w http.ResponseWriter, r *http.Request, s sign
 		w.WriteHeader(401)
 		return "", nil, false
 	}
-	if !d.allowPassword(w, r, key) {
+	if !d.allowPublicPassword(w, r, s.Captcha) || !d.allowPassword(w, r, key) {
 		return "", nil, false
 	}
 	var id string

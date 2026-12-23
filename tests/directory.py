@@ -46,7 +46,7 @@ def certificate(folder, label):
     return cert, key
 
 
-def accounts_ui(browser,origin,mail,sql):
+def accounts_ui(browser,origin,mail,sql,issue):
     context=browser.new_context(locale='en-US')
     page=context.new_page()
     page.set_default_timeout(6500)
@@ -104,6 +104,12 @@ def accounts_ui(browser,origin,mail,sql):
     assert 'License required' in page.inner_text('#licenseState')
     assert page.inner_text('#licenseTotal')=='0 / 0' and page.is_enabled('#licenseToken')
     assert 'A valid license' in page.inner_text('#licenseReason')
+    page.click('#licenseDialog [data-close]')
+    assert page.is_hidden('#inviteUser')
+    page.click('#activateLicense')
+    page.fill('#licenseToken',issue('example'))
+    page.click('#licenseSubmit')
+    page.wait_for_selector('#licenseState:has-text("Active license")')
     page.click('#licenseDialog [data-close]')
     print('PASS: new account can access English activation panel under mandatory licensing')
     page.click('#account')
@@ -947,6 +953,10 @@ def check(folder, compose, env, offline):
     sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
     assert enroll(prior,4)==201 and presence(4)==204
     a,b=signup('alpha',invitation=bootstrap),signup('bravo')
+    assert auth('team/invite',a,email='second@alpha.example',role='admin')[0]==409
+    free=call('GET','/api/devices',a)[1]['capacity']
+    assert free['status']=='default' and free['limit']==free['perUser']==1
+    assert activate(a,issue('alpha'))==204
     assert auth('team/invite',a,email='owner@mailinator.com',role='admin')[0]==422
     # Previously sent invitations must also be blocked after a list update.
     dormant=secrets.token_hex(32)
@@ -987,6 +997,18 @@ def check(folder, compose, env, offline):
     notice=mail(address('alpha'),notice=True)
     assert 'support@alpha.example' in notice and 'Administrateur' in notice and 'UTC' in notice
     print('PASS: verified owner receives a creation notice after signup despite a transient SMTP failure')
+    # A license change while accepting an invitation must invalidate the flow.
+    pending_link=join_token(a,'alpha','late')
+    setup=auth('setup',token_value=pending_link)[1]
+    sql("UPDATE tenants SET session_license='',license_revision=0 WHERE slug='alpha'")
+    assert auth('setup',token_value=pending_link)[0]==403
+    assert auth('signup',flow=setup['flow'],name='Late',password=secret_login,factor='email')[0]==409
+    assert call('GET','/api/devices',teammate)[0]==401
+    assert auth('login',email=address('alpha','support'),password=secret_login)[0]==403
+    assert call('GET','/api/devices',a)[0]==200
+    assert activate(a,issue('alpha'))==204
+    assert auth('team/cancel',a,email=address('alpha','late'))[0]==204
+    print('PASS: one free owner, pending team activation, old session and new login blocked, license restored')
     assert auth('setup',token_value=join)[0]==403
     assert auth('team/invite',teammate)[0]==403
     networks='/api/console-networks'
@@ -1326,9 +1348,13 @@ def check(folder, compose, env, offline):
         if os.getenv('WEREMOTE_SHARED_TEST'):
             phones=signup('phones')
             shared=True
-            if os.getenv('WEREMOTE_SHARED_TEST') == '443':
-                public = 443
+            # A fixed lab port avoids colliding with ephemeral TCP clients during restarts.
+            test_port=os.getenv('WEREMOTE_SHARED_TEST','')
+            if test_port.isdecimal() and 443<=int(test_port)<=65535:
+                public=int(test_port)
             origin = 'https://console.test' if public == 443 else f'https://console.test:{public}'
+            # Reissue the fixture's license for the new HTTPS origin before restart.
+            sql("UPDATE tenants SET session_license='%s' WHERE slug='alpha'" % issue('alpha'))
             env.update(DIRECTORY_ORIGIN=origin,DIRECTORY_HOST='directory.remote.test',DIRECTORY_LEGACY_HOST='legacy.test',
                        DIRECTORY_RELAY_HOST='relay.remote.test',DIRECTORY_ALLOWED_CIDRS='172.16.0.0/12,127.0.0.0/8,192.168.0.0/16,10.0.0.0/8',
                        DIRECTORY_PORT=str(public),DIRECTORY_SIGNUP='invite')
@@ -1350,7 +1376,44 @@ def check(folder, compose, env, offline):
             subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
             subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
             launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
-            env['DIRECTORY_ALLOWED_CIDRS']=allowed
+            if os.getenv('WEREMOTE_PUBLIC_TEST'):
+                env.update(DIRECTORY_ACCESS_MODE='public', DIRECTORY_ALLOWED_CIDRS='', DIRECTORY_TRUST_BROWSER='false',
+                           DIRECTORY_SIGNUP='open', DIRECTORY_TURNSTILE_SITE_KEY='test-site', DIRECTORY_TURNSTILE_SECRET='test-secret')
+                compose('up','--no-build','--wait','-d','weremote')
+                options=call('GET','/api/options')[1]
+                assert options['signup'] and not options['trust'] and 'test-secret' not in str(options)
+                assert auth('request',tenant='denied',email='invitesonly@example.org')[0]==403
+                assert call('GET','/metrics')[0]==404 and call('GET','/health')[0]==404
+                assert call('GET','/api/devices')[0]==401
+                assert call('POST','/api/auth/migrate')[0]==404
+                stats=json.loads(compose('exec','-T','weremote','/directory','metrics'))
+                assert stats['access']=='public' and stats['tenants']>=2 and stats['devices']>0
+                assert stats['rx_bytes']>0 and stats['tx_bytes']>0
+                assert auth('team/organization',a,tenant='test',email=address('test'))[0]==403
+                print('PASS: public HTTPS, private metrics, no anonymous devices, open signup requires proof')
+                wrong=dict(email='unknown@new.example',password='wrong')
+                for _ in range(3):
+                    assert auth('login',**wrong)[0]==401
+                status,headers=auth('login',**wrong)
+                assert status==429 and 'Retry-After' in headers
+                time.sleep(1.1)
+                status,headers=auth('login',**wrong)
+                assert status==403 and headers.get('X-WeRemote-Challenge')=='login'
+                verify=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'),**launch)
+                check=verify.new_page(locale='en-US')
+                check.route('https://challenges.cloudflare.com/**',lambda route:route.fulfill(content_type='application/javascript',
+                    body='window.turnstile={render:(selector,cfg)=>{document.querySelector(selector).textContent=cfg.action}}'))
+                check.goto(origin)
+                check.fill('#loginName',wrong['email'])
+                check.fill('#loginPassword',wrong['password'])
+                check.click('#signin button')
+                check.wait_for_selector('#check:has-text("login")',timeout=6000)
+                assert check.locator('input').count()==0 and check.url==origin+'/verification'
+                verify.close()
+                print('PASS: progressive cooldown and isolated browser login challenge with simulated Turnstile')
+                env.update(DIRECTORY_SIGNUP='invite',DIRECTORY_SIGNUP_INVITER=address('alpha'),DIRECTORY_TURNSTILE_SITE_KEY='',DIRECTORY_TURNSTILE_SECRET='')
+            else:
+                env['DIRECTORY_ALLOWED_CIDRS']=allowed
             compose('up','--no-build','--wait','-d','weremote')
             assert call('GET','/api/options')[1]['signup'] is False
             assert auth('request',tenant='denied',email='invitesonly@example.org')[0]==403
@@ -1385,12 +1448,28 @@ def check(folder, compose, env, offline):
         page.select_option('#language','auto')
         assert page.get_attribute('html','lang')=='fr' and page.get_attribute('#theme','title')=='Mode sombre'
         print('PASS: icon-only theme controls and live language selection')
-        signed=issue('alpha')
+        signed=issue('alpha',2)
         assert activate(a,issue('bravo'))==400
         assert any(e['event']=='license_rejected' for e in call('GET','/api/security',a)[1])
         page.click('#settings')
+        if shared and os.getenv('WEREMOTE_PUBLIC_TEST'):
+            assert auth('team/organization',new_b,tenant='charlie',email=address('charlie'))[0]==403
+            assert auth('team/organization',a,tenant='charlie',email='test@mailinator.com')[0]==422
+            page.click('#orgInvitation summary')
+            page.fill('#inviteOrgSlug','charlie')
+            page.fill('#inviteOrgEmail',address('charlie'))
+            page.click('#sendOrgInvite')
+            page.wait_for_selector('#orgInviteStatus:has-text("Invitation envoyée")')
+            invited=signup('charlie',invitation=mail(address('charlie')))
+            data=call('GET','/api/devices',invited)[1]
+            assert data['tenant']=='charlie' and data['account']['owner'] and data['devices']==[]
+            assert not data['account']['canInviteOrg'] and data['capacity']['limit']==1
+            assert auth('team/invite',invited,email='extra@charlie.example',role='admin')[0]==409
+            assert any(e['event']=='organization_invite' for e in call('GET','/api/security',a)[1])
+            print('PASS: scoped operator invitation, separate free organization, single-use link and verified owner')
         page.click('#licenseButton')
-        assert page.inner_text('#licenseTotal')=='0 / 10' and page.inner_text('#licenseMine')=='0 / 3'
+        assert page.inner_text('#licenseTotal')=='0 / 1' and page.inner_text('#licenseMine')=='0 / 1'
+        assert page.inner_text('#licenseState')=='Licence active'
         assert not page.locator('#licensePanel a[target="_blank"]').count()
         assert page.inner_text('#licensePanel #activateLicense')=='Ajouter une licence'
         # An admin still sees setup instructions when the issuer key is absent.
@@ -1419,10 +1498,19 @@ def check(folder, compose, env, offline):
             page.screenshot(path='.build/license.png')
         page.click('#licenseDialog [data-close]')
         assert activate(a,signed)==409
-        assert activate(a,issue('alpha',2))==204 and activate(a,signed)==409
+        assert activate(a,issue('alpha',3))==204 and activate(a,signed)==409
         listing=call('GET','/api/devices',a)[1]
-        assert listing['capacity']['revision']==2 and 'wr1.' not in json.dumps(listing)
+        assert listing['capacity']['revision']==3 and 'wr1.' not in json.dumps(listing)
         assert call('GET','/api/devices',new_b)[1]['capacity']['status']=='default'
+        free_page=browser.new_page(locale='fr-FR')
+        free_page.context.add_cookies([dict(name='__Host-weremote',value=new_b,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
+        free_page.goto(origin)
+        free_page.click('#settings',timeout=6500)
+        free_page.wait_for_selector('#memberLimit:visible',timeout=4000)
+        assert not free_page.is_visible('#inviteUser')
+        free_page.click('#licenseButton')
+        assert free_page.inner_text('#licenseState')=='Licence gratuite' and free_page.is_visible('#freeLimits')
+        free_page.close()
         assert any(e['event']=='license_activated' for e in call('GET','/api/security',a)[1])
         print('PASS: offline license, account permissions, organization isolation, UI import, renewal and rollback rejection')
         page.click('#networkAccess')
@@ -1856,7 +1944,7 @@ def check(folder, compose, env, offline):
     public, private = (int(compose('port','weremote',port).split(':')[-1]) for port in ('8443','8080'))
     assert any(d['alias']=='Accueil' and d['site']=='Lyon' for d in devices(a))
     licensed=call('GET','/api/devices',a)[1]['capacity']
-    assert licensed['revision']==2 and licensed['status']=='licensed' and licensed['used']==0
+    assert licensed['revision']==3 and licensed['status']=='licensed' and licensed['used']==0
     unlicensed=call('GET','/api/devices',new_b)[1]['capacity']
     assert unlicensed['status']=='required' and unlicensed['limit']==0
     status,headers=call('POST','/api/devices/'+bravo[0]['id']+'/control',new_b)
@@ -1888,7 +1976,7 @@ def check(folder, compose, env, offline):
         # Keep browser account journeys in their own rate-limit window.
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
-            accounts_ui(browser,origin,mail,sql)
+            accounts_ui(browser,origin,mail,sql,issue)
             browser.close()
     notices=[]
     for file in (folder/'mail').iterdir():

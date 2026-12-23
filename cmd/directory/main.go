@@ -17,6 +17,10 @@ func server(addr string, h http.Handler) *http.Server {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "metrics" {
+		readMetrics()
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "firebase-check" {
 		if err := checkFirebase(); err != nil {
 			log.Fatal(err)
@@ -38,10 +42,16 @@ func main() {
 		log.Fatal("invalid database configuration")
 	}
 	defer db.Close()
+	if len(os.Args) == 2 && os.Args[1] == "verify-restore" {
+		if err := verifyRestore(db); err != nil {
+			log.Fatalf("restauration refusée (%T)", err)
+		}
+		return
+	}
 	db.SetMaxOpenConns(12)
 	d := directory{db: db, pilot: &controlSlot{}}
 	if len(os.Args) != 1 {
-		log.Fatal("usage: directory [health|firebase-check]")
+		log.Fatal("usage: directory [health|firebase-check|metrics|verify-restore]")
 	}
 	d.accounts, err = newAuth(os.Getenv("DIRECTORY_ORIGIN"), os.Getenv("DIRECTORY_AUTH_KEY"))
 	if err != nil {
@@ -63,6 +73,15 @@ func main() {
 	}
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatalf("initialisation PostgreSQL impossible (%T)", err)
+	}
+	// Only an existing verified owner can issue new organization invitations.
+	// Resolve the identity once, before accepting requests. Never grant this
+	// permission to an account registering later with a matching name.
+	if address := os.Getenv("DIRECTORY_SIGNUP_INVITER"); address != "" && !d.accounts.policy.Signup {
+		if d.accounts.origin.Scheme != "https" || !validEmail(address) ||
+			db.QueryRow("SELECT id FROM admins WHERE email=$1 AND owner AND NOT disabled", address).Scan(&d.accounts.registrar) != nil {
+			log.Fatal("DIRECTORY_SIGNUP_INVITER requires HTTPS and an existing verified owner")
+		}
 	}
 	// Detect a replaced or lost encryption key before accepting new accounts.
 	var id string
@@ -127,6 +146,10 @@ func main() {
 			config.Certificates = []tls.Certificate{cert}
 		}
 	}
+	if err := d.retireTeamSessions(); err != nil {
+		log.Fatalf("contrôle des sessions secondaires impossible (%T)", err)
+	}
+	go d.serveMetrics()
 	if d.accounts.mail != nil {
 		go d.sendNotices()
 	}

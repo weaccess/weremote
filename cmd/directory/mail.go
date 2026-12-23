@@ -108,7 +108,12 @@ func (m *mailer) send(to, tenant, purpose, link string, english bool) error {
 	return m.deliver(to, subject, body)
 }
 
-func (m *mailer) deliver(to, subject, body string) error {
+func (m *mailer) deliver(to, subject, body string) (failure error) {
+	defer func() {
+		if failure != nil {
+			serviceCounters.smtp.Add(1)
+		}
+	}()
 	if !validEmail(to) {
 		return errors.New("invalid recipient")
 	}

@@ -382,7 +382,7 @@ async function refresh() {
   $('clientVersion').textContent='TailRemote '+data.windows.version+' · WeRemote '+data.windows.revision.slice(0,8);
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
-  account.show(data.account,data.tenant);
+  account.show(data.account,data.tenant,data.capacity);
   settings.show(data);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;

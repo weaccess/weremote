@@ -2,6 +2,14 @@
 
 Dans la console, ouvrir **Administration → Paramètres → Licences**. Les compteurs indiquent les places occupées et les plafonds effectifs de l’organisation et du compte. Chaque onglet conserve sa propre intervention. Un appareil déjà en cours de partage conserve ses règles d’accès.
 
+## Offre gratuite
+
+**Un utilisateur et une intervention simultanée par organisation.** Le propriétaire utilise cette place de compte. Windows, Android et les différents navigateurs partagent la même place d’intervention. Le nombre d’appareils inscrits ne change pas.
+
+- Sans licence, le contrôleur refuse les nouvelles invitations de membres, leur activation et les connexions secondaires, y compris par passkey. Les sessions secondaires et les navigateurs de confiance correspondants sont retirés au redémarrage. Les fiches, les comptes et les historiques restent en base.
+- Une licence valide rétablit l’accès des comptes encore actifs et permet d’inviter des membres. Les conditions signées limitent les interventions simultanées. Elles ne fixent actuellement aucun plafond de comptes pour les équipes sous licence.
+- Avant la mise à jour, lancer [le diagnostic](exploitation.md) et vérifier que chaque propriétaire peut se connecter. Une invitation à créer une organisation indépendante ne consomme aucune place dans l’organisation de l’émetteur.
+
 ## Décompte
 
 - Un partage Windows ou Android occupe une place dès que le contrôleur accepte la connexion de l’appareil après autorisation. La consultation de l’annuaire, une invitation en attente et un test d’accord ne consomment aucune place.
@@ -11,7 +19,7 @@ Dans la console, ouvrir **Administration → Paramètres → Licences**. Les com
 
 ## Configuration du contrôleur
 
-La mise à jour conserve les organisations existantes sans exiger de licence. Ces réglages facultatifs dans `.env.directory` indiquent les valeurs par défaut.
+Ces réglages facultatifs dans `.env.directory` définissent les plafonds techniques. Les augmenter ne relève pas la limite gratuite.
 
 ```dotenv
 DIRECTORY_MAX_SESSIONS=50
@@ -64,12 +72,12 @@ Transmettre le contenu de `weaccess.wrlicense` à l’administrateur concerné. 
 
 ### 3. Activer dans la console
 
-Dans les cinq minutes qui suivent une connexion par mot de passe et code temporaire ou de secours, le propriétaire ou un administrateur ouvre **Administration → Paramètres → Licences**. Dans la carte **Licence de l’organisation**, choisir **Ajouter une licence**. Sélectionner le fichier `.wrlicense` ou coller le jeton signé, puis choisir **Activer la licence**. Le navigateur lit le fichier localement. Seul le jeton est transmis au contrôleur lors de la confirmation. Les changements s’appliquent aux nouvelles interventions sans redémarrage. Vérifier le plafond et l’échéance affichés ainsi que le journal de sécurité.
+Dans les cinq minutes qui suivent une connexion par mot de passe et code temporaire ou de secours, le propriétaire, ou un administrateur si une licence est déjà active, ouvre **Administration → Paramètres → Licences**. Dans la carte **Licence de l’organisation**, choisir **Ajouter une licence**. Sélectionner le fichier `.wrlicense` ou coller le jeton signé, puis choisir **Activer la licence**. Le navigateur lit le fichier localement. Seul le jeton est transmis au contrôleur lors de la confirmation. Les changements s’appliquent aux nouvelles interventions sans redémarrage. Vérifier le plafond et l’échéance affichés ainsi que le journal de sécurité.
 
 Si la console indique que la clé publique est absente, suivre l’étape 1 avant de reprendre l’import. Les techniciens peuvent uniquement consulter les plafonds.
 
-- En mode facultatif, seules les organisations qui n’ont jamais activé de licence utilisent les limites par défaut. Une licence expirée, invalide ou dont la clé publique manque bloque les nouveaux partages de cette organisation. Une réduction du plafond ou une expiration laisse les interventions actives se terminer.
-- Une fois toutes les organisations équipées, `DIRECTORY_LICENSE_REQUIRED=true` impose une licence dès la première intervention. Relancer le contrôleur après ce changement. Les administrateurs conservent l’accès à la console pour importer une licence.
+- En mode facultatif, seules les organisations qui n’ont jamais activé de licence bénéficient de l’offre gratuite. Une licence expirée, invalide ou dont la clé publique manque bloque les nouveaux partages de cette organisation. Une réduction du plafond ou une expiration laisse les interventions actives se terminer.
+- Une fois toutes les organisations équipées, `DIRECTORY_LICENSE_REQUIRED=true` impose une licence dès la première intervention. Relancer le contrôleur après ce changement. Le propriétaire conserve l’accès à la console pour importer une licence.
 - En cas de changement de domaine ou de rotation de clé, préparer des licences de révision supérieure pour les organisations concernées. Prévoir une fenêtre de maintenance et conserver les sauvegardes de la base et de la configuration.
 
 Sur site, l’exploitant qui contrôle le serveur, son horloge, son code et la clé publique reste une autorité de confiance. La signature protège les conditions d’usage contre les modifications depuis la console. Une restauration de base peut rétablir une ancienne révision.

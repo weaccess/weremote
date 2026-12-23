@@ -1,0 +1,14 @@
+[Unit]
+Description=WeRemote · %i
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=codex
+WorkingDirectory=/srv/weremote
+ExecStart=/srv/weremote/directory.sh %i
+UMask=0077
+TimeoutStartSec=3h
+PrivateTmp=yes
+NoNewPrivileges=yes
