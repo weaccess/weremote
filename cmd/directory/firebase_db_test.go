@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -48,14 +49,19 @@ func TestFirebaseDirectory(t *testing.T) {
 		})}
 	id := randomHex(16)
 	p := principal{Tenant: "alpha", Role: "admin", Login: "admin@alpha.example", ID: "admin", VerifiedEmail: true}
-	priv, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
+	newKey := func() []byte {
+		t.Helper()
+		priv, err := ecdh.P256().GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := x509.MarshalPKIXPublicKey(priv.PublicKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key
 	}
-	key, err := x509.MarshalPKIXPublicKey(priv.PublicKey())
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := newKey()
 	route := randomHex(16) + "." + randomHex(64)
 	phone := func(action string) *http.Request {
 		r := httptest.NewRequest("POST", "https://"+cloudAgent+"/v1/android/"+action, bytes.NewReader(key))
@@ -79,7 +85,8 @@ func TestFirebaseDirectory(t *testing.T) {
 			t.Fatal("missing Firebase parameters")
 		}
 	}
-	status := func(state string, notify bool) {
+	status := func(state string, available, notify bool) {
+		t.Helper()
 		r := httptest.NewRequest("GET", "https://"+cloudWeb+"/api/devices", nil)
 		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
 		w := httptest.NewRecorder()
@@ -90,9 +97,9 @@ func TestFirebaseDirectory(t *testing.T) {
 			t.Fatal("unexpected listing")
 		}
 		phone := result.Devices[0]
-		if phone.State != state || phone.AndroidNotify != notify || phone.Available != (state == "online") ||
-			(len(phone.AndroidKey) > 0) != (state == "online") {
-			t.Fatalf("incorrect presence %s %t", phone.State, phone.AndroidNotify)
+		if phone.State != state || phone.AndroidNotify != notify || phone.Available != available ||
+			(len(phone.AndroidKey) > 0) != available {
+			t.Fatalf("incorrect presence: state=%s available=%t key=%t notify=%t", phone.State, phone.Available, len(phone.AndroidKey) > 0, phone.AndroidNotify)
 		}
 	}
 	notify := func(tenant, role string, want int) {
@@ -107,35 +114,80 @@ func TestFirebaseDirectory(t *testing.T) {
 		}
 	}
 	request("ready", 200)
-	status("online", false)
+	status("online", true, false)
 	notify("alpha", "admin", 409)
 	exec("UPDATE devices SET ready_until=now()-interval '1 second'")
-	status("offline", true)
+	status("offline", false, true)
 	notify("bravo", "admin", 409)
 	notify("alpha", "technician", 403)
 	notify("alpha", "admin", 202)
 	notify("alpha", "admin", 429)
-	status("offline", true)
+	status("offline", false, true)
 	if calls != 1 {
 		t.Fatal("wrong number of notifications")
 	}
 	request("push-stop", 204)
-	status("offline", false)
+	status("offline", false, false)
 	request("ready", 200)
-	status("online", false)
-	call := &phoneCall{tenant: "alpha", device: id, id: randomHex(16), token: session}
-	exec("UPDATE devices SET request_id=$1,console_session=$2,decision='pending',decision_until=now()+interval '45 seconds'", call.id, session)
+	status("online", true, false)
+	peer := base64.StdEncoding.EncodeToString(newKey())
+	start := func(offer []byte) *phoneCall {
+		params := id + "." + base64.StdEncoding.EncodeToString(offer) + "." + peer
+		return d.startPhone(t.Context(), p, session, randomHex(16), params)
+	}
+	call := start(key)
+	if call == nil {
+		t.Fatal("phone unavailable")
+	}
 	d.remindPhone(t.Context(), call, p.ID, "127.0.0.1")
 	if calls != 2 {
 		t.Fatal("delayed reminder missing")
 	}
+	// End an accepted session before the phone resumes polling. Preserve
+	// the original deadline, but never offer the consumed key or a push.
+	if !call.transition(t.Context(), d, p.Login, false) || !call.transition(t.Context(), d, p.Login, true) {
+		t.Fatal("could not accept session")
+	}
+	deadline := func() time.Time {
+		var until time.Time
+		if err := db.QueryRow("SELECT ready_until FROM devices").Scan(&until); err != nil {
+			t.Fatal(err)
+		}
+		return until
+	}
+	until := deadline()
+	call.end(d)
+	status("online", false, false)
+	if !deadline().Equal(until) || start(key) != nil {
+		t.Fatal("ending assistance extended presence or reused the key")
+	}
+	notify("alpha", "admin", 409)
+	exec("UPDATE devices SET ready_until=now()-interval '1 second'")
+	status("offline", false, true)
 	request("push-stop", 204)
+	key = newKey()
 	request("ready", 200)
-	exec("UPDATE devices SET decision='cancelled'")
+	status("online", true, false)
+
+	// A new authenticated offer may arrive before the previous call cleans up.
+	call = start(key)
+	if call == nil || !call.transition(t.Context(), d, p.Login, false) {
+		t.Fatal("phone did not become available again")
+	}
+	exec("UPDATE devices SET ready_until=now()+interval '5 seconds'")
+	until = deadline()
+	old := key
+	key = newKey()
+	request("ready", 200)
+	call.end(d)
+	status("online", true, false)
+	if !deadline().After(until) || start(old) != nil {
+		t.Fatal("new presence lost or old offer still accepted")
+	}
 	d.remindPhone(t.Context(), call, p.ID, "127.0.0.1")
 	exec("UPDATE devices SET revoked=now()")
 	request("ready", 410)
-	status("revoked", false)
+	status("revoked", false, false)
 	notify("alpha", "admin", 409)
 	if calls != 2 {
 		t.Fatal("delivery after cancellation or revocation")

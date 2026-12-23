@@ -184,7 +184,7 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
 		// Do not hand a pending offer to a different foreground key, nor
 		// extend the fixed deadline of an already accepted session.
 		err = d.db.QueryRowContext(ctx, `UPDATE devices SET last_seen=now(),
-            ready_until=CASE WHEN decision IN ('approved','confirming') AND decision_until>now() THEN ready_until ELSE now()+interval '20 seconds' END,
+            ready_until=CASE WHEN decision IN ('approved','confirming') AND decision_until>now() AND android_key=$2 THEN ready_until ELSE now()+interval '20 seconds' END,
             android_key=$2,decision=CASE WHEN decision IN ('pending','confirming','approved') AND (android_key IS DISTINCT FROM $2 OR ready_until<=now()) THEN 'cancelled' ELSE decision END
             WHERE android AND fingerprint=$1 AND revoked IS NULL AND expires>now()
             RETURNING tenant,id,CASE WHEN decision='pending' AND decision_until>now() THEN android_peer END`, fp, key).Scan(&tenant, &deviceID, &offer)
@@ -315,6 +315,7 @@ func validPhoneKey(der []byte) bool {
 type phoneCall struct {
 	device, tenant, id string
 	fingerprint        []byte
+	offerKey           []byte
 	token              []byte
 }
 
@@ -328,7 +329,7 @@ func (d directory) startPhone(ctx context.Context, p principal, token []byte, id
 	if e1 != nil || e2 != nil || !validPhoneKey(mobile) || !validPhoneKey(peer) {
 		return nil
 	}
-	c := &phoneCall{tenant: p.Tenant, device: parts[0], id: id, token: token}
+	c := &phoneCall{tenant: p.Tenant, device: parts[0], id: id, token: token, offerKey: mobile}
 	err := d.db.QueryRowContext(ctx, `UPDATE devices SET request_id=$3,console_session=$4,android_peer=$5,
         decision='pending',decision_until=now()+interval '45 seconds'
         WHERE tenant=$1 AND id=$2 AND android AND android_key=$6 AND expires>now() AND revoked IS NULL AND ready_until>now()
@@ -391,7 +392,10 @@ func (c *phoneCall) transition(ctx context.Context, d directory, operator string
 func (c *phoneCall) end(d directory) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	d.db.ExecContext(ctx, `UPDATE devices SET decision='cancelled',ready_until=NULL,android_peer=NULL,android_key=NULL,console_session=NULL
-        WHERE tenant=$1 AND id=$2 AND request_id=$3 AND android`, c.tenant, c.device, c.id)
+	// Ending a call neither cancels nor renews the phone's presence lease.
+	// Retire only this offer: the next authenticated poll can race cleanup.
+	d.db.ExecContext(ctx, `UPDATE devices SET decision='cancelled',android_peer=NULL,
+        android_key=NULLIF(android_key,$4),console_session=NULL
+        WHERE tenant=$1 AND id=$2 AND request_id=$3 AND android`, c.tenant, c.device, c.id, c.offerKey)
 	d.db.ExecContext(ctx, `UPDATE connections SET ended=now() WHERE tenant=$1 AND device=$2 AND request=$3 AND ended IS NULL`, c.tenant, c.device, c.id)
 }

@@ -155,6 +155,7 @@ const en = {
   "QR code d’inscription Android": "Android registration QR code",
   "Téléphone indisponible. Actualisez la fiche et réessayez.": "Phone unavailable. Refresh the device and try again.",
   "Demande envoyée. Sur le téléphone, ouvrez la notification ou WeRemote pour répondre.": "Request sent. Open the notification or WeRemote on the phone to respond.",
+  "En attente du téléphone": "Waiting for the phone",
   "Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.": "Open WeRemote Assistance on the phone to make it available.",
   "Invitation Android à l’inscription": "Android enrollment invitation",
   "Téléphone Android inscrit": "Android phone registered",
