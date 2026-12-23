@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"image/png"
 	"testing"
@@ -28,6 +29,16 @@ func TestEnrollmentTarget(t *testing.T) {
 		if _, err := png.Decode(bytes.NewReader(image)); err != nil {
 			t.Fatal(err)
 		}
+		named, pngData, err := s.namedEnrollmentQR("weaccess", code)
+		if err != nil || named != "WR2|android|"+test.authority+"|weaccess|"+code {
+			t.Fatal("wrong organization or host in enrollment QR")
+		}
+		if _, err := png.Decode(bytes.NewReader(pngData)); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.namedEnrollmentQR("incorrect|tenant", code); err == nil {
+			t.Fatal("ambiguous organization accepted")
+		}
 		if !s.acceptsAndroid("directory.remote.weaccess.pro", 9) || s.acceptsAndroid("directory.remote.weaccess.pro", 8) != (test.port == "443") {
 			t.Fatal("incompatible APK for the selected directory")
 		}
@@ -35,6 +46,19 @@ func TestEnrollmentTarget(t *testing.T) {
 		if json.Unmarshal(d.androidMetadata(), &meta) != nil || meta.Host != test.authority || !tokenRE.MatchString(meta.SHA256) {
 			t.Fatal("incorrect APK metadata")
 		}
+	}
+}
+
+func TestAndroidInvitationReference(t *testing.T) {
+	// Shared with EnrollmentPayloadTest on Android.
+	host := "directory.client.test:8443"
+	proof := hex.EncodeToString(digest([]byte("WeRemote Android enroll v1 WRABCDEFGHJKLMNPQR")))
+	want := "DB41-B3D6-6976"
+	if phoneReference(host, "weaccess", proof) != want ||
+		phoneReference(host, "other", proof) == want ||
+		phoneReference("other.test", "weaccess", proof) == want ||
+		phoneReference(host, "weaccess", "other") == want {
+		t.Fatal("invitation reference must match only the same domain, tenant and invitation")
 	}
 }
 

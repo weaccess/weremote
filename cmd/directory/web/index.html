@@ -367,9 +367,11 @@
  <div class="slot" id="assigned" hidden></div>
  <div id="invitationServer" hidden><small>Serveur HTTPS</small><code id="invitationHost"></code></div>
  <div id="phoneInstructions" hidden>
-  <p>Dans WeRemote Assistance, touchez « Scanner un QR code ». Vérifiez le serveur, puis l’organisation. Sans caméra, ouvrez « Saisie manuelle » et entrez le serveur et le code WR.</p>
+  <p>Scannez ce QR dans WeRemote. Comparez le serveur, l’organisation et la référence avec votre contact habituel. Gardez le code WR confidentiel.</p>
   <img id="phoneQR" alt="QR code d’inscription Android" width="216" height="216">
   <strong id="phoneTenant"></strong>
+  <div id="phoneComparison" hidden><span>Référence à comparer</span> <code id="phoneReference"></code></div>
+  <label id="legacyPhoneChoice" hidden><input type="checkbox" id="legacyPhoneQR"><span>QR compatible avec WeRemote 0.8.3 et antérieur</span></label>
  </div>
  <div id="windowsInstructions">
  <p>Sur le poste à rattacher à <b id="target"></b>, lancez <b>TailRemote.exe</b>. Collez le code WR2 dans le champ « Invitation ». Vérifiez le serveur HTTPS affiché en lecture seule avant de confirmer.</p>
