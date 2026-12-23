@@ -73,11 +73,14 @@ public final class AvailabilityService extends Service {
             return START_NOT_STICKY;
         }
         PendingIntent stop=action("stop",LISTENING);
-        Notification notification=new Notification.Builder(this,READY)
+        Notification.Builder ready=new Notification.Builder(this,READY)
             .setSmallIcon(R.drawable.mark).setContentTitle("WeRemote · Disponible")
             .setContentText("Réception des demandes active. Votre accord reste obligatoire.")
             .setContentIntent(open()).setOngoing(true).setOnlyAlertOnce(true)
-            .addAction(button("Désactiver l’arrière-plan",stop)).setDeleteIntent(stop).build();
+            .addAction(button("Désactiver l’arrière-plan",stop)).setDeleteIntent(stop);
+        if (Build.VERSION.SDK_INT>=31)
+            ready.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        Notification notification=ready.build();
         try {
             if (Build.VERSION.SDK_INT>=34)
                 startForeground(LISTENING,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);

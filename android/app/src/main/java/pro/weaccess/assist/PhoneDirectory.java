@@ -66,7 +66,9 @@ final class PhoneDirectory {
         // Disabling availability or removing the profile also revokes boot consent.
         if (!enable) change.remove("resumeAfterBoot");
         change.apply();
-        if (enable && service==null && owner!=null) {
+        // The user can re-enable requests before onDestroy() of the old
+        // listener. Ask Android to start the service even in that window.
+        if (enable && owner!=null) {
             try {owner.startForegroundService(new Intent(app,AvailabilityService.class));}
             catch(RuntimeException denied) {unavailable();}
         } else if (!enable && service!=null) {
