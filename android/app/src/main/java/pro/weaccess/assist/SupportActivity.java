@@ -23,6 +23,7 @@ import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -36,7 +37,10 @@ public final class SupportActivity extends Activity {
     private ScrollView page, livePage;
     private LinearLayout onAir;
     private boolean manualExpanded;
-    private TextView serverLabel;
+    private TextView serverLabel,batteryTip;
+    private Button batterySettings,batteryLater;
+    private boolean batteryVisible,batteryExempt,batteryExpanded;
+    static final String BATTERY_ADVICE_SEEN="batteryAdviceSeen";
     private Button scan,manual,unlink,availability,guideButton,learn;
     private AlertDialog operatorDialog;
     private LinearLayout body;
@@ -177,6 +181,16 @@ public final class SupportActivity extends Activity {
         scan.setMinHeight(dp(122));
         status=text("",16,true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        batteryTip=text(getString(R.string.battery_tip),16,false);
+        batteryTip.setId(R.id.battery_tip);
+        batteryTip.setTextColor(0xff415572);
+        batterySettings=button("",blue,this::batteryAction);
+        batterySettings.setId(R.id.battery_settings);
+        styleAction(batterySettings,0xffe5edff,0xff1a45a1);
+        batteryLater=button("Plus tard",blue,()->displayBattery(false));
+        batteryLater.setId(R.id.battery_later);
+        styleAction(batteryLater,Color.TRANSPARENT,0xff415572);
+        displayBattery(false);
         manual=button("Saisie manuelle",blue,()->showManual(!manualExpanded));
         styleAction(manual,0xffe5edff,0xff1a45a1);
         manual.setTextSize(16);
@@ -241,6 +255,12 @@ public final class SupportActivity extends Activity {
     void directoryStatus(String message) {status.setText(message);}
     void directoryState(boolean linked,boolean busy,boolean background) {
         boolean idle=Session.active==null;
+        boolean showBattery=idle && linked && background && directory.listening();
+        if (showBattery!=batteryVisible) {
+            batteryVisible=showBattery;
+            if (showBattery) refreshBattery();
+            else displayBattery(false);
+        }
         if (linked && !server.getText().toString().equals(directory.server())) server.setText(directory.server());
         boolean enrolling=idle && !linked;
         if (!enrolling) manualExpanded=false;
@@ -265,6 +285,45 @@ public final class SupportActivity extends Activity {
             input.setVisibility(manualExpanded?View.VISIBLE:View.GONE);
             input.setEnabled(!busy);
         }
+    }
+    // Inline advice is only shown while the user is looking at the idle phone.
+    // Polls, boot broadcasts and incoming sessions must never launch Settings.
+    private void refreshBattery() {
+        batteryState(getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
+    }
+    void batteryState(boolean exempt) {
+        batteryExempt=exempt;
+        boolean offer=!batteryExempt && !getPreferences(MODE_PRIVATE).getBoolean(BATTERY_ADVICE_SEEN,false);
+        if (offer) getPreferences(MODE_PRIVATE).edit().putBoolean(BATTERY_ADVICE_SEEN,true).apply();
+        displayBattery(!batteryExempt && (offer || batteryExpanded));
+    }
+    private void displayBattery(boolean expand) {
+        batteryExpanded=batteryVisible && expand;
+        batteryTip.setVisibility(batteryExpanded?View.VISIBLE:View.GONE);
+        batteryLater.setVisibility(batteryTip.getVisibility());
+        batterySettings.setVisibility(batteryVisible?View.VISIBLE:View.GONE);
+        batterySettings.setText(batteryExpanded?R.string.battery_open:
+            (batteryExempt?R.string.battery_exempt:R.string.battery_optimized));
+    }
+    private void batteryAction() {
+        if (Session.active!=null || !directory.listening()) return;
+        if (!batteryExpanded && !batteryExempt) {
+            displayBattery(true);
+            return;
+        }
+        displayBattery(false);
+        // Only open ordinary system settings. Android and the user decide the policy.
+        Intent details=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package",getPackageName(),null));
+        for (Intent intent:new Intent[]{new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),details}) {
+            try {
+                startActivity(intent);
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                // Some manufacturers only expose battery settings in the app details.
+            }
+        }
+        Toast.makeText(this,"Ouvrez Paramètres → Applications → WeRemote Assistance → Batterie.",Toast.LENGTH_LONG).show();
     }
     void offerBackground() {
         new AlertDialog.Builder(this).setTitle("Recevoir les demandes en arrière-plan ?")
@@ -416,6 +475,7 @@ public final class SupportActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (batteryVisible && directory.listening() && Session.active==null) refreshBattery();
         directory.resumed(this);
         Session s=Session.active;
         if (s!=null && s.registered() && s.screen.get()!=this) attach(s);
