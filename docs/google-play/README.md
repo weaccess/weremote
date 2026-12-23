@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.8.1, code 10** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.8.2, code 11** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51182698235) · [Parcours d’assistance](../android.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51278294383) · [Parcours d’assistance](../android.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 
@@ -92,6 +92,7 @@ Comparer le certificat avec la clé d’import enregistrée dans Play Console. D
 | Partage d’écran | `mediaProjection` après validation locale, notification et action d’arrêt visible. La vidéo peut contenir des données personnelles et des notifications. Le contrôleur relaie le flux chiffré sans enregistrer l’écran. |
 | Accessibilité | `isAccessibilityTool=false`. L’utilisateur choisit une application et active cette option. Le service vérifie localement l’application active et transmet uniquement les gestes directs autorisés pendant cette session. Pas de lecture du contenu des fenêtres par ce service. La lecture seule reste disponible. |
 | Disponibilité | Service de premier plan `specialUse` pour les demandes en arrière-plan sur téléphone inscrit, après activation volontaire et avec notification de retrait. Décrire le besoin et vérifier l’admissibilité avant dépôt. |
+| Redémarrage | `RECEIVE_BOOT_COMPLETED` permet de reprendre la réception après le premier déverrouillage si le client a coché l’option. Montrer la notification et sa désactivation dans la vidéo de démonstration. La capture et les gestes nécessitent toujours un nouvel accord. |
 | Caméra | Lecture locale des QR codes, permission demandée au lancement du scanner. La saisie manuelle reste disponible. |
 | Sécurité des données | Examiner séparément le flux écran et gestes, les identifiants de session et d’appareil, le modèle, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
 | Conservation | Événements de sécurité en base pendant 30 jours. Les fiches inscrites persistent après révocation jusqu’à suppression. Documenter la rétention des journaux techniques et des sauvegardes. |
