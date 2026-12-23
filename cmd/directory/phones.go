@@ -293,7 +293,7 @@ func (d directory) claimPhone(w http.ResponseWriter, r *http.Request, fp []byte)
 		return
 	}
 	_, err = tx.ExecContext(ctx, "DELETE FROM android_invitations WHERE token_hash=$1", token)
-	if internal(w, err) || internal(w, tx.Commit()) {
+	if internal(w, err) || internal(w, d.queueDeviceNotice(tx, fp)) || internal(w, tx.Commit()) {
 		return
 	}
 	d.audit(creator, "phone_registered", peerIP(r))

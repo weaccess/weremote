@@ -1039,7 +1039,20 @@ def check(folder, compose, env, offline):
     bootstrap=mail(address('alpha'))
     prior=secrets.token_hex(32)
     sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
+    device_subject='WeRemote · Nouvel appareil enregistré'
+    reject=folder/'reject-mail'
+    reject.touch()
     assert enroll(prior,4)==201 and presence(4)==204
+    for _ in range(25):
+        if 'device notice=registered status=smtp_failed attempt=1 reason=smtp_451' in compose('logs','weremote'):break
+        time.sleep(.25)
+    else: raise AssertionError('No device notification retry')
+    reject.unlink()
+    sql("UPDATE device_notices SET due=now() WHERE attempts=1")
+    registered_notice=mail(ops_address,subject=device_subject)
+    assert 'Organisation : alpha' in registered_notice and 'Appareil : WIN10-TEST' in registered_notice
+    assert 'Plateforme : Windows' in registered_notice and prior not in registered_notice
+    print('PASS: independent device alert delivery after SMTP failure, fallback to host name')
     a=signup('alpha',invitation=bootstrap)
     assert auth('request',tenant='bravo',email=address('bravo'))[0]==204
     activation=mail(address('bravo'))
@@ -2163,9 +2176,15 @@ def check(folder, compose, env, offline):
             browser.close()
     notices=[]
     operator_mail=[]
+    registered_mail=[]
     for file in (folder/'mail').iterdir():
         msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
-        if msg['To']==ops_address:
+        if msg['To']==ops_address and msg['Subject']==device_subject:
+            body=msg.get_content()
+            assert 'UTC' in body and 'Organisation : ' in body
+            assert not any(x in body for x in ('#activate=', 'WR2-', 'WR-', 'Android-replay', 'Android-Pixel', secret_login))
+            registered_mail.append(body)
+        elif msg['To']==ops_address:
             body=msg.get_content()
             assert msg['Subject'] in (requested,activated) and '#activate=' not in body
             assert not any(x in body for x in ('@alpha.example','other@test.example','sophie@example.org','yopmail.fr'))
@@ -2174,6 +2193,11 @@ def check(folder, compose, env, offline):
             body=msg.get_content()
             assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org']
             notices.append(body)
+    assert sum('Organisation : bravo' in body and 'Appareil : WIN10-TEST' in body for body in registered_mail)==1
+    assert sum('Organisation : alpha' in body and 'Appareil : Accueil Nord' in body and 'Plateforme : Windows' in body for body in registered_mail)==1
+    if shared:
+        assert sum('Organisation : phones' in body and 'Appareil : Téléphone test' in body and 'Plateforme : Android' in body for body in registered_mail)==1
+    print('PASS: one operator mail per enrollment, alias preferred, no operator secret or replay')
     for subject in (requested,activated):
         assert sum(s==subject and address('bravo') in body for s,body in operator_mail)==1
     assert [s for s,body in operator_mail if address('outage') in body]==[requested]

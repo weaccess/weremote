@@ -49,6 +49,7 @@ func TestCloseOrganization(t *testing.T) {
  VALUES ('one','pc','PC','pc',now()+interval '1 day',false,NULL),
  ('one','phone','Phone','phone',now()+interval '1 day',true,now()),
  ('two','pc','PC','other',now()+interval '1 day',false,NULL);
+ INSERT INTO device_notices(tenant,device,label,recipient_hash) VALUES ('one','pc','Device','a'),('two','pc','Other','b');
  INSERT INTO connections(tenant,device,request) VALUES ('one','pc','open'),('two','pc','open');
  INSERT INTO email_links(token_hash,purpose,tenant,email,admin_id) VALUES
  ('a','invite','one','member@example.test',NULL),('b','create','prospect','create@example.test','first'),
@@ -143,6 +144,7 @@ func TestCloseOrganization(t *testing.T) {
 	}
 	count("admins", 4)
 	count("devices", 3)
+	count("device_notices", 2)
 	count("console_sessions", 3)
 	count("retired_grants", 0)
 	if ctx.Err() != nil {
@@ -152,7 +154,7 @@ func TestCloseOrganization(t *testing.T) {
 	f = challenge("pw")
 	post("finish", token, f, body, 204)
 	post("finish", token, f, body, 401)
-	for _, table := range []string{"tenants", "admins", "devices", "connections", "invitations", "console_sessions", "email_links"} {
+	for _, table := range []string{"tenants", "admins", "devices", "connections", "invitations", "console_sessions", "email_links", "device_notices"} {
 		count(table, 1)
 	}
 	for _, table := range []string{"admin_invites", "member_notices", "signup_notices", "trusted_browsers", "passkeys", "security_events", "password_resets", "backup_codes", "android_invitations", "android_downloads"} {
