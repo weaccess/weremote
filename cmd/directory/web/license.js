@@ -7,11 +7,11 @@ const labels={
 };
 
 export function licensePanel(refresh){
-  const panel=$('licensePanel'),form=$('licenseForm'),input=$('licenseToken');
+  const panel=$('licenseDialog'),form=$('licenseForm'),input=$('licenseToken');
   const result=$('licenseResult'),button=$('licenseSubmit');
   let saving=false;
   let generation=0;
-  $('licenseButton').onclick=()=>{
+  $('activateLicense').onclick=()=>{
     document.body.classList.remove('menu');
     panel.showModal();
     refresh();
@@ -40,20 +40,34 @@ export function licensePanel(refresh){
     finally{saving=input.readOnly=false;button.disabled=input.disabled;}
   };
   return {
-    reset(){panel.close();form.reset();$('licenseButton').hidden=true;},
+    close(){panel.close();form.reset();},
+    reset(){
+      this.close();
+      $('licenseButton').hidden=true;
+      for(const id of ['licenseState','licenseTenant','licenseTotal','licenseMine','licenseExpires','licenseReason','licensePerUser','licenseRevision','totalRemaining','myRemaining']) $(id).textContent='';
+    },
     show(usage,account,tenant){
       $('licenseButton').hidden=!usage;
       if(!usage) return;
       const total=usage.used+' / '+usage.limit;
-      $('sessionCount').textContent=total;
+      for(const [id,n,max] of [['total',usage.used,usage.limit],['my',usage.mine,usage.perUser]]){
+        const free=Math.max(0,max-n);
+        $(id+'Usage').max=Math.max(1,max);
+        $(id+'Usage').value=n;
+        $(id+'Remaining').textContent=free+t(free>1?' places disponibles':' place disponible');
+      }
       $('licenseTotal').textContent=total;
       $('licenseMine').textContent=usage.mine+' / '+usage.perUser;
       const dates=usage.expires?new Date((usage.expires-1)*1000).toLocaleDateString(locale,{timeZone:'UTC',dateStyle:'long'}):'';
-      $('licenseState').textContent=[tenant,t(labels[usage.status]),usage.revision?'v'+usage.revision:'',
-        dates?t('Valable jusqu’au')+' '+dates+' UTC':''].filter(Boolean).join(' · ');
+      $('licenseState').textContent=t(labels[usage.status]);
+      $('licenseState').className='status '+(usage.status==='licensed'?'s0':usage.status==='default'?'s1':'s2');
+      $('licenseTenant').textContent=tenant;
+      $('licensePerUser').textContent=usage.perUser;
+      $('licenseRevision').textContent=usage.revision?'v'+usage.revision:'—';
+      $('licenseExpires').textContent=dates?dates+' UTC':'—';
       $('licenseReason').textContent=limitMessage(usage.reason);
       form.hidden=!usage.canImport;
-      if(form.hidden) form.reset();
+      if(form.hidden) this.close();
       input.disabled=!account.recent;
       button.disabled=input.disabled || saving;
       $('licenseFresh').hidden=account.recent;

@@ -84,38 +84,14 @@
  <p id="loginError" class="authError" role="alert"></p>
  <button class="authLink" id="switchAuth">Créer un compte</button>
 </section>
-<dialog id="licensePanel" aria-labelledby="licenseTitle">
- <div class="spread"><h2 id="licenseTitle">Licence et sessions</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
- <div class="stack">
-  <p id="licenseState"></p>
-  <div class="spread meter"><span>Sessions de l’organisation</span><strong id="licenseTotal"></strong></div>
-  <div class="spread meter"><span>Mes sessions</span><strong id="licenseMine"></strong></div>
-  <p id="licenseReason" role="status"></p>
-  <small>Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.</small>
-  <a class="authLink" href="/" target="_blank" rel="noopener">Ouvrir la console dans un autre onglet</a>
- </div>
+<dialog id="licenseDialog" aria-labelledby="activationTitle">
+ <div class="spread"><h2 id="activationTitle">Activer une licence</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <form id="licenseForm" class="stack" hidden>
   <label for="licenseToken">Activer une licence pour cette organisation</label>
   <textarea id="licenseToken" required rows="3" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Collez la licence signée ici"></textarea>
   <small id="licenseFresh" hidden>Action refusée. Reconnectez-vous avec un code temporaire.</small>
   <p role="status" id="licenseResult"></p>
   <button id="licenseSubmit" class="btn primary">Activer la licence</button>
- </form>
-</dialog>
-<dialog id="networks" aria-labelledby="networksTitle">
- <div class="spread"><h2 id="networksTitle">Accès réseau</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
- <form id="networkForm" class="stack">
-  <p>Limitez l’accès à la console pour tous les membres de cette organisation, y compris les administrateurs et le propriétaire.</p>
-  <div class="peer"><span>Votre adresse IP actuelle</span><code id="networkIP"></code></div>
-  <label class="check"><input type="checkbox" id="networkEnabled" disabled>Autoriser uniquement les réseaux indiqués</label>
-  <div class="stack" id="networkRules" hidden>
-   <div class="spread"><label for="networkList">Adresses ou plages autorisées</label><button class="authLink" id="addNetworkIP" type="button">Ajouter mon IP</button></div>
-   <textarea id="networkList" rows="4" maxlength="8192" autocomplete="off" spellcheck="false" aria-describedby="networkExamples" placeholder="203.0.113.42&#10;198.51.100.0/24&#10;192.0.2.10-192.0.2.25&#10;2001:db8:20::/48"></textarea>
-   <small id="networkExamples">Une ligne par adresse, réseau CIDR ou intervalle IPv4 ou IPv6. Jusqu’à 64 lignes. Incluez votre IP et prévoyez un deuxième accès de secours.</small>
-  </div>
-  <small>Les restrictions du serveur restent en vigueur. Ce réglage ne concerne pas les agents.</small>
-  <p id="networkStatus" role="status"></p>
-  <button class="btn primary" id="networkSave" disabled>Enregistrer les règles</button>
  </form>
 </dialog>
 <dialog id="security">
@@ -144,11 +120,10 @@
   <p id="securityStatus" role="status"></p>
  </div>
 </dialog>
-<dialog id="team">
- <div class="spread"><h2>Utilisateurs</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+<dialog id="team" aria-labelledby="memberTitle">
+ <div class="spread"><h2 id="memberTitle"></h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
  <div class="stack">
-  <p id="teamOwner"></p>
-  <div id="members"></div>
+  <p id="pendingEmail" hidden></p>
   <form id="inviteForm" class="stack">
    <label>Adresse e-mail<input required id="inviteEmail" type="email" maxlength="254" autocomplete="off"></label>
    <label>Rôle<select id="inviteRole"><option value="technician">Technicien</option><option value="admin">Administrateur</option></select></label>
@@ -161,6 +136,7 @@
    <button class="btn primary" id="inviteAdmin">Envoyer l’invitation</button>
    <button class="authLink" id="stopEdit" type="button" hidden>Annuler</button>
   </form>
+  <button class="authLink" id="removeMember" hidden></button>
   <p id="teamStatus" role="status"></p>
  </div>
 </dialog>
@@ -280,9 +256,7 @@
   <button class="side-button" id="history"><span data-i="clock"></span>Historique</button>
   <h2 class="section">Sites</h2><div id="sites"></div>
   <h2 class="section">Administration</h2>
-  <button class="side-button" id="users" hidden><span data-i="shield"></span>Utilisateurs</button>
-  <button class="side-button" id="networkAccess" hidden aria-haspopup="dialog" aria-controls="networks"><span data-i="shield"></span>Accès réseau</button>
-  <button class="side-button" id="licenseButton" hidden aria-haspopup="dialog" aria-controls="licensePanel"><span data-i="activity"></span>Licence et sessions<span class="count" id="sessionCount"></span></button>
+  <button class="side-button" id="settings" aria-controls="settingsPage" hidden><span data-i="gear"></span>Paramètres</button>
   <button class="side-button" id="organize"><span data-i="folder"></span>Sites et groupes</button>
   <button class="side-button" id="deploy" aria-haspopup="dialog" aria-controls="deployment"><span data-i="download"></span>Déploiement</button>
  </nav>
@@ -300,7 +274,7 @@
  <div class="crumb"><button class="icoBtn" id="menu" aria-label="Ouvrir le menu" data-i="menu"></button>
  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 21V4H19V21M3 21H21M9 8H10M14 8H15M9 12H10M14 12H15M10 21V16H14V21"/></svg>
  <span id="org"></span>
- <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg><strong>Parc informatique</strong></div>
+ <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg><strong id="sectionName">Parc informatique</strong></div>
  <div class="tools">
   <div class="live"><span id="updated"></span><button class="icoBtn" id="refresh" title="Actualiser" aria-label="Actualiser" data-i="refresh"></button></div>
   <div class="theme" role="group" aria-label="Thème">
@@ -310,7 +284,83 @@
  </div>
 </header>
 <div id="frame">
-<main>
+<main id="settingsPage" hidden>
+ <div class="heading">
+  <div><h1>Paramètres</h1><p id="settingsIntro"></p></div>
+  <button class="btn primary" id="inviteUser" hidden><span data-i="invite"></span>Inviter un utilisateur</button>
+  <button class="btn primary" id="activateLicense" hidden><span data-i="plus"></span>Activer une licence</button>
+ </div>
+ <div id="settingsTabs" class="switches" role="tablist" aria-label="Paramètres">
+  <button id="users" role="tab" aria-controls="teamPanel" hidden><span data-i="people"></span>Utilisateurs<span id="memberCount" class="tag"></span></button>
+  <button id="networkAccess" role="tab" aria-controls="networks" hidden><span data-i="shield"></span>Accès réseau</button>
+  <button id="licenseButton" role="tab" aria-controls="licensePanel" hidden><span data-i="ticket"></span>Licences</button>
+ </div>
+ <section id="teamPanel" role="tabpanel" aria-labelledby="users" hidden>
+  <div class="line">
+   <label class="search"><span data-i="search"></span><input type="search" aria-label="Rechercher un utilisateur" id="memberQuery" autocomplete="off" placeholder="Rechercher un nom ou une adresse e-mail…"><kbd>/</kbd></label>
+   <select id="roleFilter" aria-label="Filtrer par rôle">
+    <option value="">Tous les rôles</option><option value="owner">Propriétaire</option>
+    <option value="admin">Administrateur</option><option value="technician">Technicien</option>
+   </select>
+  </div>
+  <p id="memberStatus" role="status"></p>
+  <div class="memberGrid">
+   <div class="urow ulabel"><span>Utilisateur</span><span>Rôle</span><span class="userScope">Site et groupe</span><span class="mfa">Double authentification</span><span>Statut</span></div>
+   <div id="members"></div>
+  </div>
+  <div class="spread settingsFoot"><span id="memberSummary"></span><span class="flex"><span data-i="shield"></span>Gestion réservée au propriétaire</span></div>
+ </section>
+ <section id="networks" role="tabpanel" aria-labelledby="networkAccess" hidden>
+  <form id="networkForm" class="settingsColumns">
+   <div class="settingsCard">
+    <div class="spread">
+     <h2 class="flex" id="networksTitle"><span class="tile" data-i="shield"></span>Filtrage par adresse IP</h2>
+     <input type="checkbox" role="switch" id="networkEnabled" aria-labelledby="networksTitle" disabled>
+    </div>
+    <p>Limitez l’accès à la console pour tous les membres de cette organisation, y compris les administrateurs et le propriétaire.</p>
+    <div id="networkRules" hidden>
+     <div class="spread"><label for="networkList">Adresses ou plages autorisées</label><span class="tag" id="networkCount"></span></div>
+     <div id="networkEntries"></div>
+     <div class="flex">
+      <textarea id="networkList" rows="1" maxlength="8192" autocomplete="off" spellcheck="false" aria-describedby="networkExamples" placeholder="192.0.2.0/24"></textarea>
+      <button class="btn" type="button" id="appendNetwork"><span data-i="plus"></span>Ajouter</button>
+     </div>
+     <small id="networkExamples">Une ligne par adresse, réseau CIDR ou intervalle IPv4 ou IPv6. Jusqu’à 64 lignes. Incluez votre IP et prévoyez un deuxième accès de secours.</small>
+    </div>
+    <p id="networkStatus" role="status"></p>
+    <div class="settingsActions"><button class="btn" id="resetNetwork" type="button" hidden>Annuler</button><button class="btn primary" id="networkSave" disabled>Enregistrer les règles</button></div>
+   </div>
+   <div class="stack">
+    <div class="settingsCard"><h3 class="kicker">Votre adresse IP actuelle</h3><code id="networkIP"></code>
+     <div class="spread"><span class="status s0" id="networkAllowed" hidden>Autorisée</span><button class="authLink" id="addNetworkIP" type="button"><span data-i="plus"></span>Ajouter mon IP</button></div>
+    </div>
+    <small class="note">Les restrictions du serveur restent en vigueur. Ce réglage ne concerne pas les agents.</small>
+   </div>
+  </form>
+ </section>
+ <section id="licensePanel" role="tabpanel" aria-labelledby="licenseButton" hidden>
+  <div class="settingsColumns">
+   <div class="settingsCard">
+    <div class="spread"><h2 class="flex" id="licenseTitle"><span class="tile" data-i="ticket"></span>Sessions simultanées</h2><span id="licenseState" class="status"></span></div>
+    <div class="usage">
+     <div><h3>Organisation</h3><strong id="licenseTotal"></strong><progress id="totalUsage" aria-label="Sessions de l’organisation"></progress><small id="totalRemaining"></small></div>
+     <div><h3>Mes sessions</h3><strong id="licenseMine"></strong><progress id="myUsage" aria-label="Mes sessions"></progress><small id="myRemaining"></small></div>
+    </div>
+    <p id="licenseReason" role="status"></p>
+    <small class="note">Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.</small>
+    <div class="settingsActions"><button class="authLink" id="showSessions"><span data-i="activity"></span>Voir les sessions actives</button></div>
+   </div>
+   <div class="settingsCard">
+    <h3 class="kicker">Licence de l’organisation</h3><h2 id="licenseTenant"></h2>
+    <div class="spread attribute"><span>Révision</span><strong id="licenseRevision"></strong></div>
+    <div class="spread attribute"><span>Valable jusqu’au</span><strong id="licenseExpires"></strong></div>
+    <div class="spread attribute"><span>Sessions par utilisateur</span><strong id="licensePerUser"></strong></div>
+    <a class="authLink" href="/" target="_blank" rel="noopener">Ouvrir la console dans un autre onglet</a>
+   </div>
+  </div>
+ </section>
+</main>
+<main id="fleetHome">
  <div class="heading"><div><h1 id="pageTitle">Tous les postes</h1><p id="subtitle"></p></div>
  <button class="btn primary" id="invite" aria-label="Ajouter un poste"><span data-i="plus"></span><span class="wideLabel">Ajouter un poste</span><span class="tiny">Ajouter</span></button></div>
  <div class="switches" id="tabs" role="group" aria-label="État du poste"></div>
@@ -498,7 +548,10 @@
    <p id="androidNotice" role="status"></p>
   </section>
  </div>
- <div id="androidSession" class="stack" hidden>
+</dialog>
+<dialog id="androidViewer" aria-labelledby="androidTitle">
+ <div id="androidSession" class="stack">
+  <h2 id="androidTitle">Assistance Android</h2>
   <p id="androidStatus" role="status"></p>
   <div id="androidInvite" class="stack" hidden>
    <small>Sur le téléphone, ouvrez « Saisie manuelle » et entrez le serveur et les neuf chiffres.</small>
@@ -506,11 +559,20 @@
    <code id="androidCode"></code>
    <button class="btn" id="androidCopy">Copier le code</button>
   </div>
-  <small id="androidStats" hidden></small>
-  <canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas>
-  <button class="btn" id="androidEnd">Terminer l’assistance</button>
+  <div id="androidStage" hidden><canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas></div>
+  <div id="androidBar">
+   <small id="androidStats" hidden></small>
+   <select id="androidZoom" aria-label="Échelle" hidden>
+    <option value="1">Adapter</option><option value="1.25">125 %</option>
+    <option value="1.5">150 %</option><option value="2">200 %</option><option value="3">300 %</option>
+   </select>
+   <button id="androidPan" class="icoBtn" title="Déplacer la vue sans contrôler le téléphone" aria-label="Déplacer la vue sans contrôler le téléphone" aria-pressed="false" data-i="move" hidden></button>
+   <button id="androidFull" class="icoBtn" title="Basculer en plein écran" aria-label="Basculer en plein écran" data-i="fullscreen" hidden></button>
+   <button class="btn" id="androidEnd"><span class="endLong">Terminer l’assistance</span><span class="endShort">Arrêter</span></button>
+  </div>
  </div>
 </dialog>
+<div id="snack" role="status" hidden></div>
 <template id="monitor">
  <div class="visual" aria-hidden="true">
  <svg viewBox="0 0 245 156" stroke-linejoin="round" stroke-linecap="round" stroke="var(--art4)" stroke-width="1.7" fill="var(--art2)">

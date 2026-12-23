@@ -1,4 +1,4 @@
-import {licensePanel} from './license.js';
+import {settingsPage} from './settings.js';
 import {t,locale,limitMessage} from './language.js';
 import {denied} from './networks.js';
 import {androidAssistance} from './android.js';
@@ -160,7 +160,20 @@ $('cancelRequest').onclick = () => {
   if (d && ['pending','confirming','approved'].includes(d.decision)) cancelRequest(d);
   else clearRequest();
 };
-const android=androidAssistance();
+let snackTimer,phoneRefresh;
+const android=androidAssistance((device,message)=>{
+  if($('directory').hidden) return;
+  settings.back();
+  fleet.returnToDevice(device?.id);
+  clearTimeout(snackTimer);
+  clearTimeout(phoneRefresh);
+  // A registered phone replaces its one-use offer after disconnecting.
+  if(device) phoneRefresh=setTimeout(refresh,2500);
+  $('snack').textContent=[message,device?.alias || device?.name].filter(Boolean).join(' · ');
+  $('snack').hidden=false;
+  snackTimer=setTimeout(()=>{$('snack').hidden=true;},6000);
+  refresh();
+});
 const deployment=$('deployment');
 function removeQR(image) {
   if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
@@ -235,7 +248,6 @@ deployment.addEventListener('close',()=>{
 });
 function connectPhone(device) {
   if ($('deployTabs').hidden || !device.androidKey) return;
-  selectDeployTab($('deployAndroid'));
   android.connect(device);
 }
 function abandon() {
@@ -251,8 +263,12 @@ function logout() {
   abandon();
   clearRequest();
   generation++;
+  settings.reset();
+  clearTimeout(snackTimer);
+  clearTimeout(phoneRefresh);
+  $('snack').hidden=true;
+  $('snack').textContent='';
   account.reset();
-  licenses.reset();
   devices = [];
   fleet.reset();
   $('access').close();
@@ -303,7 +319,7 @@ function format(time) {
   return time ? new Date(time).toLocaleString(locale,{dateStyle:'short',timeStyle:'short'}) : t('Jamais');
 }
 const fleet=inventory({
-  api,refresh,format,connect:(d,button)=>d.android?connectPhone(d):requestConsent(d,button,true),
+  api,refresh,format,back:()=>settings.back(),connect:(d,button)=>d.android?connectPhone(d):requestConsent(d,button,true),
   request:requestConsent,password:passwordPrompt,cancel:cancelRequest,busy:()=>!!tracked?.active
 });
 function render() {fleet.render(devices);}
@@ -367,10 +383,10 @@ async function refresh() {
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
   account.show(data.account,data.tenant);
-  licenses.show(data.capacity,data.account,data.tenant);
+  settings.show(data);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
-  if (deployment.open && (data.account.role==='technician' || (!data.android && !$('androidPanel').hidden))) android.close();
+  if (data.account.role==='technician' || (!data.android && ($('androidViewer').open || !$('androidPanel').hidden))) android.close();
   $('deployTabs').hidden=!data.android;
   $('platformField').hidden=!data.android;
   $('pilotWarning').hidden=!!data.android?.release;
@@ -391,8 +407,9 @@ async function refresh() {
   $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();
 }
-const licenses=licensePanel(refresh);
+
 const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
+const settings=settingsPage(account,refresh);
 account.start();
 let invitationNumber=0,pendingPhone,fullInvitation='';
 $('platform').onchange=()=>{

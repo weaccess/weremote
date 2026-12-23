@@ -1,6 +1,6 @@
 # Sessions simultanées et licences
 
-Dans la console, ouvrir **Administration → Licence et sessions**. Les compteurs indiquent les places occupées et les plafonds effectifs de l’organisation et du compte. Pour intervenir sur un autre appareil, ouvrir la console dans un nouvel onglet. Chaque onglet conserve sa propre intervention. Un appareil déjà en cours de partage conserve ses règles d’accès.
+Dans la console, ouvrir **Administration → Paramètres → Licences**. Les compteurs indiquent les places occupées et les plafonds effectifs de l’organisation et du compte. Pour intervenir sur un autre appareil, ouvrir la console dans un nouvel onglet. Chaque onglet conserve sa propre intervention. Un appareil déjà en cours de partage conserve ses règles d’accès.
 
 ## Décompte
 
@@ -64,7 +64,7 @@ Transmettre le contenu de `weaccess.wrlicense` à l’administrateur concerné. 
 
 ### 3. Activer dans la console
 
-Dans les cinq minutes qui suivent une connexion par mot de passe et code temporaire ou de secours, le propriétaire ou un administrateur ouvre **Administration → Licence et sessions**, colle le jeton signé puis choisit **Activer la licence**. Les changements s’appliquent aux nouvelles interventions sans redémarrage. Vérifier le plafond et l’échéance affichés ainsi que le journal de sécurité.
+Dans les cinq minutes qui suivent une connexion par mot de passe et code temporaire ou de secours, le propriétaire ou un administrateur ouvre **Administration → Paramètres → Licences → Activer une licence**, colle le jeton signé puis choisit **Activer la licence**. Les changements s’appliquent aux nouvelles interventions sans redémarrage. Vérifier le plafond et l’échéance affichés ainsi que le journal de sécurité.
 
 - En mode facultatif, seules les organisations qui n’ont jamais activé de licence utilisent les limites par défaut. Une licence expirée, invalide ou dont la clé publique manque bloque les nouveaux partages de cette organisation. Une réduction du plafond ou une expiration laisse les interventions actives se terminer.
 - Une fois toutes les organisations équipées, `DIRECTORY_LICENSE_REQUIRED=true` impose une licence dès la première intervention. Relancer le contrôleur après ce changement. Les administrateurs conservent l’accès à la console pour importer une licence.

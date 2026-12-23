@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.8.4, code 13** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.8.5, code 14** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51293614794) · [Parcours d’assistance](../android.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51301725352) · [Parcours d’assistance](../android.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 

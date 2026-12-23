@@ -16,6 +16,7 @@ const sessionCookie = "__Host-weremote"
 
 type principal struct {
 	ID, Tenant, Login, Role, Site, Group string
+	Name, Factor                         string
 	Recent, Owner, VerifiedEmail         bool
 	Passkeys                             int
 	Networks                             pq.StringArray
@@ -51,9 +52,10 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		err := d.db.QueryRowContext(r.Context(), `SELECT a.id,a.tenant,coalesce(a.email,a.login),a.email IS NOT NULL,a.owner,a.role,a.scope_site,a.scope_team,
     s.method IN ('totp','email','backup') AND s.created>now()-interval '5 minutes',
     (SELECT count(*) FROM passkeys WHERE admin_id=a.id),
-    t.console_networks,t.network_version,t.session_license,t.license_revision
+    t.console_networks,t.network_version,t.session_license,t.license_revision,
+    a.full_name, CASE WHEN a.otp IS NULL THEN 'email' ELSE 'totp' END
     FROM console_sessions s JOIN admins a ON s.admin_id=a.id JOIN tenants t ON t.slug=a.tenant
-    WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled`, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.VerifiedEmail, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion, &p.License, &p.LicenseRevision)
+    WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled`, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.VerifiedEmail, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion, &p.License, &p.LicenseRevision, &p.Name, &p.Factor)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
 			return

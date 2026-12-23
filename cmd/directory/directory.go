@@ -149,7 +149,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		if d.shared != nil && current(r).Role != "technician" {
 			android = d.androidMetadata()
 		}
-		reply(w, map[string]any{"capacity": d.pilot.seats.status(d.limits, current(r)), "tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
+		reply(w, map[string]any{"capacity": d.pilot.seats.status(d.limits, current(r)), "tenant": tenant, "devices": devices, "android": android, "windows": windowsBuild, "account": map[string]any{"login": current(r).Login, "name": current(r).Name, "factor": current(r).Factor, "owner": current(r).Owner, "role": current(r).Role, "recent": current(r).Recent, "passkeys": current(r).Passkeys}})
 	}
 }
 
@@ -169,7 +169,7 @@ func windowsInvitation(server string, token [32]byte) string {
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "settings.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"

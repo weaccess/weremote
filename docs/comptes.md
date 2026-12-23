@@ -65,7 +65,7 @@ La base purge les événements de plus de 30 jours chaque heure. Définir aussi 
 
 ## Utilisateurs et droits
 
-Le propriétaire ouvre **Utilisateurs** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
+Le propriétaire ouvre **Administration → Paramètres → Utilisateurs → Inviter un utilisateur** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
 
 Dès qu’un membre invité termine son inscription, le propriétaire de son organisation reçoit un courriel avec l’adresse du membre, le rôle attribué et la date d’activation en UTC. Une invitation en attente ou annulée ne déclenche aucun avis. Le message suit la langue du propriétaire à la création de son compte (français par défaut pour les comptes existants).
 
@@ -90,9 +90,9 @@ Le paramètre `DIRECTORY_SIGNUP` accepte `invite` ou `open`. Par défaut, la cr�
 Le filtre est désactivé par défaut. Un **propriétaire ou administrateur** peut le modifier pour toute son organisation. Les techniciens ne peuvent ni consulter ni changer les règles. Les contrôles d’identité et les rôles restent obligatoires.
 
 1. Vérifier les adresses de sortie fixes du bureau et du VPN de secours. Les deux doivent déjà être admises par `DIRECTORY_ALLOWED_CIDRS` dans le [pilote HTTPS](port-partage.md). Sauvegarder la base et prévenir les utilisateurs de la déconnexion.
-2. Se reconnecter avec mot de passe et double authentification. Dans les cinq minutes, ouvrir **Administration → Accès réseau**. Avec une passkey seule ou un navigateur de confiance, les règles sont consultables en lecture seule. Au besoin, choisir de demander un code à la connexion.
+2. Se reconnecter avec mot de passe et double authentification. Dans les cinq minutes, ouvrir **Administration → Paramètres → Accès réseau**. Avec une passkey seule ou un navigateur de confiance, les règles sont consultables en lecture seule. Au besoin, choisir de demander un code à la connexion.
 3. Vérifier **Votre adresse IP actuelle**. Le serveur lit l’adresse TCP directe. Si l’adresse est celle d’un proxy, d’un tunnel ou d’une passerelle partagée, toutes les personnes derrière cette adresse seront traitées de la même façon. Vérifier l’architecture avant activation. Les en-têtes `X-Forwarded-For` et `X-Real-IP` sont ignorés.
-4. Cocher **Autoriser uniquement les réseaux indiqués** puis cliquer sur **Ajouter mon IP**. Ajouter les autres adresses ou plages, une par ligne, dans la limite de 64 entrées. Une correspondance suffit. Les adresses suivantes servent uniquement d’exemples.
+4. Activer **Filtrage par adresse IP** puis cliquer sur **Ajouter mon IP**. Ajouter les autres adresses ou plages, une par ligne, dans la limite de 64 entrées. Une correspondance suffit. Les adresses suivantes servent uniquement d’exemples.
 
 | Type | Exemple | Effet |
 | --- | --- | --- |
@@ -115,4 +115,4 @@ Le filtre est désactivé par défaut. Un **propriétaire ou administrateur** pe
 
 Le contrôleur refuse les domaines de messagerie jetable connus et leurs sous-domaines pour les inscriptions, invitations, reprises du pilote et migrations. Il revérifie les liens d’activation émis avant une mise à jour. La console signale le refus avant l’envoi du courriel.
 
-La [liste embarquée](../cmd/directory/disposable/README.md) fonctionne hors ligne. Elle peut comporter des faux positifs et ne couvre pas tous les fournisseurs. Les comptes existants peuvent toujours se connecter et récupérer leur mot de passe. Le propriétaire peut revoir les membres existants dans **Utilisateurs** et révoquer les accès injustifiés.
+La [liste embarquée](../cmd/directory/disposable/README.md) fonctionne hors ligne. Elle peut comporter des faux positifs et ne couvre pas tous les fournisseurs. Les comptes existants peuvent toujours se connecter et récupérer leur mot de passe. Le propriétaire peut revoir les membres existants dans **Administration → Paramètres → Utilisateurs** et révoquer les accès injustifiés.
