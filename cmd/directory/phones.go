@@ -227,9 +227,8 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(204)
 			return
 		}
-		_, err := d.db.ExecContext(ctx, `UPDATE devices SET revoked=now(),ready_until=NULL,android_key=NULL,android_peer=NULL,decision='cancelled'
-            WHERE android AND fingerprint=$1 AND revoked IS NULL`, fp)
-		if !internal(w, err) {
+		err := d.revokeDevice(ctx, "android AND fingerprint=$1", fp)
+		if err == sql.ErrNoRows || !internal(w, err) {
 			w.WriteHeader(204)
 		}
 	default:

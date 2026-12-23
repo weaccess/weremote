@@ -768,6 +768,9 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     print('PASS: confirmed permanent deletion of revoked phone and history, cross-tenant refusal and audit')
     assert call('POST','/v1/android/enroll',token,6,b'Android-new')[0]==200
     assert call('POST','/v1/android/ready',client=6,body=pub)[0]==200
+    assert call('POST','/v1/android/push-stop',client=6)[0]==204
+    assert call('POST','/v1/android/ready',client=6,body=pub)[0]==200
+    assert call('POST','/v1/android/unlink',client=6)[0]==204
     assert call('POST','/v1/android/unlink',client=6)[0]==204
     assert call('POST','/v1/android/ready',client=6,body=pub)[0]==410
 
@@ -1040,6 +1043,9 @@ def check(folder, compose, env, offline):
     prior=secrets.token_hex(32)
     sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
     device_subject='WeRemote · Nouvel appareil enregistré'
+    revoked_subject='WeRemote · Appareil révoqué'
+    deleted_subject='WeRemote · Appareil supprimé'
+    closed_subject='WeRemote · Organisation clôturée'
     reject=folder/'reject-mail'
     reject.touch()
     assert enroll(prior,4)==201 and presence(4)==204
@@ -1221,6 +1227,7 @@ def check(folder, compose, env, offline):
     assert 'X-WeRemote-Request' not in heartbeat(4,{**panel,'X-WeRemote-Desktop':'open'})[1]
     assert devices(a)[0]['decision']=='expired'
     assert call('POST',lock_path+'/revoke',a)[0]==204
+    assert call('POST',lock_path+'/revoke',a)[0]==404
     assert lockbeat(service)[0]==403 and heartbeat(4,panel)[0]==403
     sql("DELETE FROM devices WHERE tenant='alpha'")
     print('PASS: single enrollment, bound service, owner restriction, stale or mismatched handoff, revocation')
@@ -2094,8 +2101,19 @@ def check(folder, compose, env, offline):
     assert presence(winner) == 403 and presence(other) == 204
     revoked_path='/api/devices/'+alpha[0]['id']
     assert call('DELETE',revoked_path,new_b)[0]==404
+    reject.touch()
     assert call('DELETE',revoked_path,a)[0]==204
     assert call('DELETE',revoked_path,a)[0]==404
+    for _ in range(25):
+        if 'removal notice=deleted status=smtp_failed attempt=1 reason=smtp_451' in compose('logs','weremote'):break
+        time.sleep(.25)
+    else: raise AssertionError('No deletion notification retry')
+    reject.unlink()
+    sql("UPDATE removal_notices SET due=now() WHERE attempts=1")
+    for _ in range(2 if shared else 1):
+        if 'Appareil : Accueil' in mail(ops_address,subject=deleted_subject):break
+    else: raise AssertionError('No mail after permanent deletion')
+    print('PASS: permanent deletion survives a failed SMTP attempt and notification retry')
     assert not call('GET','/api/history',a)[1] and len(devices(a))==1 and devices(a)[0]['id']==registered['id']
     assert presence(winner)==403 and presence(other)==204
     print('PASS: revoked Windows record erased, old certificate refused and other devices unaffected')
@@ -2174,7 +2192,12 @@ def check(folder, compose, env, offline):
             assert call('GET','/api/devices',new_b)[0]==200
             print('PASS: mobile closure, cancel and retry, scoped email challenge, organization confirmation and logout')
             browser.close()
+    if not shared or os.getenv('WEREMOTE_PUBLIC_TEST'):
+        closed=mail(ops_address,subject=closed_subject)
+        assert 'Organisation : '+('charlie' if shared else 'fermeture') in closed
+        assert 'Appareil' not in closed and 'Plateforme' not in closed and '@' not in closed
     notices=[]
+    removal_mail=[]
     operator_mail=[]
     registered_mail=[]
     for file in (folder/'mail').iterdir():
@@ -2184,6 +2207,11 @@ def check(folder, compose, env, offline):
             assert 'UTC' in body and 'Organisation : ' in body
             assert not any(x in body for x in ('#activate=', 'WR2-', 'WR-', 'Android-replay', 'Android-Pixel', secret_login))
             registered_mail.append(body)
+        elif msg['Subject'] in (revoked_subject,deleted_subject,closed_subject):
+            body=msg.get_content()
+            assert msg['To']==ops_address and 'UTC' in body and 'Organisation : ' in body
+            assert not any(x in body for x in ('#activate=', 'WR2-', 'WR-', '@', 'Android-Pixel', secret_login))
+            removal_mail.append((msg['Subject'],body))
         elif msg['To']==ops_address:
             body=msg.get_content()
             assert msg['Subject'] in (requested,activated) and '#activate=' not in body
@@ -2198,6 +2226,22 @@ def check(folder, compose, env, offline):
     if shared:
         assert sum('Organisation : phones' in body and 'Appareil : Téléphone test' in body and 'Plateforme : Android' in body for body in registered_mail)==1
     print('PASS: one operator mail per enrollment, alias preferred, no operator secret or replay')
+    # Exact counts also exclude refused cross-tenant actions, repeated unlink
+    # and deletion, disabled push notifications and cascading fleet erasure.
+    expected=[(revoked_subject,'alpha','WIN10-TEST','Windows'),
+              (revoked_subject,'alpha','Accueil','Windows'),
+              (deleted_subject,'alpha','Accueil','Windows')]
+    if shared:
+        expected.extend([(revoked_subject,'phones','Téléphone test','Android'),
+                         (deleted_subject,'phones','Téléphone test','Android'),
+                         (revoked_subject,'phones','Android-new','Android')])
+        if os.getenv('WEREMOTE_PUBLIC_TEST'):
+            expected.append((revoked_subject,'charlie','PC-1','Windows'))
+    for subject,tenant,label,platform in expected:
+        fields={'Organisation : '+tenant,'Appareil : '+label,'Plateforme : '+platform}
+        assert sum(s==subject and fields.issubset(body.splitlines()) for s,body in removal_mail)==1, (subject,tenant,label)
+    assert len(removal_mail)==len(expected)+int(not shared or bool(os.getenv('WEREMOTE_PUBLIC_TEST')))
+    print('PASS: one operator mail per revocation, deletion or closure, current labels, no cascade or replay')
     for subject in (requested,activated):
         assert sum(s==subject and address('bravo') in body for s,body in operator_mail)==1
     assert [s for s,body in operator_mail if address('outage') in body]==[requested]

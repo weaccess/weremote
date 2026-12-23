@@ -23,7 +23,14 @@ func (d directory) queueDeviceNotice(tx *sql.Tx, fingerprint []byte) error {
 	return err
 }
 
-func deviceNoticeText(tenant, label string, android bool, created time.Time) (string, string) {
+func deviceNoticeText(kind, tenant, label string, android bool, created time.Time) (string, string) {
+	subject, action := "WeRemote · Nouvel appareil enregistré", "Un nouvel appareil a rejoint le parc."
+	switch kind {
+	case "revoked":
+		subject, action = "WeRemote · Appareil révoqué", "L’accès de cet appareil a été révoqué."
+	case "deleted":
+		subject, action = "WeRemote · Appareil supprimé", "La fiche de cet appareil a été supprimée définitivement."
+	}
 	platform := "Windows"
 	if android {
 		platform = "Android"
@@ -36,8 +43,8 @@ func deviceNoticeText(tenant, label string, android bool, created time.Time) (st
 		}
 		return r
 	}, label)
-	return "WeRemote · Nouvel appareil enregistré", fmt.Sprintf("Un nouvel appareil a rejoint le parc.\r\n\r\nOrganisation : %s\r\nAppareil : %s\r\nPlateforme : %s\r\nDate : %s",
-		tenant, label, platform, created.UTC().Format("2006-01-02 15:04:05 UTC"))
+	return subject, fmt.Sprintf("%s\r\n\r\nOrganisation : %s\r\nAppareil : %s\r\nPlateforme : %s\r\nDate : %s",
+		action, tenant, label, platform, created.UTC().Format("2006-01-02 15:04:05 UTC"))
 }
 
 func (d directory) nextDeviceNotice() (bool, error) {
@@ -65,7 +72,7 @@ func (d directory) nextDeviceNotice() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	subject, body := deviceNoticeText(tenant, label, android, created)
+	subject, body := deviceNoticeText("registered", tenant, label, android, created)
 	if err = d.accounts.mail.deliver(recipient, subject, body); err != nil {
 		log.Printf("device notice=registered status=smtp_failed attempt=%d reason=%s", attempts, smtpReason(err))
 		return true, nil

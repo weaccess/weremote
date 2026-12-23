@@ -116,6 +116,10 @@ func (d directory) finishClosure(w http.ResponseWriter, r *http.Request, tenant 
 		return
 	}
 	ids, err := purgeOrganization(tx, tenant)
+	if err == nil {
+		// Closing the entire organization is one operation, regardless of fleet size.
+		err = d.queueRemovalNotice(tx, "closed", tenant, "", false)
+	}
 	if internal(w, err) || internal(w, tx.Commit()) {
 		return
 	}
