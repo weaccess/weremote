@@ -8,7 +8,13 @@
 <body>
 <p role="alert" id="error" hidden></p>
 <section id="login" class="stack">
- <div class="brand"><svg viewBox="0 0 35 34" fill="currentColor"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote</div>
+ <div class="brand"><svg viewBox="0 0 35 34" fill="currentColor"><path d="M0 6h7l5 14 5-14h7L15 29H9ZM11 6h7l5 14 5-14h7L26 29h-6Z"/></svg>WeRemote
+  <span class="icoBtn languagePicker"><span data-i="globe"></span>
+   <select id="loginLanguage" aria-label="Langue par défaut" title="Langue par défaut">
+    <option value="auto">Langue du navigateur</option><option lang="fr" value="fr">Français</option><option lang="en" value="en">English</option>
+   </select>
+  </span>
+ </div>
  <h1 id="authTitle">Connexion</h1>
  <form id="signin" class="stack">
   <label>Adresse e-mail<input id="loginName" type="email" autocomplete="username" required maxlength="254" placeholder="nom@entreprise.fr"></label>
@@ -85,11 +91,20 @@
  <button class="authLink" id="switchAuth">Créer un compte</button>
 </section>
 <dialog id="licenseDialog" aria-labelledby="activationTitle">
- <div class="spread"><h2 id="activationTitle">Activer une licence</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <div class="spread"><h2 id="activationTitle">Ajouter une licence</h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>
+ <div id="licenseSetup" class="stack" hidden>
+  <strong>Clé publique de licence manquante</strong>
+  <p>Pour activer les licences, demandez à l’administrateur du serveur de renseigner la clé publique de l’émetteur dans le fichier .env.directory, puis de redémarrer le contrôleur.</p>
+  <code>DIRECTORY_LICENSE_PUBLIC_KEY</code>
+  <small>La clé privée doit rester chez l’émetteur.</small>
+ </div>
  <form id="licenseForm" class="stack" hidden>
-  <label for="licenseToken">Activer une licence pour cette organisation</label>
+  <label class="btn subtle licenseImport"><span data-i="folder"></span>Importer un fichier .wrlicense
+   <input id="licenseFile" type="file" accept=".wrlicense">
+  </label>
+  <label for="licenseToken">Ou coller le jeton signé</label>
   <textarea id="licenseToken" required rows="3" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="Collez la licence signée ici"></textarea>
-  <small id="licenseFresh" hidden>Action refusée. Reconnectez-vous avec un code temporaire.</small>
+  <small id="licenseFresh" hidden>Pour activer une licence, reconnectez-vous avec votre mot de passe et un code temporaire ou de secours.</small>
   <p role="status" id="licenseResult"></p>
   <button id="licenseSubmit" class="btn primary">Activer la licence</button>
  </form>
@@ -277,9 +292,14 @@
  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg><strong id="sectionName">Parc informatique</strong></div>
  <div class="tools">
   <div class="live"><span id="updated"></span><button class="icoBtn" id="refresh" title="Actualiser" aria-label="Actualiser" data-i="refresh"></button></div>
+  <span class="icoBtn languagePicker"><span data-i="globe"></span>
+   <select id="language" aria-label="Langue par défaut" title="Langue par défaut">
+    <option value="auto">Langue du navigateur</option><option lang="fr" value="fr">Français</option><option lang="en" value="en">English</option>
+   </select>
+  </span>
   <div class="theme" role="group" aria-label="Thème">
-    <button id="light"><span data-i="sun"></span>Clair</button>
-    <button id="theme"><span data-i="moon"></span>Sombre</button>
+    <button id="light" title="Mode clair" aria-label="Mode clair" data-i="sun"></button>
+    <button id="theme" title="Mode sombre" aria-label="Mode sombre" data-i="moon"></button>
   </div>
  </div>
 </header>
@@ -288,7 +308,6 @@
  <div class="heading">
   <div><h1>Paramètres</h1><p id="settingsIntro"></p></div>
   <button class="btn primary" id="inviteUser" hidden><span data-i="invite"></span>Inviter un utilisateur</button>
-  <button class="btn primary" id="activateLicense" hidden><span data-i="plus"></span>Activer une licence</button>
  </div>
  <div id="settingsTabs" class="switches" role="tablist" aria-label="Paramètres">
   <button id="users" role="tab" aria-controls="teamPanel" hidden><span data-i="people"></span>Utilisateurs<span id="memberCount" class="tag"></span></button>
@@ -355,7 +374,7 @@
     <div class="spread attribute"><span>Révision</span><strong id="licenseRevision"></strong></div>
     <div class="spread attribute"><span>Valable jusqu’au</span><strong id="licenseExpires"></strong></div>
     <div class="spread attribute"><span>Sessions par utilisateur</span><strong id="licensePerUser"></strong></div>
-    <a class="authLink" href="/" target="_blank" rel="noopener">Ouvrir la console dans un autre onglet</a>
+    <button class="btn primary wide" id="activateLicense" aria-haspopup="dialog" hidden><span data-i="plus"></span>Ajouter une licence</button>
    </div>
   </div>
  </section>

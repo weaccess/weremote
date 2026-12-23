@@ -1,4 +1,4 @@
-import {t,locale} from './language.js';
+import {t,locale,setLabel} from './language.js';
 import {icon} from './icons.js';
 import {networkAccess} from './networks.js';
 import {licensePanel} from './license.js';
@@ -23,12 +23,11 @@ export function settingsPage(account,refresh){
     page.hidden=true;
     $('fleetHome').hidden=false;
     $('settings').classList.remove('active');
-    $('sectionName').textContent=t('Parc informatique');
+    setLabel($('sectionName'),'Parc informatique');
     document.body.classList.remove('settingsOpen');
   }
   function actions(){
     $('inviteUser').hidden=current!==$('users');
-    $('activateLicense').hidden=current!==$('licenseButton') || $('licenseForm').hidden;
   }
   function open(tab){
     if(!tab || tab.hidden) return;
@@ -40,7 +39,7 @@ export function settingsPage(account,refresh){
     $('fleetHome').hidden=true;
     $('settings').classList.add('active');
     document.body.classList.add('settingsOpen');
-    $('sectionName').textContent=t('Administration');
+    setLabel($('sectionName'),'Administration');
     for(const button of tabs){
       button.setAttribute('aria-selected',String(button===tab));
       button.tabIndex=button===tab?0:-1;
@@ -72,7 +71,7 @@ export function settingsPage(account,refresh){
       licenses.show(data.capacity,user,data.tenant);
       $('users').hidden=!user.owner;
       $('settings').hidden=!available().length;
-      $('settingsIntro').textContent=t(user.role==='technician'?'Consultez les limites de vos sessions.':'Gérez les accès et les licences de votre organisation.');
+      setLabel($('settingsIntro'),user.role==='technician'?'Consultez les limites de vos sessions.':'Gérez les accès et les licences de votre organisation.');
       if(current?.hidden) back();
       actions();
     },
@@ -137,6 +136,7 @@ export function memberTable(edit){
       (pending?' · '+pending+t(pending>1?' invitations en attente':' invitation en attente'):'');
   }
   search.oninput=filter.onchange=render;
+  window.addEventListener('weremote-language',()=>{if(rows.length) render();});
   return {
     show(list,user){
       rows=[{name:user.name,email:user.login,role:'owner',factor:user.factor},...list];

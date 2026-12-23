@@ -5,7 +5,15 @@ const en = {
   "Session interrompue. Relancez la demande depuis le parc.": "Session interrupted. Try connecting again from the device list.",
   "Paramètres": "Settings",
   "Licences": "Licenses",
-  "Activer une licence": "Activate a license",
+  "Ajouter une licence": "Add a license",
+  "Clé publique de licence manquante": "Missing license public key",
+  "Pour activer les licences, demandez à l’administrateur du serveur de renseigner la clé publique de l’émetteur dans le fichier .env.directory, puis de redémarrer le contrôleur.": "To enable licenses, ask the server administrator to set the issuer’s public key in .env.directory and restart the controller.",
+  "La clé privée doit rester chez l’émetteur.": "The private key must stay with the issuer.",
+  "Importer un fichier .wrlicense": "Import a .wrlicense file",
+  "Ou coller le jeton signé": "Or paste the signed token",
+  "Fichier invalide. Choisissez une licence .wrlicense.": "Invalid file. Choose a .wrlicense file.",
+  "Fichier chargé. Vérifiez le jeton avant de confirmer.": "File loaded. Check the token before confirming.",
+  "Pour activer une licence, reconnectez-vous avec votre mot de passe et un code temporaire ou de secours.": "To activate a license, sign in again with your password and a one-time or recovery code.",
   "Sessions simultanées": "Concurrent sessions",
   "Voir les sessions actives": "View active sessions",
   "Licence de l’organisation": "Organization license",
@@ -57,8 +65,6 @@ const en = {
   "Sessions de l’organisation": "Organization sessions",
   "Mes sessions": "My sessions",
   "Chaque intervention active occupe une place. Les invitations en attente ne comptent pas. Une réduction du plafond laisse les sessions en cours se terminer.": "Each active session uses one slot. Pending invitations do not count. Lowering a limit allows ongoing sessions to finish.",
-  "Ouvrir la console dans un autre onglet": "Open the console in another tab",
-  "Activer une licence pour cette organisation": "Activate a license for this organization",
   "Collez la licence signée ici": "Paste the signed license here",
   "Activer la licence": "Activate license",
   "Licence activée": "License activated",
@@ -280,8 +286,10 @@ const en = {
   "Parc informatique": "Device directory",
   "Actualiser": "Refresh",
   "Thème": "Theme",
-  "Clair": "Light",
-  "Sombre": "Dark",
+  "Mode clair": "Light mode",
+  "Mode sombre": "Dark mode",
+  "Langue par défaut": "Default language",
+  "Langue du navigateur": "Browser language",
   "Ajouter un poste": "Add device",
   "Ajouter": "Add",
   "État du poste": "Device status",
@@ -510,24 +518,60 @@ const en = {
   "Envoi des e-mails non configuré.": "Email delivery is not configured.",
   "Service indisponible.": "Service unavailable."
 };
-const preferred=(navigator.languages || [navigator.language])
-  .map(value=>value.split('-')[0].toLowerCase()).find(code=>code==='fr'||code==='en');
-const french=preferred==='fr';
-export const locale=french?'fr-FR':'en-US';
-export const t=value=>!french && Object.hasOwn(en,value)?en[value]:value;
+const browserLanguage=()=>(navigator.languages || [navigator.language])
+  .map(value=>value.split('-')[0].toLowerCase()).find(code=>code==='fr'||code==='en') || 'en';
+const storageKey='weremote-language';
+const pickers=document.querySelectorAll('.languagePicker select');
+let preference='auto';
+try{
+  const saved=localStorage.getItem(storageKey);
+  if(saved==='fr'||saved==='en') preference=saved;
+}catch{}
+export let locale;
+export const t=value=>locale==='en-US' && Object.hasOwn(en,value)?en[value]:value;
 
-document.documentElement.lang=french?'fr':'en';
-if(!french){
-  const tree=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
-  while(tree.nextNode()){
-    const node=tree.currentNode;
-    const label=node.data.trim();
-    if(label) node.data=node.data.replace(label,()=>t(label));
-  }
-  for(const name of ['title','placeholder','alt','aria-label']){
-    for(const node of document.querySelectorAll('['+name+']')) node.setAttribute(name,t(node.getAttribute(name)));
+// Keep the source labels of the original markup. Never translate arbitrary
+// text added later (such as a device whose name happens to be "Paramètres").
+const labels=new WeakMap(),attributes=[];
+const tree=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
+while(tree.nextNode()){
+  const node=tree.currentNode;
+  if(Object.hasOwn(en,node.data.trim())) labels.set(node,node.data);
+}
+for(const name of ['title','placeholder','alt','aria-label']){
+  for(const node of document.querySelectorAll('['+name+']')){
+    const source=node.getAttribute(name);
+    if(Object.hasOwn(en,source)) attributes.push({node,name,source});
   }
 }
+export function setLabel(element,source){
+  element.textContent=t(source);
+  if(element.firstChild) labels.set(element.firstChild,source);
+}
+function applyLanguage(){
+  const lang=preference==='auto'?browserLanguage():preference;
+  for(const picker of pickers) picker.value=preference;
+  if(locale && document.documentElement.lang===lang) return;
+  document.documentElement.lang=lang;
+  locale=lang==='fr'?'fr-FR':'en-US';
+  tree.currentNode=document.documentElement;
+  while(tree.nextNode()){
+    const source=labels.get(tree.currentNode);
+    if(source) tree.currentNode.data=source.replace(source.trim(),()=>t(source.trim()));
+  }
+  for(const {node,name,source} of attributes) node.setAttribute(name,t(source));
+  window.dispatchEvent(new Event('weremote-language'));
+}
+for(const picker of pickers) picker.onchange=()=>{
+  preference=picker.value;
+  try{
+    if(preference==='auto') localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey,preference);
+  }catch{}
+  applyLanguage();
+};
+window.addEventListener('languagechange',()=>{if(preference==='auto') applyLanguage();});
+applyLanguage();
 
 const limits={
   "quota_server": "Le serveur a atteint sa limite de sessions. Réessayez plus tard.",

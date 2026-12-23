@@ -1,6 +1,6 @@
 # Comptes et accès à la console
 
-Toutes les opérations concernant les comptes passent par le Web. Un e-mail vérifié identifie une personne dans une seule organisation. L’organisation est déterminée par le serveur. Le domaine de messagerie ne donne aucun droit. La console suit les préférences français et anglais du navigateur.
+Toutes les opérations concernant les comptes passent par le Web. Un e-mail vérifié identifie une personne dans une seule organisation. L’organisation est déterminée par le serveur. Le domaine de messagerie ne donne aucun droit. Par défaut, la console suit les préférences de langue du navigateur. Le globe sur la page de connexion ou dans la console permet de mémoriser le français ou l’anglais sur ce navigateur.
 
 ## Configuration SMTP
 
