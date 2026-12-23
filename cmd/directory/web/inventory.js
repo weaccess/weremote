@@ -23,11 +23,13 @@ function favorite(d) {
   return '<button class="icoBtn fav '+(d.favorite?'on':'')+'" aria-pressed="'+d.favorite+'" aria-label="'+t('Favori · ')+esc(title(d))+'" '+(d.state==='revoked'?'disabled':'')+'>'+icon('star')+'</button>';
 }
 
-export function inventory({api,refresh,format,connect,password,request,cancel,busy}) {
+export function inventory({api,refresh,format,back,connect,password,request,cancel,busy}) {
   let devices=[], selected, scope='all', filter='all', site='', group='', access='', client='', direction=1;
   let previous='', revision=0;
   const panel=$('panel');
+  let showDetails=true;
   document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
+  mobile.addEventListener('change',()=>{previous='';render();});
   const closeMenu=()=>document.body.classList.remove('menu');
   $('menu').onclick=()=>document.body.classList.add('menu');
   $('closeLeft').onclick=closeMenu;
@@ -43,16 +45,20 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
   };
   document.addEventListener('keydown',e=>{
     if($('directory').hidden || document.querySelector('dialog[open]') || !$('consent').hidden) return;
-    if(e.key==='Escape'){closeMenu();select(null);}
+    if(e.key==='Escape'){
+      if(document.body.classList.contains('menu')) return closeMenu();
+      if(!$('settingsPage').hidden) return back();
+      select(null);
+    }
     if(e.key==='/' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !e.altKey){
-      e.preventDefault();$('search').focus();
+      e.preventDefault();($('settingsPage').hidden?$('search'):$('memberQuery')).focus();
     }
   });
   const resetFilters=()=>{
     filter='all';site=group=access=client=$('search').value='';
   };
   document.querySelectorAll('[data-scope]').forEach(button=>button.onclick=()=>{
-    scope=button.dataset.scope;
+    back();scope=button.dataset.scope;
     resetFilters();closeMenu();render();
   });
   $('filters').onclick=()=>{
@@ -120,7 +126,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     };
   }
   function select(id){
-    selected=id;render();
+    selected=id;showDetails=true;render();
   }
   function action(d){
     if(!d.lockedAccess && d.available && !live(d) && d.control && !inactive(d))
@@ -148,7 +154,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
   $('deploy').onclick=()=>{closeMenu();$('deployment').showModal();};
 
   function details(d){
-    panel.hidden=!d;
+    panel.hidden=!d || mobile.matches && !showDetails;
     if(!d){panel.replaceChildren();return;}
     const join=d.available && !inactive(d) && !live(d);
     const primary=join && d.control && !d.lockedAccess;
@@ -215,7 +221,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
-    const signature=JSON.stringify([rows,scope,filter,site,group,access,client,query,direction,selected,busy()]);
+    const signature=JSON.stringify([rows,scope,filter,site,group,access,client,query,direction,selected,showDetails,busy()]);
     if(signature===previous) return;
     previous=signature;
     $('organize').disabled=!rows.some(d=>d.state!=='revoked');
@@ -231,7 +237,7 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
       const b=document.createElement('button');
       b.className='side-button'+(site===name?' active':'');
       b.innerHTML=icon('pin')+'<span class="truncate">'+esc(name)+'</span><span class="count">'+rows.filter(d=>d.site===name).length+'</span>';
-      b.onclick=()=>{scope='all';resetFilters();site=name;closeMenu();render();};
+      b.onclick=()=>{back();scope='all';resetFilters();site=name;closeMenu();render();};
       return b;
     }));
     if(!sites.length) $('sites').innerHTML='<small>'+t('Aucun site attribué')+'</small>';
@@ -263,9 +269,17 @@ export function inventory({api,refresh,format,connect,password,request,cancel,bu
   }
   return {
     render,prepareInvitation,
+    returnToDevice(id){
+      if(id) selected=id;
+      showDetails=false;
+      render();
+      const row=document.querySelector('#fleet .selected');
+      row?.querySelector('.machine')?.focus({preventScroll:true});
+      row?.scrollIntoView({block:'nearest'});
+    },
     hideMobile(){if(mobile.matches) select(null);},
     reset(){
-      revision++;previous='';devices=[];selected=undefined;direction=1;scope='all';resetFilters();closeMenu();
+      revision++;previous='';devices=[];showDetails=true;selected=undefined;direction=1;scope='all';resetFilters();closeMenu();
       for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
       for(const id of ['entries','sites','editDevice','knownSites','knownGroups','site','group','tabs']) $(id).replaceChildren();
       $('editForm').reset();

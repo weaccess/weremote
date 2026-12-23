@@ -112,27 +112,68 @@ async function sessionSecret(key,encoded){
   return Array.from(hash.subarray(0,24),v=>alphabet[v&31]).join('');
 }
 
-export function androidAssistance(){
-  const dialog=$('deployment'),canvas=$('androidScreen'),copy=$('androidCopy');
-  let active,video;
-  function sessionView(running) {
-    $('deploymentHome').hidden=running;
-    $('androidSession').hidden=!running;
-    $('deploymentTitle').textContent=t(running?'Assistance Android':'Déploiement');
-    dialog.scrollTop=0;
+export function androidAssistance(onEnd){
+  const dialog=$('androidViewer'),canvas=$('androidScreen'),copy=$('androidCopy');
+  const stage=$('androidStage'),zoom=$('androidZoom'),session=$('androidSession');
+  const pan=$('androidPan');
+  let active,video,target,drag;
+  function setPan(enabled){
+    drag=null;
+    pan.hidden=zoom.value==='1';
+    pan.setAttribute('aria-pressed',String(enabled));
+    canvas.classList.toggle('panning',enabled);
   }
+  pan.onclick=()=>setPan(!canvas.classList.contains('panning'));
+  canvas.onpointermove=e=>{
+    if(drag?.id!==e.pointerId) return;
+    stage.scrollLeft=drag.left-e.clientX;
+    stage.scrollTop=drag.top-e.clientY;
+  };
+  function fit(){
+    if(!canvas.width || !canvas.height || stage.hidden) return;
+    // Keep the canvas box identical to the remote image. Letterboxing inside a
+    // fixed canvas would offset the coordinates sent to the phone.
+    const scale=Math.min(stage.clientWidth/canvas.width,stage.clientHeight/canvas.height)*Number(zoom.value);
+    canvas.style.width=canvas.width*scale+'px';
+    canvas.style.height=canvas.height*scale+'px';
+  }
+  new ResizeObserver(fit).observe(stage);
+  zoom.onchange=()=>{
+    setPan(false);
+    fit();
+    stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2;
+    stage.scrollTop=(stage.scrollHeight-stage.clientHeight)/2;
+  };
+  $('androidFull').onclick=async()=>{
+    try {
+      if(document.fullscreenElement===session) await document.exitFullscreen();
+      else await session.requestFullscreen();
+    } catch { $('androidFull').hidden=true; }
+  };
+  document.addEventListener('fullscreenchange',()=>{
+    $('androidFull').setAttribute('aria-pressed',String(document.fullscreenElement===session));
+  });
   const status=message=>{$(active?'androidStatus':'androidNotice').textContent=t(message);};
   function hideCode(){
     $('androidInvite').hidden=true;
     $('androidCode').textContent='';
     copy.textContent=t('Copier le code');
   }
-  function finish(message='Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.'){
+  $('androidNotice').textContent=t('Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.');
+  function finish(message='Assistance terminée.',notify=true){
+    if(!active) return;
+    const device=target;
+    target=null;
     const ws=active;
     active=null;
     video?.close();
     video=null;
-    ws?.close();
+    ws.close();
+    if(document.fullscreenElement===session) document.exitFullscreen().catch(()=>{});
+    dialog.close();
+    stage.hidden=zoom.hidden=$('androidFull').hidden=true;
+    zoom.value='1';
+    setPan(false);
     $('androidStats').hidden=true;
     $('androidStats').textContent='';
     canvas.onpointerdown=canvas.onpointerup=canvas.onpointercancel=null;
@@ -142,13 +183,11 @@ export function androidAssistance(){
     canvas.hidden=true;
     hideCode();
     $('androidStatus').textContent='';
-    sessionView(false);
-    status(message);
-    if(ws && dialog.open) $('androidCreate').focus();
+    if(notify) onEnd(device,t(message));
   }
-  finish();
-  dialog.addEventListener('close',()=>{if(!dialog.open && active) finish('Assistance terminée.');});
-  $('androidEnd').onclick=()=>finish('Assistance terminée.');
+  dialog.addEventListener('cancel',e=>{e.preventDefault();finish();});
+  dialog.addEventListener('close',()=>{if(!dialog.open) finish();});
+  $('androidEnd').onclick=()=>finish();
   copy.onclick=async()=>{
     try {await navigator.clipboard.writeText($('androidCode').textContent);copy.textContent=t('Copié');}
     catch {copy.textContent=t('Sélectionnez le code');}
@@ -156,15 +195,20 @@ export function androidAssistance(){
   $('androidCreate').onclick=()=>start(null);
   function start(device){
     if(active) return;
-    if(!crypto.subtle || location.protocol!=='https:') return status('Ouvrez la console via HTTPS ou localhost');
+    if(!crypto.subtle || location.protocol!=='https:') {
+      const message='Ouvrez la console via HTTPS ou localhost';
+      return device?onEnd(device,t(message)):status(message);
+    }
     const ws=new WebSocket('wss://'+location.host+'/android/assist');
     active=ws;
     ws.binaryType='arraybuffer';
-    sessionView(true);
+    target=device;
+    $('deployment').close();
+    dialog.showModal();
     $('androidEnd').focus();
     status('Création de l’invitation…');
-    const fail=()=>{if(active===ws) finish('Session interrompue. Créez un nouveau code pour réessayer.');};
-    ws.onerror=ws.onclose=fail;
+    const fail=()=>{if(active===ws) finish(device?'Session interrompue. Relancez la demande depuis le parc.':'Session interrompue. Créez un nouveau code pour réessayer.');};
+    ws.onclose=()=>{if(active===ws) frame?finish():fail();};
     let code='',key,sessionID;
     const automatic=$('androidCodec')?.value!=='avc';
     ws.onopen=async()=>{
@@ -195,14 +239,22 @@ export function androidAssistance(){
     }
     function show(image,n,info){
       if(active!==ws || n<=frame) return;
-      if(canvas.width!==image.displayWidth || canvas.height!==image.displayHeight){
+      const resized=!frame || canvas.width!==image.displayWidth || canvas.height!==image.displayHeight;
+      if(resized){
         canvas.width=image.displayWidth;
         canvas.height=image.displayHeight;
       }
       canvas.getContext('2d').drawImage(image,0,0);
       frame=n;
-      canvas.hidden=false;
-      dialog.classList.add('streaming');
+      if(resized){
+        canvas.hidden=stage.hidden=zoom.hidden=false;
+        $('androidFull').hidden=!document.fullscreenEnabled;
+        dialog.classList.add('streaming');
+        down=null;
+        zoom.value='1';
+        setPan(false);
+        fit();
+      }
       const control=mode==='touch' && info.allowed;
       canvas.classList.toggle('touch',control);
       canvas.classList.toggle('guide',mode==='guide');
@@ -226,12 +278,20 @@ export function androidAssistance(){
       return x>=0 && x<=10000 && y>=0 && y<=10000?[x,y]:null;
     };
     canvas.onpointerdown=e=>{
+      if(canvas.classList.contains('panning')){
+        if(!e.isPrimary || e.button!==0) return;
+        down=null;
+        drag={id:e.pointerId,left:stage.scrollLeft+e.clientX,top:stage.scrollTop+e.clientY};
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
       if((mode!=='guide' && !canvas.classList.contains('touch')) || !e.isPrimary || e.button!==0 || sending || !point(e)) return;
       down={id:e.pointerId,frame,start:point(e)};
       canvas.setPointerCapture(e.pointerId);
     };
-    canvas.onpointercancel=()=>{down=null;};
+    canvas.onpointercancel=()=>{down=drag=null;};
     canvas.onpointerup=async e=>{
+      if(drag?.id===e.pointerId || canvas.classList.contains('panning')){drag=down=null;return;}
       if(!down || down.id!==e.pointerId) return;
       const action=down,end=point(e);
       down=null;
@@ -300,9 +360,8 @@ export function androidAssistance(){
   return {
     connect(device){
       if(active || !device.androidKey) return;
-      dialog.showModal();
       start(device);
     },
-    close(){finish('Assistance terminée.');dialog.close();}
+    close(){finish('',false);$('deployment').close();}
   };
 }

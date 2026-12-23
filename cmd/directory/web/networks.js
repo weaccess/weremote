@@ -1,4 +1,5 @@
 import {t} from './language.js';
+import {icon} from './icons.js';
 
 const $=id=>document.getElementById(id);
 const path='/api/console-networks';
@@ -7,64 +8,91 @@ const fresh='Reconnectez-vous avec votre mot de passe et un code temporaire pour
 export const denied='Ce réseau n’est pas autorisé par votre organisation. Reconnectez-vous depuis un réseau autorisé.';
 
 export function networkAccess(){
-  const dialog=$('networks'),form=$('networkForm'),enabled=$('networkEnabled');
+  const panel=$('networks'),form=$('networkForm'),enabled=$('networkEnabled');
   const input=$('networkList'),add=$('addNetworkIP'),save=$('networkSave');
-  let policy,revision=0,saving=false;
+  let policy,revision=0,saving=false,draft=[];
   const notice=text=>{$('networkStatus').textContent=t(text);};
   function render(){
     const editable=policy?.recent && !saving;
     enabled.disabled=!editable;
     $('networkRules').hidden=!enabled.checked;
     input.disabled=add.disabled=!enabled.checked || !editable;
-    save.disabled=!editable;
+    $('appendNetwork').disabled=add.disabled;
+    const dirty=!!policy && (enabled.checked!==(policy.entries.length>0) ||
+      enabled.checked && (input.value.trim()!=='' || draft.join('\n')!==policy.entries.join('\n')));
+    $('resetNetwork').hidden=!dirty;
+    $('networkAllowed').hidden=!policy || dirty;
+    save.disabled=!editable || !dirty;
+    $('networkCount').textContent=draft.length+' / 64';
+    $('networkEntries').replaceChildren(...draft.map((entry,i)=>{
+      const row=document.createElement('div'),code=document.createElement('code'),remove=document.createElement('button');
+      row.className='spread attribute';
+      code.textContent=entry;
+      remove.className='icoBtn';
+      remove.type='button';
+      remove.setAttribute('aria-label',t('Supprimer')+' '+entry);
+      remove.innerHTML=icon('bin');
+      remove.disabled=!editable;
+      remove.onclick=()=>{draft.splice(i,1);notice('');render();};
+      row.append(code,remove);
+      return row;
+    }));
   }
   function clear(){
     revision++;
-    policy=null;
+    policy=null;draft=[];
     form.reset();
     $('networkIP').textContent='';
     notice('');
     render();
   }
-  dialog.onclose=clear;
+  function restore(){
+    enabled.checked=policy.entries.length>0;
+    draft=[...policy.entries];
+    input.value='';
+    notice(policy.recent?'':fresh);
+    render();
+  }
+  $('resetNetwork').onclick=restore;
   enabled.onchange=()=>{notice('');render();if(enabled.checked)input.focus();};
-  input.oninput=()=>notice('');
-  add.onclick=()=>{
-    if(!policy)return;
-    const entries=input.value.split('\n').map(s=>s.trim()).filter(Boolean);
-    if(!entries.includes(policy.ip))entries.push(policy.ip);
-    input.value=entries.join('\n');
-    notice('');
-    input.focus();
+  input.oninput=()=>{notice('');render();};
+  const entries=()=>[...new Set([...draft,...input.value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean)])];
+  $('appendNetwork').onclick=()=>{
+    if(!input.value.trim()) return input.focus();
+    if(entries().length>64) return notice('Saisissez entre 1 et 64 adresses ou plages.');
+    draft=entries();input.value='';notice('');render();input.focus();
   };
-  $('networkAccess').onclick=async()=>{
-    document.body.classList.remove('menu');
+  add.onclick=()=>{
+    if(!policy) return;
+    if(!draft.includes(policy.ip)){
+      if(draft.length>=64) return notice('Saisissez entre 1 et 64 adresses ou plages.');
+      draft.push(policy.ip);
+    }
+    notice('');render();
+  };
+  async function load(){
     clear();
     const rev=revision;
-    dialog.showModal();
     notice('Chargement…');
     try{
       const res=await fetch(path,{headers:{'X-WeRemote':'1'},redirect:'error',signal:AbortSignal.timeout(8000)});
       if(!res.ok)throw Error();
       const data=await res.json();
-      if(revision!==rev || !dialog.open)return;
+      if(revision!==rev || panel.hidden)return;
       policy=data;
       $('networkIP').textContent=policy.ip;
-      enabled.checked=policy.entries.length>0;
-      input.value=policy.entries.join('\n');
-      notice(policy.recent?'':fresh);
-      render();
+      restore();
     }catch{if(rev===revision)notice(unavailable);}
   };
   form.onsubmit=async event=>{
     event.preventDefault();
     if(!policy?.recent || saving)return;
-    const entries=enabled.checked?input.value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean):[];
-    if(enabled.checked && (entries.length===0 || entries.length>64)){
+    const rules=enabled.checked?entries():[];
+    if(enabled.checked && (rules.length===0 || rules.length>64)){
       notice('Saisissez entre 1 et 64 adresses ou plages.');input.focus();return;
     }
     const rev=revision;
-    const body=JSON.stringify({entries,enabled:enabled.checked,version:policy.version});
+    const body=JSON.stringify({entries:rules,enabled:enabled.checked,version:policy.version});
     if(!confirm(t('Appliquer ces règles à toute l’organisation ? Les sessions connectées, y compris la vôtre, seront fermées et les navigateurs de confiance oubliés.')))return;
     saving=true;
     render();
@@ -90,12 +118,12 @@ export function networkAccess(){
   return {
     show(account){
       $('networkAccess').hidden=account.role!=='admin';
-      if(dialog.open && policy?.recent && !account.recent){
+      if(!panel.hidden && policy?.recent && !account.recent){
         policy.recent=false;
         notice(fresh);
         render();
       }
     },
-    reset(){dialog.close();clear();}
+    load,reset:clear
   };
 }

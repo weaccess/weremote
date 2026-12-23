@@ -1,5 +1,6 @@
 import {t,locale} from './language.js';
-import {networkAccess,denied} from './networks.js';
+import {denied} from './networks.js';
+import {memberTable} from './settings.js';
 
 const $=id=>document.getElementById(id);
 async function submit(path,body={},flow=''){
@@ -18,14 +19,15 @@ const fresh='Action refusée. Reconnectez-vous avec un code temporaire.';
 const invalid='Connexion refusée. Vérifiez vos informations et utilisez un nouveau code.';
 const linkError='Lien invalide, expiré ou déjà utilisé. Rouvrez le dernier lien reçu ou demandez un nouvel envoi.';
 export function authentication(signedIn,refresh,devices){
-  const networks=networkAccess();
+  const table=memberTable(edit);
+  let teamVersion=0;
   let pending,account,qr,timeout,options={},editing='',captcha='',version=0;
   const signupPage=location.search==='?signup=1';
   window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#activate=')||location.hash.startsWith('#reset=')||['#migration','#reprise-pilote'].includes(location.hash))location.reload();});
   const fragment=location.hash;
   if(fragment)history.replaceState(null,'',location.pathname);
   function message(text=''){
-    const output=$('team').open?$('teamStatus'):$('security').open?$('securityStatus'):$('loginError');
+    const output=$('team').open?$('teamStatus'):$('security').open?$('securityStatus'):!$('teamPanel').hidden?$('memberStatus'):$('loginError');
     output.textContent=t(text);
   }
   function stage(mode){
@@ -70,7 +72,7 @@ export function authentication(signedIn,refresh,devices){
           id==='signup'||id==='bootstrap'?'Inscription refusée. Vérifiez les informations saisies.':
           id==='passkeyLogin'||id==='registerKey'?'Clé d’accès indisponible ou opération annulée.':
           id==='inviteForm'&&err.message==='409'?'Cette invitation ne peut pas être envoyée.':fresh);
-      }finally{button.disabled=false;}
+      }finally{button.disabled=id==='inviteForm' && !account?.recent;}
     };
   }
   async function enter(){
@@ -196,7 +198,18 @@ export function authentication(signedIn,refresh,devices){
     $('adminHint').hidden=!admin;
   };
   function edit(member){
+    if(!account?.owner || !account.recent || $('teamPanel').hidden) return;
+    const names=(id,key)=>$(id).replaceChildren(...Array.from(new Set(devices().map(d=>d[key]).filter(Boolean)),value=>new Option(value,value)));
+    names('knownSites','site');names('knownGroups','group');
     $('inviteForm').reset();
+    $('inviteForm').hidden=!!member?.pending;
+    $('pendingEmail').hidden=!member?.pending;
+    $('pendingEmail').textContent=member?.pending?member.email:'';
+    $('memberTitle').textContent=t(!member?'Inviter un utilisateur':member.pending?'Invitation en attente':'Modifier les droits');
+    $('teamStatus').textContent='';
+    $('removeMember').hidden=!member;
+    $('removeMember').textContent=t(member?.pending?'Annuler l’invitation':'Désactiver');
+    $('removeMember').onclick=()=>remove(member);
     editing=member?.id||'';
     $('inviteEmail').disabled=!!editing;
     $('stopEdit').hidden=!editing;
@@ -208,42 +221,59 @@ export function authentication(signedIn,refresh,devices){
     }
     $('inviteAdmin').textContent=t(editing?'Enregistrer les droits':'Envoyer l’invitation');
     $('inviteRole').onchange();
+    $('team').showModal();
   }
-  $('stopEdit').onclick=()=>edit();
+  $('inviteUser').onclick=()=>edit();
+  $('stopEdit').onclick=()=>$('team').close();
+  let saving=false;
+  async function remove(member){
+    if(!account?.recent || saving || !member) return;
+    if(!confirm(t(member.pending?'Annuler cette invitation ?':'Désactiver définitivement ce compte ?')+' '+member.email))return;
+    const n=teamVersion;
+    try{
+      saving=true;
+      if(member.pending) await submit('team/cancel',{email:member.email});
+      else await submit('team/disable',{id:member.id});
+      if(n!==teamVersion) return;
+      $('team').close();
+      await members();
+    }catch{if(n===teamVersion) message(fresh);}
+    finally{saving=false;}
+  }
   action('inviteForm',async()=>{
     const role=$('inviteRole').value,update=!!editing;
     const body={role,site:role==='admin'?'':$('scopeSite').value.trim(),group:role==='admin'?'':$('scopeGroup').value.trim()};
-    if(update)await submit('team/access',{...body,id:editing});
-    else await submit('team/invite',{...body,email:$('inviteEmail').value});
-    edit();await members();
-    message(update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien est valable 30 minutes.');
+    if(saving || !account?.recent || $('inviteForm').hidden) return;
+    const n=teamVersion;
+    try {
+      saving=true;
+      if(update)await submit('team/access',{...body,id:editing});
+      else await submit('team/invite',{...body,email:$('inviteEmail').value});
+      if(n!==teamVersion) return;
+      $('team').close();
+      await members();
+      if(n===teamVersion) $('memberStatus').textContent=t(update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien est valable 30 minutes.');
+    } finally {saving=false;}
   });
   async function members(){
-    const res=await fetch('/api/team',{headers:{'X-WeRemote':'1'},redirect:'error'});
+    const n=teamVersion;
+    const res=await fetch('/api/team',{headers:{'X-WeRemote':'1'},redirect:'error',signal:AbortSignal.timeout(8000)});
     if(!res.ok)throw new Error();
     const rows=await res.json();
-    if(!$('team').open||!account?.owner)return;
-    $('members').replaceChildren(...rows.map(member=>{
-      const row=document.createElement('div'),info=document.createElement('div'),desc=document.createElement('small');
-      row.className='spread';info.className='member';
-      const role=t(member.role==='admin'?'Administrateur':'Technicien');
-      desc.textContent=[member.name,role,member.site,member.group,member.pending?t('Invitation en attente'):member.factor==='email'?t('Code par e-mail'):'TOTP'].filter(Boolean).join(' · ');
-      info.append(member.email,desc);row.append(info);
-      function add(label,fn){
-        const b=document.createElement('button');b.className='authLink';b.textContent=t(label);
-        b.disabled=!account.recent;b.onclick=fn;row.append(b);
-      }
-      if(!member.pending)add('Modifier',()=>edit(member));
-      add(member.pending?'Annuler':'Désactiver',async()=>{
-        if(!confirm(t(member.pending?'Annuler cette invitation ?':'Désactiver définitivement ce compte ?')+' '+member.email))return;
-        try{
-          if(member.pending)await submit('team/cancel',{email:member.email});
-          else await submit('team/disable',{id:member.id});
-          edit();await members();
-        }catch{message(fresh);}
-      });
-      return row;
-    }));
+    if(n===teamVersion && !$('teamPanel').hidden && account?.owner) table.show(rows,account);
+  }
+  function clearTeam(){
+    teamVersion++;
+    $('team').close();
+    table.clear();
+  }
+  async function loadTeam(){
+    const n=++teamVersion;
+    $('memberStatus').textContent=t('Chargement…');
+    try{
+      await members();
+      if(n===teamVersion) $('memberStatus').textContent=account.recent?'':t(fresh);
+    }catch{if(n===teamVersion) $('memberStatus').textContent=t('Service indisponible.');}
   }
   const eventLabels={
     license_activated:'Licence activée',license_rejected:'Licence refusée',
@@ -302,14 +332,13 @@ export function authentication(signedIn,refresh,devices){
     $('securityStatus').textContent='';
     $('security').showModal();
   });
-  action('users',async()=>{
-    document.body.classList.remove('menu');
-    $('teamStatus').textContent=account.recent?'':t(fresh);
-    const names=(id,key)=>$(id).replaceChildren(...Array.from(new Set(devices().map(d=>d[key]).filter(Boolean)),value=>new Option(value,value)));
-    names('knownSites','site');names('knownGroups','group');
-    $('team').showModal();edit();await members();
-  });
-  $('team').onclose=()=>{edit();$('members').replaceChildren();};
+  $('team').onclose=()=>{
+    if($('team').open) return;
+    $('inviteForm').reset();
+    $('pendingEmail').textContent=$('teamStatus').textContent='';
+    $('removeMember').onclick=null;
+    editing='';
+  };
   async function start(){
     $('switchAuth').hidden=true;
     try{
@@ -341,28 +370,27 @@ export function authentication(signedIn,refresh,devices){
     }catch(err){stage('signin');message(err.message==='network'?denied:fragment?linkError:'Service indisponible.');}
   }
   return {
-    start,
+    start,loadTeam,clearTeam,
     show(data,tenant){
       account=data;
-      networks.show(data);
+      table.access(data.recent);
+      if(!data.recent && !$('teamPanel').hidden) $('memberStatus').textContent=t(fresh);
       document.body.classList.toggle('technician',data.role==='technician');
       $('account').textContent=t('Mon compte');
       $('profileName').textContent=tenant+' / '+data.login;
-      $('teamOwner').textContent=data.login+' · '+t('Propriétaire');
       $('keyCount').textContent=data.passkeys;
-      $('users').hidden=$('resetTeam').hidden=!data.owner;
+      $('resetTeam').hidden=!data.owner;
       $('freshRequired').hidden=data.recent;
-      for(const id of ['registerKey','removeKeys','inviteAdmin','resetTeam','generateBackup'])$(id).disabled=!data.recent;
+      for(const id of ['registerKey','removeKeys','inviteUser','inviteAdmin','removeMember','resetTeam','generateBackup'])$(id).disabled=!data.recent;
       $('removeKeys').hidden=!data.passkeys;
       if(data.passkeys>=8)$('registerKey').disabled=true;
-      for(const b of $('members').querySelectorAll('button'))b.disabled=!data.recent;
     },
     reset(){
-      networks.reset();hideSecrets();$('security').close();$('team').close();
+      clearTeam();hideSecrets();$('security').close();
       account=null;
       document.body.classList.remove('technician');
       stage('signin');
-      $('profileName').textContent=$('teamOwner').textContent='';
+      $('profileName').textContent='';
     }
   };
 }

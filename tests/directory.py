@@ -82,12 +82,17 @@ def accounts_ui(browser,origin,mail,sql):
     page.fill('#confirmCode',otp(seed))
     page.click('#verify button')
     page.wait_for_selector('#directory:visible')
+    page.click('#settings')
+    page.wait_for_selector('#teamPanel:visible')
+    assert page.locator('#settingsTabs [role=tab]:visible').count()==3
+    assert page.is_hidden('#fleetHome') and page.is_hidden('#panel')
     page.click('#licenseButton')
-    assert page.inner_text('#licenseTitle')=='License and sessions'
+    assert page.inner_text('#licenseTitle')=='Concurrent sessions'
+    page.click('#activateLicense')
     assert 'License required' in page.inner_text('#licenseState')
     assert page.inner_text('#licenseTotal')=='0 / 0' and page.is_enabled('#licenseToken')
     assert 'A valid license' in page.inner_text('#licenseReason')
-    page.click('#licensePanel [data-close]')
+    page.click('#licenseDialog [data-close]')
     print('PASS: new account can access English activation panel under mandatory licensing')
     page.click('#account')
     page.on('dialog',lambda dialog:dialog.accept())
@@ -101,15 +106,23 @@ def accounts_ui(browser,origin,mail,sql):
     page.wait_for_selector('#keyCount:has-text("1")')
     page.click('#security [data-close]')
     page.click('#users')
+    page.click('#inviteUser')
     page.fill('#inviteEmail','sophie@example.org')
     page.select_option('#inviteRole','admin')
     page.click('#inviteAdmin')
     page.wait_for_selector('#members:has-text("sophie@example.org")')
     invitation=mail('sophie@example.org')
-    page.click('#team [data-close]')
-    page.click('#networkAccess')
+    assert page.is_hidden('#team')
+    page.fill('#memberQuery','sophie')
+    assert page.locator('#members .urow').count()==1
+    page.select_option('#roleFilter','technician')
+    assert page.locator('#members .urow').count()==0
+    page.fill('#memberQuery','')
+    page.select_option('#roleFilter','')
+    page.focus('#users')
+    page.keyboard.press('ArrowRight')
     page.wait_for_selector('#networkEnabled:enabled')
-    assert page.inner_text('#networksTitle')=='Network access'
+    assert page.inner_text('#networksTitle')=='IP address filtering'
     page.check('#networkEnabled')
     page.click('#addNetworkIP')
     # A change immediately navigates back to sign-in. Chromium discards the
@@ -128,10 +141,11 @@ def accounts_ui(browser,origin,mail,sql):
     sql("UPDATE tenants SET console_networks='{}' WHERE slug='example'")
     page.click('#passkeyLogin')
     page.wait_for_selector('#directory:visible')
+    page.click('#settings')
     page.click('#networkAccess')
     page.wait_for_selector('#networkStatus:has-text("Sign in again")')
     assert page.is_disabled('#networkSave')
-    page.click('#networks [data-close]')
+    page.click('[data-scope=all]')
     print('PASS: passkey login obeys network policy and network changes require fresh MFA')
     assert page.inner_text('#org')=='example' and page.inner_text('#pageTitle')=='All devices'
     page.click('#account')
@@ -191,7 +205,10 @@ def accounts_ui(browser,origin,mail,sql):
     member.click('#verify button')
     member.wait_for_selector('#directory:visible')
     assert member.inner_text('#org')=='example'
-    assert member.is_hidden('#users')
+    member.click('#settings')
+    assert member.is_hidden('#users') and member.is_visible('#networks')
+    assert member.locator('#settingsTabs [role=tab]:visible').count()==2
+    member.click('[data-scope=all]')
     notice=mail('alex@example.org',notice=True)
     assert 'sophie@example.org' in notice and 'Administrator' in notice
     def start_login():
@@ -322,7 +339,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.8.4'
+    assert page.text_content('#apkVersion')=='0.8.5'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -332,6 +349,9 @@ def check_android(page, public, tls, call, a):
     def nonce(index):
         return index.to_bytes(12,'big')
     for scenario in ('guide','view','fallback','touch'):
+        if scenario!='guide':
+            page.click('#deploy')
+            page.click('#deployAndroid')
         mode='view' if scenario=='fallback' else scenario
         if scenario=='fallback':
             # Simulate a browser that advertises HEVC but cannot open the decoder.
@@ -358,7 +378,7 @@ def check_android(page, public, tls, call, a):
         assert re.fullmatch(r'[0-9]{3} [0-9]{3} [0-9]{3}',number)
         proof=hashlib.sha256(b'WeRemote Android pairing v1 '+number.replace(' ','').encode()).hexdigest()
         assert page.is_hidden('#deploymentHome') and page.is_visible('#androidSession')
-        assert page.inner_text('#deploymentTitle')=='Assistance Android'
+        assert page.inner_text('#androidTitle')=='Assistance Android' and page.is_hidden('#deployment')
         private=ec.generate_private_key(ec.SECP256R1())
         key=base64.b64encode(private.public_key().public_bytes(
             serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
@@ -415,7 +435,7 @@ def check_android(page, public, tls, call, a):
                 n,x,y=struct.unpack('>QHH',marker)
                 assert n==1 and max(abs(x-5000),abs(y-5000))<60
                 page.click('#androidEnd')
-                page.wait_for_selector('#androidCreate:visible')
+                page.wait_for_selector('#androidViewer',state='hidden')
                 print('PASS: authenticated Android visual guidance, AVC and pointer only')
             elif mode=='touch':
                 # The consent covers the chosen app only. Pause until it is foreground.
@@ -443,12 +463,15 @@ def check_android(page, public, tls, call, a):
                     pass
                 # A replay fails authentication with the next frame counter.
                 ws.send(frame)
-                page.wait_for_selector('#androidCreate:visible')
+                page.wait_for_selector('#androidViewer',state='hidden')
             try:
                 ws.recv(timeout=3)
                 raise AssertionError('Android channel did not close')
             except ConnectionClosed:
                 pass
+        page.wait_for_selector('#androidViewer',state='hidden')
+        assert page.is_hidden('#deployment') and page.is_visible('#fleetHome')
+        assert not page.text_content('#androidCode')
         rejected(proof,key)
     page.wait_for_selector('#deployment',state='hidden')
     assert not page.text_content('#androidCode')
@@ -458,10 +481,9 @@ def check_android(page, public, tls, call, a):
     page.click('#androidCreate')
     page.wait_for_selector('#androidCode:visible')
     page.click('#androidEnd')
-    assert page.is_visible('#androidPanel') and page.is_hidden('#androidSession')
+    assert page.is_hidden('#deployment') and page.is_hidden('#androidSession') and page.is_visible('#snack')
     assert not page.text_content('#androidCode')
     assert page.inner_text('#deploymentTitle')=='Déploiement'
-    page.click('#deployment [data-close]')
     assert call('POST','/v1/presence',client=0)[0]==401
     assert len(call('GET','/api/devices',a)[1]['devices'])==1
     events={e['event'] for e in call('GET','/api/security',a)[1]}
@@ -590,7 +612,11 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         return call('POST','/v1/android/ready',client=5,body=pub)
     assert call('POST','/v1/android/ready',client=6,body=pub)[0]==410
     assert call('POST','/v1/android/ready',client=5,body=b'invalid')[0]==400
-    assert ready()[0]==200
+    def idle_ready():
+        return call('POST','/v1/android/ready',client=5,body=pub,extra={'Prefer':'wait=5'})
+    started=time.monotonic()
+    assert idle_ready()[0]==200 and time.monotonic()-started>=4.9
+    assert call('GET','/api/devices',admin)[1]['devices'][0]['state']=='online'
     assert call('POST','/api/devices/'+device+'/requests',admin)[0]==409
     page.wait_for_selector('#phoneComplete:visible')
     assert page.text_content('#code')=='' and page.get_attribute('#phoneQR','src') is None
@@ -598,9 +624,12 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     assert 'Téléphone test' in page.text_content('#registeredName')
     page.click('#callPhone')
     page.wait_for_selector('#androidStatus:has-text("Demande envoyée")')
-    assert page.is_visible('#deployment') and page.is_hidden('#deploymentHome')
+    assert page.is_visible('#androidViewer') and page.is_hidden('#deployment')
     assert page.is_hidden('#androidCode')
-    peer=serialization.load_der_public_key(base64.b64decode(ready()[1]['peer']))
+    started=time.monotonic()
+    peer=serialization.load_der_public_key(base64.b64decode(idle_ready()[1]['peer']))
+    assert time.monotonic()-started < 4
+    print('PASS: idle Android HTTPS pacing, immediate delivery of a pending offer')
     digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),peer)).digest()
     code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
     proof=hashlib.sha256(b'WeRemote Android v2 '+code).hexdigest()
@@ -623,6 +652,34 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         page.wait_for_selector('#androidScreen:visible')
         assert page.eval_on_selector('#androidScreen','c=>[c.width,c.height]')==[864,1920]
         assert '3200' in page.inner_text('#androidStats')
+        original=page.viewport_size
+        for width,height in [(1024,600),(375,700),(640,360)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            page.wait_for_function('''() => {
+                const b=document.getElementById('androidScreen').getBoundingClientRect();
+                return b.height>innerHeight*.77 && b.bottom<=innerHeight && Math.abs(b.width/b.height-.45)<.01;
+            }''')
+            assert page.locator('#androidEnd').bounding_box()['y'] < height
+        before=page.locator('#androidScreen').bounding_box()['height']
+        page.select_option('#androidZoom','2')
+        assert page.locator('#androidScreen').bounding_box()['height']>before*1.9
+        page.click('#androidPan')
+        assert page.get_attribute('#androidPan','aria-pressed')=='true'
+        initial_scroll=page.eval_on_selector('#androidStage','el=>el.scrollTop')
+        page.mouse.move(320,180)
+        page.mouse.down()
+        page.mouse.move(320,130)
+        page.mouse.up()
+        assert page.eval_on_selector('#androidStage','el=>el.scrollTop')>initial_scroll
+        page.select_option('#androidZoom','1')
+        assert page.is_hidden('#androidPan') and page.is_hidden('#deployment')
+        page.set_viewport_size(original)
+        if page.evaluate('document.fullscreenEnabled'):
+            page.click('#androidFull')
+            page.wait_for_function('document.fullscreenElement?.id==="androidSession"')
+            page.click('#androidFull')
+            page.wait_for_function('!document.fullscreenElement')
+        print('PASS: Android viewer portrait, landscape, zoom, panning and fullscreen')
         assert len(ws.recv(timeout=3))==25
         assert call('GET','/api/history',admin)[1][0]['active']
         assert call('POST','/api/devices/'+device+'/revoke',admin)[0]==204
@@ -631,6 +688,9 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
             raise AssertionError('revocation did not stop the session')
         except ConnectionClosed:
             pass
+    page.wait_for_selector('#androidViewer',state='hidden')
+    assert page.is_hidden('#deployment') and page.is_visible('#fleetHome')
+    assert 'Téléphone test' in page.inner_text('#fleet tr.selected')
     assert ready()[0]==410
     assert call('GET','/api/devices',admin)[1]['devices'][0]['state']=='revoked'
     page.reload()
@@ -722,8 +782,8 @@ def check(folder, compose, env, offline):
     def call(method, path, token='', client=None, body=b'', extra=None):
         if shared:
             host='console.test' if client is None else 'directory.remote.test'
-            conn=HTTPSConnection(host, public, context=clients[client or 0], timeout=5)
-            conn._create_connection=lambda addr,*args:socket.create_connection(('127.0.0.1',public),5)
+            conn=HTTPSConnection(host, public, context=clients[client or 0], timeout=9)
+            conn._create_connection=lambda addr,*args:socket.create_connection(('127.0.0.1',public),9)
         else:
             conn = (HTTPConnection('127.0.0.1', private, timeout=5) if client is None else
                     HTTPSConnection('127.0.0.1', public, context=clients[client], timeout=5))
@@ -1281,15 +1341,17 @@ def check(folder, compose, env, offline):
         signed=issue('alpha')
         assert activate(a,issue('bravo'))==400
         assert any(e['event']=='license_rejected' for e in call('GET','/api/security',a)[1])
+        page.click('#settings')
         page.click('#licenseButton')
         assert page.inner_text('#licenseTotal')=='0 / 10' and page.inner_text('#licenseMine')=='0 / 3'
+        page.click('#activateLicense')
         page.fill('#licenseToken',signed)
         page.click('#licenseSubmit')
         page.wait_for_selector('#licenseState:has-text("Licence active")')
         assert page.inner_text('#licenseTotal')=='0 / 1' and not page.input_value('#licenseToken')
         if os.getenv('WEREMOTE_SCREENSHOTS'):
             page.screenshot(path='.build/license.png')
-        page.click('#licensePanel [data-close]')
+        page.click('#licenseDialog [data-close]')
         assert activate(a,signed)==409
         assert activate(a,issue('alpha',2))==204 and activate(a,signed)==409
         listing=call('GET','/api/devices',a)[1]
@@ -1304,13 +1366,17 @@ def check(folder, compose, env, offline):
         page.once('dialog',lambda dialog:dialog.accept())
         page.click('#networkSave')
         page.wait_for_selector('#networkStatus:has-text("exclut")')
+        page.click('#appendNetwork')
+        assert '192.0.2.1-192.0.2.8' in page.inner_text('#networkEntries')
+        page.click('#networkEntries button')
+        assert page.inner_text('#networkEntries')==''
         page.click('#addNetworkIP')
         assert not page.text_content('#networkStatus')
-        assert page.inner_text('#networkIP') in page.input_value('#networkList').splitlines()
+        assert page.inner_text('#networkIP') in page.inner_text('#networkEntries')
         page.fill('#networkList',page.input_value('#networkList')+'\n2001:db8:20::/48')
         if os.getenv('WEREMOTE_SCREENSHOTS'):
             page.screenshot(path='.build/networks.png')
-        page.click('#networks [data-close]')
+        page.click('[data-scope=all]')
         print('PASS: French network access form, current peer address and exclusion warning')
         page.click('#theme')
         assert page.get_attribute('html','data-theme')=='dark'
