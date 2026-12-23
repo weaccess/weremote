@@ -1,3 +1,9 @@
+-- Never transfer a closed account’s authority or an already used offline
+-- license to a new registration using the same address or slug.
+CREATE TABLE IF NOT EXISTS retired_grants (
+  grant_hash bytea PRIMARY KEY,
+  revision bigint NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tenants (
   slug text PRIMARY KEY,
   admin_hash bytea UNIQUE NOT NULL
@@ -184,6 +190,20 @@ CREATE TABLE IF NOT EXISTS signup_notices (
  attempts integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS signup_notices_due ON signup_notices(recipient_hash,due,id);
+
+-- A pending notice must not outlive a permanent device or organization deletion.
+CREATE TABLE IF NOT EXISTS device_notices (
+ tenant text NOT NULL,
+ device text NOT NULL,
+ label text NOT NULL,
+ recipient_hash bytea NOT NULL,
+ created timestamptz NOT NULL DEFAULT now(),
+ due timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 0,
+ PRIMARY KEY (tenant, device),
+ FOREIGN KEY (tenant, device) REFERENCES devices(tenant, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS device_notices_due ON device_notices(recipient_hash,due);
 
 -- Separate namespaces prevent recovery links from activating an account.
 CREATE TABLE IF NOT EXISTS password_resets (

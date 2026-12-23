@@ -20,11 +20,12 @@ import (
 // All transports share the same admission policy. Each intervention has a
 // separate hub, TURN allocation filter and credentials.
 type controlSlot struct {
-	seats   reservations
-	relays  relayRegistry
-	invites map[string]*androidInvite
-	mu      sync.Mutex
-	ready   chan struct{}
+	controls map[*tenantControl]struct{}
+	seats    reservations
+	relays   relayRegistry
+	invites  map[string]*androidInvite
+	mu       sync.Mutex
+	ready    chan struct{}
 }
 
 func (s *controlSlot) nextReady() <-chan struct{} {
@@ -101,6 +102,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	defer d.pilot.trackTenant(c.tenant, cancel)()
 	seat, reason := d.admit(ctx, id, c.session, phase == "desktop")
 	defer func() {
 		end, stop := context.WithTimeout(context.Background(), 2*time.Second)

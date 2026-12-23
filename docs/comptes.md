@@ -83,6 +83,20 @@ Dans cette version, utiliser le site comme premier niveau, par exemple le nom du
 
 La session Web dure au maximum quatre heures. La déconnexion, l’expiration et la révocation interrompent les prises en main correspondantes. Les autorisations sur le poste restent nécessaires.
 
+## Clôture définitive d’une organisation
+
+Le **propriétaire** ouvre **Mon compte → Clôturer mon compte et mon organisation**. Cette commande reste disponible sans licence. Un administrateur délégué ou un technicien ne peut pas supprimer l’organisation. Pour retirer un seul collaborateur, utiliser **Paramètres → Utilisateurs**.
+
+1. Lire l’avertissement et vérifier l’identifiant affiché. Saisir le mot de passe du propriétaire.
+2. Recopier l’identifiant d’organisation. Saisir un nouveau code de l’application d’authentification ou le code de suppression reçu par e-mail selon le facteur configuré. Un code déjà utilisé pour la connexion ne peut pas être réutilisé.
+3. Choisir **Supprimer définitivement l’organisation**. Le contrôle est valable cinq minutes pour un seul essai, dans la session qui l’a demandé. Une connexion par clé d’accès ou depuis un navigateur de confiance ne dispense pas de cette vérification.
+
+**L’opération est irréversible.** Le contrôleur interrompt les interventions et révoque toutes les sessions. Il supprime le propriétaire, les autres comptes même désactivés, les clés d’accès, les codes de secours, les invitations, les appareils Windows et Android même hors ligne ou révoqués, les historiques, les règles réseau et la licence enregistrée. Une erreur de base de données annule l’ensemble de la suppression. Les agents restent installés sur les appareils. Une nouvelle inscription est nécessaire pour les réutiliser.
+
+Une nouvelle organisation portant le même identifiant démarre sans les anciens appareils ni les anciens droits. Les limites temporaires contre les abus restent applicables. Pour empêcher la reprise d’une ancienne licence, le contrôleur conserve une empreinte et la révision maximale déjà importée. Toute nouvelle licence pour cet identifiant doit avoir une révision supérieure. Si le propriétaire était désigné pour inviter de nouvelles organisations, l’empreinte de cette désignation empêche sa réattribution automatique. L’exploitant doit choisir un autre propriétaire pour `DIRECTORY_SIGNUP_INVITER`.
+
+La clôture concerne la base active. Les copies locales, les e-mails déjà envoyés, les journaux techniques et les sauvegardes antérieures suivent leurs propres règles de conservation. Une restauration depuis une sauvegarde antérieure à la clôture nécessite de réappliquer les suppressions avant remise en service.
+
 ## Inscription publique
 
 Le paramètre `DIRECTORY_SIGNUP` accepte `invite` ou `open`. Par défaut, la création d’organisations est ouverte sur localhost et réservée aux invitations en HTTPS. Créer le propriétaire avant de passer sur invitation uniquement. En HTTPS, `open` exige les deux clés Turnstile décrites dans le [guide de sécurité](securite-console.md). Le mode public interdit la confiance du navigateur. Quand les deux clés sont renseignées, une page de vérification Turnstile peut apparaître après trois échecs de connexion, même sur invitation.

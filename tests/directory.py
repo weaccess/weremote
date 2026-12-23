@@ -246,6 +246,7 @@ def accounts_ui(browser,origin,mail,sql,issue):
     member.wait_for_selector('#directory:visible')
     member.click('#account')
     assert member.is_disabled('#registerKey')
+    assert member.is_hidden('#openClosure')
     member.click('#forget')
     member.wait_for_selector('#securityStatus:has-text("oubliés")')
     member.click('#security [data-close]')
@@ -1038,7 +1039,20 @@ def check(folder, compose, env, offline):
     bootstrap=mail(address('alpha'))
     prior=secrets.token_hex(32)
     sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
+    device_subject='WeRemote · Nouvel appareil enregistré'
+    reject=folder/'reject-mail'
+    reject.touch()
     assert enroll(prior,4)==201 and presence(4)==204
+    for _ in range(25):
+        if 'device notice=registered status=smtp_failed attempt=1 reason=smtp_451' in compose('logs','weremote'):break
+        time.sleep(.25)
+    else: raise AssertionError('No device notification retry')
+    reject.unlink()
+    sql("UPDATE device_notices SET due=now() WHERE attempts=1")
+    registered_notice=mail(ops_address,subject=device_subject)
+    assert 'Organisation : alpha' in registered_notice and 'Appareil : WIN10-TEST' in registered_notice
+    assert 'Plateforme : Windows' in registered_notice and prior not in registered_notice
+    print('PASS: independent device alert delivery after SMTP failure, fallback to host name')
     a=signup('alpha',invitation=bootstrap)
     assert auth('request',tenant='bravo',email=address('bravo'))[0]==204
     activation=mail(address('bravo'))
@@ -1610,6 +1624,9 @@ def check(folder, compose, env, offline):
         page.wait_for_selector('#licenseResult:has-text("Fichier chargé")')
         assert page.input_value('#licenseToken')==signed
         page.click('#licenseSubmit')
+        # The previous revision is already active. Wait for this import to finish.
+        page.wait_for_selector('#licenseResult:has-text("Licence activée.")')
+        page.wait_for_selector('#licenseRevision:has-text("v2")')
         page.wait_for_selector('#licenseState:has-text("Licence active")')
         assert page.inner_text('#licenseTotal')=='0 / 1' and not page.input_value('#licenseToken')
         if os.getenv('WEREMOTE_SCREENSHOTS'):
@@ -2091,17 +2108,83 @@ def check(folder, compose, env, offline):
     assert network_change(a,[],1)==(200,{'changed':True})
     assert call('GET',networks,a)[0]==401 and call('GET',networks,new_b)[0]==200
     print('PASS: persistent network policy, change audit, explicit disable and logout')
+    if shared and os.getenv('WEREMOTE_PUBLIC_TEST'):
+        # The previous test forced every login bucket to its limit.
+        sql("DELETE FROM signin_limits")
+        assert auth('closure/start',invited,tenant='bravo',password=secret_login)[0]==400
+        assert auth('closure/start',invited,tenant='charlie',password='wrong')[0]==401
+        status,challenge=auth('closure/start',invited,tenant='charlie',password=secret_login)
+        assert status==200 and challenge['data']['factor']=='totp'
+        assert auth('closure/finish',new_b,flow=challenge['flow'],tenant='bravo',code='000000')[0]==403
+        assert auth('closure/finish',invited,flow=challenge['flow'],tenant='charlie',code='000000')[0]==403
+        assert presence(7)==204
+        status,challenge=auth('closure/start',invited,tenant='charlie',password=secret_login)
+        assert status==200
+        code=otp(seeds['charlie','admin'],1)
+        result=auth('closure/finish',invited,flow=challenge['flow'],tenant='charlie',code=code)
+        assert result[0]==204 and 'Max-Age=0' in result[1]['Set-Cookie']
+        assert call('GET','/api/devices',invited)[0]==401 and presence(7)==403
+        assert presence(other)==204 and call('GET','/api/devices',new_b)[0]==200
+        assert auth('login',email=address('charlie'),password=secret_login)[0]==401
+        print('PASS: owner-only closure bound to session and TOTP, mixed fleet disconnected, other organization intact')
     if not shared:
         # Keep browser account journeys in their own rate-limit window.
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
             accounts_ui(browser,origin,mail,sql,issue)
+            # Exercise the separate email challenge and explicit confirmation
+            # from a narrow viewport on an organization without a license.
+            page=browser.new_page(locale='fr-FR',viewport={'width':390,'height':740})
+            page.set_default_timeout(10000)
+            name='fermeture'
+            email=address(name)
+            assert auth('request',tenant=name,email=email)[0]==204
+            page.goto(origin+'/#activate='+mail(email))
+            page.wait_for_selector('#otpSeed:visible')
+            page.fill('#fullName','Compte Test')
+            for field in ['newPassword','repeatPassword']:
+                page.fill('#'+field,secret_login)
+            page.select_option('#factorChoice','email')
+            page.click('#verify button')
+            page.wait_for_selector('#directory:visible')
+            owner_token=next(c['value'] for c in page.context.cookies() if c['name']=='__Host-weremote')
+            page.click('#menu')
+            page.click('#account')
+            page.click('#openClosure')
+            page.fill('#closurePassword',secret_login)
+            page.click('#cancelClosure')
+            assert call('GET','/api/devices',owner_token)[0]==200
+            if page.is_hidden('#account'):page.click('#menu')
+            page.click('#account')
+            page.click('#openClosure')
+            assert page.input_value('#closurePassword')=='' and page.inner_text('#closureName')==name
+            page.fill('#closurePassword',secret_login)
+            page.click('#closureStart button')
+            page.wait_for_selector('#closureCode:visible')
+            assert page.input_value('#closurePassword')=='' and 'e-mail' in page.inner_text('#closureHint')
+            page.fill('#closureConfirm','bravo')
+            page.fill('#closureCode',mail(email,True))
+            assert page.is_disabled('#deleteOrganization')
+            page.fill('#closureConfirm',name)
+            assert page.locator('#closure').evaluate('d=>d.scrollWidth<=d.clientWidth')
+            page.click('#deleteOrganization')
+            page.wait_for_selector('#closureDone:visible')
+            assert page.is_visible('#login') and page.is_hidden('#directory')
+            assert call('GET','/api/devices',owner_token)[0]==401
+            assert call('GET','/api/devices',new_b)[0]==200
+            print('PASS: mobile closure, cancel and retry, scoped email challenge, organization confirmation and logout')
             browser.close()
     notices=[]
     operator_mail=[]
+    registered_mail=[]
     for file in (folder/'mail').iterdir():
         msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
-        if msg['To']==ops_address:
+        if msg['To']==ops_address and msg['Subject']==device_subject:
+            body=msg.get_content()
+            assert 'UTC' in body and 'Organisation : ' in body
+            assert not any(x in body for x in ('#activate=', 'WR2-', 'WR-', 'Android-replay', 'Android-Pixel', secret_login))
+            registered_mail.append(body)
+        elif msg['To']==ops_address:
             body=msg.get_content()
             assert msg['Subject'] in (requested,activated) and '#activate=' not in body
             assert not any(x in body for x in ('@alpha.example','other@test.example','sophie@example.org','yopmail.fr'))
@@ -2110,6 +2193,11 @@ def check(folder, compose, env, offline):
             body=msg.get_content()
             assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org']
             notices.append(body)
+    assert sum('Organisation : bravo' in body and 'Appareil : WIN10-TEST' in body for body in registered_mail)==1
+    assert sum('Organisation : alpha' in body and 'Appareil : Accueil Nord' in body and 'Plateforme : Windows' in body for body in registered_mail)==1
+    if shared:
+        assert sum('Organisation : phones' in body and 'Appareil : Téléphone test' in body and 'Plateforme : Android' in body for body in registered_mail)==1
+    print('PASS: one operator mail per enrollment, alias preferred, no operator secret or replay')
     for subject in (requested,activated):
         assert sum(s==subject and address('bravo') in body for s,body in operator_mail)==1
     assert [s for s,body in operator_mail if address('outage') in body]==[requested]

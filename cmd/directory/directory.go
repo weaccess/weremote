@@ -382,6 +382,7 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cert := r.TLS.PeerCertificates[0]
+	fingerprint := digest(cert.Raw)
 	tx, err := d.db.BeginTx(r.Context(), nil)
 	if internal(w, err) {
 		return
@@ -398,7 +399,7 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
  )
  INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,client_revision)
  SELECT tenant,$2,$3,$4,LEAST($5::timestamptz,now()+interval '1 year'),alias,site,team,$6 FROM claimed`,
-		token, randomHex(16), digest(cert.Raw), string(name), cert.NotAfter, clientRevision(r))
+		token, randomHex(16), fingerprint, string(name), cert.NotAfter, clientRevision(r))
 	var pg *pq.Error
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		w.WriteHeader(403)
@@ -411,7 +412,7 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	if !internal(w, tx.Commit()) {
+	if !internal(w, d.queueDeviceNotice(tx, fingerprint)) && !internal(w, tx.Commit()) {
 		w.WriteHeader(201)
 	}
 }

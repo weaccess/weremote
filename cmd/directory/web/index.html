@@ -16,6 +16,7 @@
   </span>
  </div>
  <h1 id="authTitle">Connexion</h1>
+ <p id="closureDone" role="status" hidden>Votre organisation et tous ses comptes ont été supprimés.</p>
  <form id="signin" class="stack">
   <label>Adresse e-mail<input id="loginName" type="email" autocomplete="username" required maxlength="254" placeholder="nom@entreprise.fr"></label>
   <label>Mot de passe<input id="loginPassword" type="password" autocomplete="current-password" required maxlength="72"></label>
@@ -134,7 +135,31 @@
   </div>
   <button class="authLink" id="resetTeam" hidden>Fermer les autres sessions et annuler les invitations</button>
   <p id="securityStatus" role="status"></p>
+  <button class="authLink" id="openClosure" aria-haspopup="dialog" hidden><span data-i="bin"></span>Clôturer mon compte et mon organisation</button>
  </div>
+</dialog>
+<dialog id="closure" aria-labelledby="closureTitle" aria-describedby="closureWarning">
+ <div class="spread">
+  <h2 id="closureTitle">Clôturer l’organisation</h2>
+  <button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button>
+ </div>
+ <div class="stack">
+  <strong class="slot" id="closureName"></strong>
+  <p id="closureWarning">Cette action est irréversible. Votre compte, tous les utilisateurs, les fiches des appareils et les historiques seront supprimés.</p>
+  <small>Les interventions seront interrompues et les invitations annulées. Les applications resteront installées sur les appareils.</small>
+ </div>
+ <form id="closureStart" class="stack">
+  <label>Mot de passe actuel<input id="closurePassword" type="password" maxlength="72" autocomplete="current-password" required></label>
+  <button class="btn primary">Vérifier mon identité</button>
+ </form>
+ <form id="closureFinish" class="stack" hidden>
+  <label>Recopiez l’identifiant de l’organisation<input id="closureConfirm" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="63" required></label>
+  <label>Code de vérification<input id="closureCode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="closureHint" required></label>
+  <small id="closureHint"></small>
+  <button id="deleteOrganization" class="btn" disabled>Supprimer définitivement l’organisation</button>
+ </form>
+ <p class="authError" id="closureError" role="alert"></p>
+ <button class="btn" id="cancelClosure" data-close>Annuler</button>
 </dialog>
 <dialog id="team" aria-labelledby="memberTitle">
  <div class="spread"><h2 id="memberTitle"></h2><button class="icoBtn" aria-label="Fermer" data-close data-i="close"></button></div>

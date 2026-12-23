@@ -412,6 +412,16 @@ body:has(#viewer:not([hidden])) #directory{display:none}
 #otpQR{align-self:center;border:6px solid white;border-radius:10px}
 #otpSeed{text-align:center;user-select:all;overflow-wrap:anywhere;letter-spacing:.04em}
 #security .stack{gap:12px}
+#openClosure{display:flex;align-items:center;justify-content:center;gap:8px;white-space:normal;color:var(--danger);padding-top:16px;border-top:1px solid var(--line)}
+#closureName{overflow-wrap:anywhere}
+#closure p,#closure small{line-height:1.5}
+#closureWarning{color:var(--ink)}
+#closureError:not(:empty){margin-top:12px;color:var(--danger)}
+#closure button.btn{white-space:normal;padding:10px 12px}
+#deleteOrganization{background:#b12441;border-color:transparent;color:#fff}
+#deleteOrganization:enabled:hover{background:#981d37}
+#cancelClosure{margin-top:10px;width:100%}
+#closureDone{color:var(--link)}
 #security h3{margin-top:5px;padding-top:16px;border-top:1px solid var(--line)}
 #security .spread{overflow-wrap:anywhere}
 #securityStatus{position:sticky;bottom:0;background:var(--bg);color:var(--link)}

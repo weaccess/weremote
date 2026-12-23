@@ -23,7 +23,7 @@ const titles={
 const fresh='Action refusée. Reconnectez-vous avec un code temporaire.';
 const invalid='Connexion refusée. Vérifiez vos informations et utilisez un nouveau code.';
 const linkError='Lien invalide, expiré ou déjà utilisé. Rouvrez le dernier lien reçu ou demandez un nouvel envoi.';
-export function authentication(signedIn,refresh,devices){
+export function authentication(signedIn,refresh,devices,logout){
   const table=memberTable(edit);
   let teamVersion=0;
   let pending,account,qr,timeout,options={},editing='',captcha='',version=0;
@@ -42,6 +42,7 @@ export function authentication(signedIn,refresh,devices){
     setLabel(output,text);
   }
   function stage(mode){
+    $('closureDone').hidden=true;
     version++;
     clearTimeout(timeout);
     pending=null;
@@ -364,6 +365,82 @@ export function authentication(signedIn,refresh,devices){
     $('securityStatus').textContent='';
     $('security').showModal();
   });
+  const closure=$('closure');
+  let org='',closeFlow='',closureVersion=0,closing=false;
+  function resetClosure(){
+    closureVersion++;
+    closeFlow='';
+    closing=false;
+    $('closureStart').reset();
+    $('closureFinish').reset();
+    $('closureStart').hidden=false;
+    $('closureFinish').hidden=true;
+    $('closureStart').querySelector('button').disabled=false;
+    $('deleteOrganization').disabled=true;
+    for(const button of closure.querySelectorAll('[data-close]')) button.disabled=false;
+    $('closureError').textContent=$('closureName').textContent='';
+  }
+  $('openClosure').onclick=()=>{
+    if(!account?.owner || !org)return;
+    $('security').close();
+    resetClosure();
+    $('closureName').textContent=org;
+    closure.showModal();
+    $('closurePassword').focus();
+  };
+  closure.onclose=()=>{if(!closure.open)resetClosure();};
+  closure.oncancel=e=>{if(closing)e.preventDefault();};
+  function closureFailure(err,finish){
+    resetClosure();
+    $('closureName').textContent=org;
+    setLabel($('closureError'),err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
+      !finish && err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
+      !['400','401','403'].includes(err.message)?'Impossible de confirmer le résultat. Vérifiez votre connexion avant de réessayer.':
+      finish?'Confirmation refusée ou expirée. Recommencez avec un nouveau code.':'Vérification refusée. Vérifiez votre mot de passe ou reconnectez-vous.');
+    $('closurePassword').focus();
+  }
+  $('closureStart').onsubmit=async e=>{
+    e.preventDefault();
+    const version=closureVersion,button=e.currentTarget.querySelector('button');
+    if(button.disabled || !account?.owner)return;
+    button.disabled=true;
+    $('closureError').textContent='';
+    const password=$('closurePassword').value;
+    $('closurePassword').value='';
+    try{
+      const result=await submit('closure/start',{tenant:org,password});
+      if(!closure.open || closureVersion!==version || result.data.tenant!==org)return;
+      closeFlow=result.flow;
+      $('closureStart').hidden=true;
+      $('closureFinish').hidden=false;
+      setLabel($('closureHint'),result.data.factor==='email'?'Utilisez le code de suppression reçu par e-mail. Il expire dans cinq minutes.':
+        'Utilisez un nouveau code de votre application d’authentification. Un code déjà utilisé sera refusé.');
+      $('closureConfirm').focus();
+    }catch(err){
+      if(closure.open && closureVersion===version)closureFailure(err,false);
+    }
+  };
+  function canDelete(){
+    return !closing && account?.owner && closeFlow && $('closureConfirm').value===org && /^[0-9]{6}$/.test($('closureCode').value);
+  }
+  $('closureFinish').oninput=()=>{$('deleteOrganization').disabled=!canDelete();};
+  $('closureFinish').onsubmit=async e=>{
+    e.preventDefault();
+    if(!canDelete())return;
+    const version=closureVersion;
+    closing=true;
+    for(const button of closure.querySelectorAll('button'))button.disabled=true;
+    const code=$('closureCode').value;
+    $('closureCode').value='';
+    try{
+      await submit('closure/finish',{tenant:$('closureConfirm').value,code},closeFlow);
+      if(closureVersion!==version)return;
+      logout();
+      $('closureDone').hidden=false;
+    }catch(err){
+      if(closure.open && closureVersion===version)closureFailure(err,true);
+    }
+  };
   $('team').onclose=()=>{
     if($('team').open) return;
     $('inviteForm').reset();
@@ -404,6 +481,11 @@ export function authentication(signedIn,refresh,devices){
   return {
     start,loadTeam,clearTeam,
     show(data,tenant,capacity){
+      if(org!==tenant || !data.owner){
+        if(closure.open)closure.close();
+      }
+      org=tenant;
+      $('openClosure').hidden=!data.owner;
       account=data;
       table.access(data.recent,capacity?.status==='licensed');
       if(!data.recent && !$('teamPanel').hidden) setLabel($('memberStatus'),fresh);
@@ -422,6 +504,9 @@ export function authentication(signedIn,refresh,devices){
     reset(){
       clearTeam();hideSecrets();$('security').close();
       account=null;
+      org='';
+      closure.close();
+      resetClosure();
       document.body.classList.remove('technician');
       stage('signin');
       $('profileName').textContent='';

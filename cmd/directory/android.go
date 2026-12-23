@@ -182,6 +182,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	defer browser.CloseNow()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer d.pilot.trackTenant(p.Tenant, cancel)()
 	browser.SetReadLimit(512)
 	deadline, stop := context.WithTimeout(ctx, 5*time.Second)
 	kind, data, err := browser.Read(deadline)
