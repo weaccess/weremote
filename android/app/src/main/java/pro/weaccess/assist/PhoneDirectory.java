@@ -38,6 +38,11 @@ final class PhoneDirectory {
     String server() {return prefs.getString("server",BuildConfig.DIRECTORY_HOST);}
     boolean background() {return linked() && prefs.getBoolean("background",false);}
     boolean listening() {return service!=null && background();}
+    boolean resumeAfterBoot() {return background() && prefs.getBoolean("resumeAfterBoot",false);}
+    void resumeAfterBoot(boolean enable) {
+        prefs.edit().putBoolean("resumeAfterBoot",enable && background()).apply();
+        render();
+    }
     void render() {
         if (owner!=null) owner.directoryState(linked(),busy,background());
     }
@@ -57,7 +62,10 @@ final class PhoneDirectory {
     }
     void background(boolean enable) {
         enable=enable && linked();
-        prefs.edit().putBoolean("background",enable).apply();
+        SharedPreferences.Editor change=prefs.edit().putBoolean("background",enable);
+        // Disabling availability or removing the profile also revokes boot consent.
+        if (!enable) change.remove("resumeAfterBoot");
+        change.apply();
         if (enable && service==null && owner!=null) {
             try {owner.startForegroundService(new Intent(app,AvailabilityService.class));}
             catch(RuntimeException denied) {unavailable();}

@@ -122,19 +122,23 @@ jobs:
           avdmanager list avd
           emulator -list-avds | grep -w oreo
           adb start-server
-          emulator -avd oreo -camera-back emulated -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader >/tmp/emulator.log 2>&1 &
-          pid=$!
+          start_emulator() {
+            emulator -avd oreo -camera-back emulated -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader >/tmp/emulator.log 2>&1 &
+            pid=$!
+            for i in {1..70}; do
+              kill -0 "$pid"
+              if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+              sleep 3
+            done
+            adb shell getprop sys.boot_completed | grep -q 1
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+          }
           trap 'tail -40 /tmp/emulator.log; adb emu kill || true' EXIT
-          for i in {1..70}; do
-            kill -0 "$pid"
-            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
-            sleep 3
-          done
-          adb shell getprop sys.boot_completed | grep -q 1
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
+          start_emulator
           runner=pro.weaccess.assist.pilot.test/androidx.test.runner.AndroidJUnitRunner
           upgrade=pro.weaccess.assist.UpgradeTest
+          boot=pro.weaccess.assist.BootTest
           adb install upgrade-from.apk
           adb install app-pilot-androidTest.apk
           for stage in before after; do
@@ -150,8 +154,29 @@ jobs:
           grep -q 'Assistance Android' /tmp/screen.xml || (head -c 1000 /tmp/screen.xml; exit 1)
           grep -q 'Scanner un QR code' /tmp/screen.xml
           python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
-          adb shell am instrument -w -e notClass "$upgrade" "$runner" | tee /tmp/probe.log
+          adb shell am instrument -w -e notClass "$upgrade,$boot" "$runner" | tee /tmp/probe.log
           grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
+          # Cold boot with persisted consent. Do not start the app again after boot.
+          adb shell am instrument -w -e class "$boot" -e prepareBoot true "$runner" | tee /tmp/boot-probe.log
+          grep -q 'OK (1 test)' /tmp/boot-probe.log
+          adb shell sync
+          adb emu kill
+          wait "$pid" || true
+          start_emulator
+          for i in {1..30}; do
+            adb shell dumpsys activity services pro.weaccess.assist.pilot > /tmp/boot-services.log
+            if grep -q 'foregroundId=24' /tmp/boot-services.log; then break; fi
+            sleep 2
+          done
+          grep -q 'AvailabilityService' /tmp/boot-services.log && grep -q 'foregroundId=24' /tmp/boot-services.log || {
+            cat /tmp/boot-services.log
+            adb logcat -d -b crash
+            exit 1
+          }
+          if grep -q ShareService /tmp/boot-services.log; then exit 1; fi
+          adb shell dumpsys activity activities > /tmp/boot-activities.log
+          if grep -q 'pro.weaccess.assist.pilot/.*SupportActivity' /tmp/boot-activities.log; then exit 1; fi
+          echo "Cold boot restored visible availability only"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: matrix.api == 35
         with:

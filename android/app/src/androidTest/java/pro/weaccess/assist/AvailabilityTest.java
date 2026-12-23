@@ -19,14 +19,14 @@ import static org.junit.Assert.*;
 
 // No registered key, network, screen capture, or gesture capability in this test.
 public class AvailabilityTest {
-    private static void waitFor(BooleanSupplier condition) {
+    static void waitFor(BooleanSupplier condition) {
         for (int i=0;i<80;i++) {
             if (condition.getAsBoolean()) return;
             SystemClock.sleep(100);
         }
         fail("Timed out waiting for availability state");
     }
-    private static boolean notification(Context app,int id) {
+    static boolean notification(Context app,int id) {
         for (android.service.notification.StatusBarNotification item:
                 app.getSystemService(NotificationManager.class).getActiveNotifications())
             if (item.getId()==id) return true;
