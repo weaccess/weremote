@@ -4,7 +4,29 @@ package pro.weaccess.assist;
 // configurable. The protocol and all paths stay under client control.
 final class Enrollment {
     static final String PREFIX="WR1|android|";
-    final String server, code;
+    static final String NAMED_PREFIX="WR2|android|";
+    static final int MAX_LENGTH=360;
+    final String server, code, organization;
+
+    private static boolean validOrganization(String name) {
+        return name!=null && name.matches("[a-z0-9][a-z0-9-]{0,62}");
+    }
+    boolean matchesOrganization(String name) {
+        return validOrganization(name) && (organization==null || organization.equals(name));
+    }
+    // A public comparison value, not an enrollment credential or identity proof.
+    String reference(String name) {
+        if (!matchesOrganization(name)) throw new IllegalArgumentException();
+        String data="WeRemote Android compare v1\n"+server+"\n"+name+"\n"+DirectoryClient.proof(code);
+        String hex=okio.ByteString.encodeUtf8(data).sha256().hex().substring(0,12).toUpperCase(java.util.Locale.ROOT);
+        return hex.substring(0,4)+"-"+hex.substring(4,8)+"-"+hex.substring(8);
+    }
+    String review() {
+        String identity=organization==null?"Organisation disponible après vérification.":
+            "Organisation annoncée · "+organization+"\nRéférence · "+reference(organization);
+        return identity+"\nServeur HTTPS\nhttps://"+server+
+            "\n\nCes informations ne prouvent pas l’identité du support. Comparez-les avec votre contact habituel avant de continuer. Aucun écran ne sera partagé.";
+    }
 
     static boolean validServer(String value) {
         if (value==null || value.length()>259) return false;
@@ -22,14 +44,18 @@ final class Enrollment {
     }
 
     Enrollment(String raw,String manualHost) {
-        if (raw==null || raw.length()>300) throw new IllegalArgumentException();
-        if (raw.startsWith(PREFIX)) {
-            int split=raw.indexOf('|',PREFIX.length());
-            if (split<0) throw new IllegalArgumentException();
-            server=raw.substring(PREFIX.length(),split);
-            raw=raw.substring(split+1);
+        if (raw==null || raw.length()>MAX_LENGTH) throw new IllegalArgumentException();
+        boolean named=raw.startsWith(NAMED_PREFIX);
+        if (named || raw.startsWith(PREFIX)) {
+            String[] fields=raw.split("[|]",-1);
+            if (fields.length!=(named?5:4)) throw new IllegalArgumentException();
+            server=fields[2];
+            organization=named?fields[3]:null;
+            if (named && !validOrganization(organization)) throw new IllegalArgumentException();
+            raw=fields[fields.length-1];
             if (!raw.matches("WR(?:-[A-HJ-NP-Z2-9]{4}){4}")) throw new IllegalArgumentException();
         } else {
+            organization=null;
             // Previous consoles issued just the enrollment code.
             server=manualHost;
             if (raw.length()>42 || !raw.matches("[A-Za-z2-9 -]+")) throw new IllegalArgumentException();

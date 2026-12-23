@@ -4,6 +4,29 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class EnrollmentPayloadTest {
+    @Test public void compareBeforeEnrollment() {
+        String code="WR-ABCD-EFGH-JKLM-NPQR";
+        String host="directory.client.test:8443";
+        String prefix="WR2|android|"+host+"|";
+        Enrollment qr=new Enrollment(prefix+"weaccess|"+code,"ignored.test");
+        assertEquals(host,qr.server);
+        assertEquals("weaccess",qr.organization);
+        assertTrue(qr.matchesOrganization("weaccess"));
+        assertFalse(qr.matchesOrganization("another"));
+        assertThrows(IllegalArgumentException.class,()->qr.reference("another"));
+        assertEquals("DB41-B3D6-6976",qr.reference("weaccess"));
+        assertTrue(qr.review().contains("weaccess"));
+        assertTrue(qr.review().contains(qr.reference("weaccess")));
+        assertFalse(qr.review().contains(code));
+        Enrollment manual=new Enrollment(code,host);
+        assertNull(manual.organization);
+        assertEquals(qr.reference("weaccess"),manual.reference("weaccess"));
+        assertNotEquals(qr.reference("weaccess"),manual.reference("another"));
+        assertNotEquals(qr.reference("weaccess"),new Enrollment(code,"other.test").reference("weaccess"));
+        for (String invalid:new String[]{"", "weaccess|other", "WeAccess", "-org", "a.b", "a\nb", "a\u202eb", "a".repeat(64)})
+            assertThrows(IllegalArgumentException.class,()->new Enrollment(prefix+invalid+"|"+code,host));
+    }
+
     @Test public void restrictAuthorityAndPurpose() {
         String code="WR-ABCD-EFGH-JKLM-NPQR";
         String host="directory.client.test:8443";
