@@ -58,6 +58,7 @@ func (d directory) requestLink(w http.ResponseWriter, r *http.Request) {
 		link.Purpose = "bootstrap"
 	default:
 		if !d.accounts.acceptSignup(r.Context(), s.Captcha) {
+			log.Print("signup link=policy_or_challenge_denied")
 			w.WriteHeader(403)
 			return
 		}
@@ -97,8 +98,11 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 			defer func() { <-a.deliveries }()
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
-			if status := d.deliver(ctx, nil, l, english); status >= 500 {
-				log.Print("Erreur de distribution du lien de compte")
+			status := d.deliver(ctx, nil, l, english)
+			if l.Purpose == "create" && status == 429 {
+				log.Print("signup link=rate_limited")
+			} else if status >= 500 {
+				log.Printf("Erreur de distribution du lien de compte purpose=%s", l.Purpose)
 			}
 		}()
 		w.WriteHeader(204)
@@ -157,15 +161,19 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 	if l.Purpose == "reset" {
 		return d.sendReset(ctx, tx, l, english)
 	}
-	var unavailable bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM admins WHERE email=$1)
-    OR ($2='create' AND EXISTS(SELECT 1 FROM tenants WHERE slug=$3))`, l.Email, l.Purpose, l.Tenant).Scan(&unavailable)
+	selfSignup := l.Purpose == "create" && l.AdminID == ""
+	var emailTaken, tenantTaken bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM admins WHERE email=$1),
+    ($2='create' AND EXISTS(SELECT 1 FROM tenants WHERE slug=$3))`, l.Email, l.Purpose, l.Tenant).Scan(&emailTaken, &tenantTaken)
 	if err != nil {
 		return 503
 	}
-	if unavailable {
-		if l.Purpose == "create" && l.AdminID == "" {
-			_ = tx.Commit()
+	if emailTaken || tenantTaken {
+		if selfSignup {
+			if tx.Commit() != nil {
+				return 503
+			}
+			log.Printf("signup link=unavailable email_taken=%t organization_taken=%t", emailTaken, tenantTaken)
 			return 204
 		}
 		return 409
@@ -179,6 +187,9 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 	hash := digest([]byte(token))
 	_, err = tx.ExecContext(ctx, `INSERT INTO email_links(token_hash,purpose,tenant,email,admin_id,role,scope_site,scope_team)
  VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8)`, hash, l.Purpose, l.Tenant, l.Email, l.AdminID, l.Role, l.Site, l.Group)
+	if err == nil && selfSignup {
+		err = d.queueSignupNotice(tx, "requested", l.Tenant, l.Email)
+	}
 	if err != nil || tx.Commit() != nil {
 		return 503
 	}
@@ -186,8 +197,15 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 		clean, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_, _ = d.db.ExecContext(clean, "DELETE FROM email_links WHERE token_hash=$1", hash)
-		log.Print("Envoi SMTP impossible, vérifier la configuration et le certificat du relais")
+		if selfSignup {
+			log.Printf("signup link=smtp_failed reason=%s", smtpReason(err))
+		} else {
+			log.Printf("Envoi SMTP impossible purpose=%s reason=%s", l.Purpose, smtpReason(err))
+		}
 		return 503
+	}
+	if selfSignup {
+		log.Print("signup link=smtp_accepted")
 	}
 	return 204
 }

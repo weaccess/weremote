@@ -59,7 +59,9 @@ DIRECTORY_ORIGIN=http://localhost:28788
     identity = folder / "restore.agekey"
     sp.run(["age-keygen", "-o", identity], stderr=sp.DEVNULL, check=True)
     recipient = sp.check_output(["age-keygen", "-y", identity], text=True).strip()
-    (path / ".env.ops").write_text(f"OPS_RECIPIENT={recipient}\nOPS_BACKUP_DIR={folder}/archives\n")
+    (path / ".env.ops").write_text(
+        f"OPS_RECIPIENT={recipient}\nOPS_BACKUP_DIR={folder}/archives\nOPS_ALERT_EMAIL=ops@example.test\n"
+    )
 
     def execute(*args, expected=0, **kwargs):
         result = sp.run(args, env=env, cwd=path, capture_output=True, text=True, **kwargs)
@@ -85,7 +87,18 @@ DIRECTORY_ORIGIN=http://localhost:28788
         shutil.copy(ROOT / "compose.ca.yaml", path)
         base += ["-f", "compose.ca.yaml"]
     try:
-        execute(*base, "up", "-d", "--wait", "--no-build" if image else "--build")
+        if image:
+            env["OPS_ALERT_EMAIL"] = execute(
+                "python3", "infrastructure/operations.py", "signup-recipient"
+            ).strip()
+            execute(*base, "up", "-d", "--wait", "--no-build")
+        else:
+            ops("start")
+        service = execute(*base, "ps", "-q", "weremote").strip()
+        ops_vars = '{{range .Config.Env}}{{if eq (index (split . "_") 0) "OPS"}}{{println .}}{{end}}{{end}}'
+        settings = execute("docker", "inspect", "-f", ops_vars, service)
+        assert settings.strip() == "OPS_ALERT_EMAIL=ops@example.test"
+        print("PASS: only the operator mailbox is passed to the controller")
         nonce = secrets.token_bytes(12)
         encrypted = (
             nonce + AESGCM(bytes.fromhex(key)).encrypt(nonce, b"synthetic-seed", b"owner")
@@ -119,6 +132,7 @@ VALUES('2','4',now()+interval '1 hour');
 """,
         )
         execute(*base, "restart", "weremote")
+        env["OPS_ALERT_EMAIL"] = "ops@example.test"
         execute(*base, "up", "-d", "--wait", "--no-build")
         sql = "SELECT (SELECT count(*) FROM trusted_browsers),(SELECT count(*) FROM android_downloads),admin_id FROM console_sessions"
         assert (
@@ -147,6 +161,9 @@ VALUES('2','4',now()+interval '1 hour');
         audit = ops("audit", expected=1)
         assert "sauvegarde" in audit and "1 organisation(s) sans licence avec comptes" in audit
         assert "1 organisation(s) sans licence avec au moins 10 appareils" in audit
+        assert "Destinataire des inscriptions" not in audit
+        status = ops("signup-status", input="first@example.test\nALPHA\n")
+        assert "déjà utilisé" in status and "first@example.test" not in status
         assert "Exploitation" in ops("dashboard")
         assert "chiffrée" in ops("backup")
         snapshot = next((folder / "archives").glob("*.tar.age"))

@@ -45,14 +45,14 @@ func (d directory) nextNotice() (bool, error) {
 	return true, err
 }
 
-func (d directory) sendNotices() {
+func sendNotices(kind string, next func() (bool, error)) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
 		for {
-			more, err := d.nextNotice()
+			more, err := next()
 			if err != nil {
-				log.Printf("member notice worker error (%T)", err)
+				log.Printf("%s notice worker error (%T)", kind, err)
 				break
 			}
 			if !more {
