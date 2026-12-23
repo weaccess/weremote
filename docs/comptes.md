@@ -32,7 +32,9 @@ Conserver le [tunnel privé](controle.md) et ouvrir les liens sur l’ordinateur
 
 ## Nouvelle organisation ou invitation
 
-**Créer un compte** demande l’identifiant de la nouvelle organisation (1 à 63 lettres ASCII, chiffres ou tirets, premier caractère alphanumérique) et l’e-mail. La réponse reste identique si le nom ou l’adresse est déjà utilisé. Une organisation existante se rejoint uniquement via une invitation nominative du propriétaire.
+En HTTPS sur invitation, le propriétaire désigné par `DIRECTORY_SIGNUP_INVITER` peut envoyer un lien depuis **Administration → Paramètres → Utilisateurs → Inviter une nouvelle organisation**. Il doit avoir confirmé son second facteur depuis moins de cinq minutes. Le destinataire devient propriétaire de son propre parc, avec [une place gratuite](licences.md). L’émetteur ne reçoit aucun accès à ce parc. Sans émetteur désigné, la création de nouvelles organisations reste fermée dans ce mode. Voir le [guide d’exploitation](exploitation.md).
+
+En inscription libre, **Créer un compte** demande l’identifiant de la nouvelle organisation (1 à 63 lettres ASCII, chiffres ou tirets, premier caractère alphanumérique) et l’e-mail. La réponse reste identique si le nom ou l’adresse est déjà utilisé. Une organisation existante se rejoint uniquement via une invitation nominative du propriétaire.
 
 Le lien est valable une seule fois pendant 30 minutes. Le lien ouvert, vérifier l’organisation, renseigner son nom et son mot de passe (14 caractères minimum, 72 octets maximum), puis choisir le second facteur. La page d’activation expire en cinq minutes. En cas d’erreur, rouvrir le lien tant qu’il reste valable. L’organisation et son propriétaire sont créés ensemble à la validation.
 
@@ -65,7 +67,7 @@ La base purge les événements de plus de 30 jours chaque heure. Définir aussi 
 
 ## Utilisateurs et droits
 
-Le propriétaire ouvre **Administration → Paramètres → Utilisateurs → Inviter un utilisateur** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
+Avec une licence valide, le propriétaire ouvre **Administration → Paramètres → Utilisateurs → Inviter un utilisateur** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
 
 Dès qu’un membre invité termine son inscription, le propriétaire de son organisation reçoit un courriel avec l’adresse du membre, le rôle attribué et la date d’activation en UTC. Une invitation en attente ou annulée ne déclenche aucun avis. Le message suit la langue du propriétaire à la création de son compte (français par défaut pour les comptes existants).
 
@@ -83,7 +85,7 @@ La session Web dure au maximum quatre heures. La déconnexion, l’expiration et
 
 ## Inscription publique
 
-Le paramètre `DIRECTORY_SIGNUP` accepte `invite` ou `open`. Par défaut, la création d’organisations est ouverte sur localhost et réservée aux invitations en HTTPS. Créer le propriétaire avant de passer sur invitation uniquement. En HTTPS, `open` exige les deux clés Turnstile décrites dans le [guide de sécurité](securite-console.md). Le mode sur invitation n’utilise aucun script Turnstile pour la connexion.
+Le paramètre `DIRECTORY_SIGNUP` accepte `invite` ou `open`. Par défaut, la création d’organisations est ouverte sur localhost et réservée aux invitations en HTTPS. Créer le propriétaire avant de passer sur invitation uniquement. En HTTPS, `open` exige les deux clés Turnstile décrites dans le [guide de sécurité](securite-console.md). Le mode public interdit la confiance du navigateur. Quand les deux clés sont renseignées, une page de vérification Turnstile peut apparaître après trois échecs de connexion, même sur invitation.
 
 ## Accès réseau par organisation
 

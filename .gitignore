@@ -24,3 +24,8 @@ android/*.jks
 
 *.wrkey
 *.wrlicense
+
+# Chiffrement et restauration des sauvegardes
+*.age
+*.agekey
+*.dump

@@ -1,6 +1,16 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Inviter une nouvelle organisation": "Invite a new organization",
+  "Le destinataire deviendra propriétaire d’un parc indépendant. Le lien expire après 30 minutes.": "The recipient will own a separate fleet. The link expires in 30 minutes.",
+  "Adresse e-mail du propriétaire": "Owner email address",
+  "Invitation à créer une organisation": "Organization invitation",
+  "Seul le propriétaire peut se connecter. Activez une licence pour inviter ou réactiver des utilisateurs.": "Only the owner can sign in. Activate a license to invite or restore access for other users.",
+  "Offre gratuite · 1 utilisateur et 1 intervention simultanée par organisation.": "Free plan · 1 user and 1 concurrent session per organization.",
+  "Accès suspendu": "Access suspended",
+  "Licence nécessaire pour ce compte. Contactez le propriétaire de votre organisation.": "This account needs a license. Contact your organization owner.",
+  "Vérification de sécurité": "Security check",
+  "Après plusieurs essais, une vérification est nécessaire avant de réessayer.": "After several attempts, a security check is required before trying again.",
   "Notifier": "Notify",
   "Notifier et demander une assistance": "Notify and request support",
   "Le téléphone reste hors ligne tant qu’il ne répond pas à l’annuaire.": "The phone stays offline until it checks in with the directory.",
@@ -80,7 +90,7 @@ const en = {
   "Licence activée": "License activated",
   "Licence refusée": "License rejected",
   "Licence activée.": "License activated.",
-  "Limites du serveur": "Server limits",
+  "Licence gratuite": "Free plan",
   "Licence active": "Active license",
   "Licence requise": "License required",
   "Licence expirée": "Expired license",

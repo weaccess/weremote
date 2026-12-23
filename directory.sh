@@ -77,7 +77,9 @@ case "${1:-}" in
     compose up -d --wait --build ;;
   stop) compose down ;;
   status) compose ps ;;
+  audit|monitor|dashboard|watch|alert-test|backup|restore-test)
+    compose config --format json | python3 infrastructure/operations.py "$@" ;;
   android-status) compose logs --tail 20 android-sync ;;
   firebase-check) compose run --rm --no-deps --build weremote firebase-check ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | android-enable sha256 | android-status | firebase-check" >&2; exit 1 ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | android-enable sha256 | android-status | firebase-check | audit | monitor | dashboard | watch | alert-test | backup | restore-test" >&2; exit 1 ;;
 esac

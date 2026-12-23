@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,6 +22,8 @@ import (
 type sharedPort struct {
 	web, relay, agent, alias, port string
 	allowed                        []netip.Prefix
+	guard                          *publicGuard
+	relayMbps                      int
 }
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -47,6 +50,25 @@ func sharedConfig(origin *url.URL, agent, relay, alias, allow string) (*sharedPo
 			}
 		}
 		seen[host] = true
+	}
+	switch os.Getenv("DIRECTORY_ACCESS_MODE") {
+	case "public":
+		if allow != "" {
+			return nil, errors.New("public mode requires empty DIRECTORY_ALLOWED_CIDRS, retain the previous list for rollback")
+		}
+		s.guard = newPublicGuard()
+		s.relayMbps = 20
+		if raw := os.Getenv("DIRECTORY_RELAY_MBPS"); raw != "" {
+			n, e := strconv.Atoi(raw)
+			if e != nil || n < 1 || n > 1000 {
+				return nil, errors.New("invalid DIRECTORY_RELAY_MBPS")
+			}
+			s.relayMbps = n
+		}
+		return s, nil
+	case "", "restricted":
+	default:
+		return nil, errors.New("invalid DIRECTORY_ACCESS_MODE")
 	}
 	for _, raw := range strings.Split(allow, ",") {
 		prefix, err := netip.ParsePrefix(strings.TrimSpace(raw))
@@ -104,6 +126,9 @@ func (s *sharedPort) permits(addr net.Addr) bool {
 		return false
 	}
 	ip := a.AddrPort().Addr().Unmap()
+	if s.guard != nil {
+		return ip.IsValid()
+	}
 	for _, p := range s.allowed {
 		if p.Contains(ip) {
 			return true
@@ -151,6 +176,8 @@ func (s *sharedPort) tlsConfig(base *tls.Config) *tls.Config {
 
 // Each HTTP request must agree with the TLS endpoint, even over keep-alive.
 func (s *sharedPort) handler(web, agent http.Handler) http.Handler {
+	web = s.guard.protect(web, false)
+	agent = s.guard.protect(agent, true)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil {
 			w.WriteHeader(421)
@@ -226,7 +253,21 @@ func (s *sharedPort) serve(ln net.Listener, base *tls.Config, slot *controlSlot,
 		}
 		go func() {
 			defer func() { <-workers }()
-			conn := tls.Server(raw, cfg)
+			if s.guard != nil {
+				ip, ok := raw.RemoteAddr().(*net.TCPAddr)
+				if !ok {
+					raw.Close()
+					return
+				}
+				budget := s.guard.handshake(ip.AddrPort().Addr())
+				if budget == nil {
+					raw.Close()
+					return
+				}
+				defer s.guard.negotiated(budget)
+				raw = &countedPeer{Conn: raw, guard: s.guard, source: budget}
+			}
+			conn := tls.Server(wireConn{raw}, cfg)
 			conn.SetDeadline(time.Now().Add(10 * time.Second))
 			if err := conn.Handshake(); err != nil {
 				raw.Close()
@@ -239,7 +280,11 @@ func (s *sharedPort) serve(ln net.Listener, base *tls.Config, slot *controlSlot,
 			}
 			conn.SetDeadline(time.Time{})
 			if strings.EqualFold(state.ServerName, s.relay) {
-				slot.relays.serve(conn, s, pendingTURN)
+				var stream net.Conn = conn
+				if s.guard != nil {
+					stream = paceRelay(conn, s.relayMbps)
+				}
+				slot.relays.serve(stream, s, pendingTURN)
 				return
 			}
 			https.offer(conn)

@@ -9,7 +9,7 @@ export function settingsPage(account,refresh){
   const page=$('settingsPage'),tabs=[...$('settingsTabs').querySelectorAll('[role=tab]')];
   const networks=networkAccess(),licenses=licensePanel(refresh);
   const available=()=>tabs.filter(b=>!b.hidden);
-  let current,last;
+  let current,last,teamEnabled=false;
   function leave(){
     if(current===$('users')) account.clearTeam();
     if(current===$('networkAccess')) networks.reset();
@@ -27,7 +27,8 @@ export function settingsPage(account,refresh){
     document.body.classList.remove('settingsOpen');
   }
   function actions(){
-    $('inviteUser').hidden=current!==$('users');
+    $('inviteUser').hidden=current!==$('users') || !teamEnabled;
+    $('memberLimit').hidden=teamEnabled;
   }
   function open(tab){
     if(!tab || tab.hidden) return;
@@ -67,6 +68,7 @@ export function settingsPage(account,refresh){
     back,
     show(data){
       const user=data.account;
+      teamEnabled=data.capacity?.status==='licensed';
       networks.show(user);
       licenses.show(data.capacity,user,data.tenant);
       $('users').hidden=!user.owner;
@@ -89,7 +91,7 @@ export function settingsPage(account,refresh){
 // Server-supplied names, scopes and addresses are always text, including
 // the two-letter avatar and the names of pending invitees.
 export function memberTable(edit){
-  let rows=[],recent=false;
+  let rows=[],recent=false,teamEnabled=false;
   const search=$('memberQuery'),filter=$('roleFilter');
   function label(tag,value,cls=''){
     const el=document.createElement(tag);
@@ -115,7 +117,8 @@ export function memberTable(edit){
       factor.innerHTML=icon(email?'mail':'phone');
       factor.append(t(email?'E-mail':'Application'));
     }
-    const status=label('span',t(member.pending?'En attente':'Actif'),'status '+(member.pending?'s2':'s0'));
+    const blocked=!teamEnabled && member.role!=='owner';
+    const status=label('span',t(blocked?'Accès suspendu':member.pending?'En attente':'Actif'),'status '+(blocked||member.pending?'s2':'s0'));
     const button=label('button','','icoBtn');
     button.innerHTML=icon('more');
     button.setAttribute('aria-label',t('Options de ')+member.email);
@@ -128,10 +131,11 @@ export function memberTable(edit){
     const q=search.value.trim().toLocaleLowerCase(locale);
     const result=rows.filter(m=>(!filter.value || filter.value===m.role) &&
       (m.name+' '+m.email).toLocaleLowerCase(locale).includes(q));
-    const pending=result.filter(m=>m.pending).length,n=result.length-pending;
+    const pending=teamEnabled?result.filter(m=>m.pending).length:0;
+    const n=teamEnabled?result.length-pending:result.filter(m=>m.role==='owner').length;
     $('members').replaceChildren(...result.map(entry));
     if(!result.length) $('members').append(label('p',t('Aucun utilisateur ne correspond à ces critères.'),'empty'));
-    $('memberCount').textContent=rows.length;
+    $('memberCount').textContent=teamEnabled?rows.length:1;
     $('memberSummary').textContent=n+t(n>1?' comptes actifs':' compte actif')+
       (pending?' · '+pending+t(pending>1?' invitations en attente':' invitation en attente'):'');
   }
@@ -143,8 +147,9 @@ export function memberTable(edit){
       recent=user.recent;
       render();
     },
-    access(allowed){
-      if(recent===allowed) return;
+    access(allowed,licensed){
+      if(recent===allowed && teamEnabled===licensed) return;
+      teamEnabled=licensed;
       recent=allowed;
       if(rows.length) render();
     },

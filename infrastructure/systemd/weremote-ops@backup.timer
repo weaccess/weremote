@@ -1,0 +1,11 @@
+[Unit]
+Description=WeRemote · Sauvegarde quotidienne
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+RandomizedDelaySec=300
+Persistent=true
+Unit=weremote-ops@backup.service
+
+[Install]
+WantedBy=timers.target

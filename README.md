@@ -2,11 +2,11 @@
 
 WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis Chrome ou Edge. L’agent utilise le moteur WebRTC de [TailRemote](https://github.com/LewisOrton/tailremote) sans dépendre de Tailscale ni de Headscale.
 
-> **Pilote à accès restreint** · Le client Windows est encore non signé. Consulter la [revue de sécurité](docs/securite-console.md) avant toute exposition.
+> **Accès restreint par défaut** · Consulter le [guide d’exploitation](docs/exploitation.md) et la [revue de sécurité](docs/securite-console.md) avant toute ouverture. Le client Windows reste non signé.
 
 ## Fonctionnalités
 
-- **[Sessions simultanées et licences](docs/licences.md)** — une intervention par onglet, compteurs en direct et plafonds par serveur, organisation et compte. Licences signées facultatives, vérifiables hors ligne.
+- **[Sessions simultanées et licences](docs/licences.md)** — **1 utilisateur et 1 intervention simultanée par organisation gratuite**, Windows et Android confondus. Licences signées vérifiables hors ligne pour les équipes.
 - **Annuaire multi-tenant** — alias, site et groupe dès l’inscription, favoris, présence et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, [filtrage IPv4 et IPv6 par organisation](docs/comptes.md#accès-réseau-par-organisation), double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
 - **Sécurité** — opérateur authentifié identifié sur Windows et Android, blocage des adresses jetables à l’inscription, HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.
@@ -29,7 +29,8 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 1. [Installer le contrôleur en mode privé](docs/annuaire.md) et [configurer le SMTP et le compte propriétaire](docs/comptes.md).
 2. [Activer le port partagé](docs/port-partage.md) ou conserver le tunnel SSH.
-3. Dans [**Administration → Déploiement**](docs/console.md#déploiement), choisir **Windows** pour [inscrire un poste](docs/consentement.md) et [ouvrir une session](docs/controle.md#poste-windows), ou **Android** pour [inscrire ou dépanner un téléphone](docs/android.md).
+3. [Vérifier le serveur, sauvegarder et superviser](docs/exploitation.md). Le mode public sur invitation et les inscriptions libres avec Turnstile sont configurables séparément.
+4. Dans [**Administration → Déploiement**](docs/console.md#déploiement), choisir **Windows** pour [inscrire un poste](docs/consentement.md) et [ouvrir une session](docs/controle.md#poste-windows), ou **Android** pour [inscrire ou dépanner un téléphone](docs/android.md).
 
 ## Développement
 

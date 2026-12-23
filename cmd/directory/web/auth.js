@@ -7,6 +7,11 @@ async function submit(path,body={},flow=''){
   const res=await fetch('/api/auth/'+path,{method:'POST',redirect:'error',signal:AbortSignal.timeout(14000),
     headers:{'X-WeRemote':'1','Content-Type':'application/json','X-WeRemote-Flow':flow},
     body:JSON.stringify({...body,language:document.documentElement.lang})});
+  if(path==='login' && res.headers.get('X-WeRemote-Challenge')==='login'){
+    location.replace('/verification');
+    throw new Error('challenge');
+  }
+  if(res.headers.get('X-WeRemote-Denied')==='license'||res.headers.get('X-WeRemote-Limit')==='quota_members') throw new Error('license');
   if(!res.ok) throw new Error(res.headers.get('X-WeRemote-Denied')==='network'?'network':String(res.status));
   return res.status===204?null:res.json();
 }
@@ -27,7 +32,13 @@ export function authentication(signedIn,refresh,devices){
   const fragment=location.hash;
   if(fragment)history.replaceState(null,'',location.pathname);
   function message(text=''){
-    const output=$('team').open?$('teamStatus'):$('security').open?$('securityStatus'):!$('teamPanel').hidden?$('memberStatus'):$('loginError');
+    let output=$('loginError');
+    if($('team').open) output=$('teamStatus');
+    else if($('security').open) output=$('securityStatus');
+    else if(!$('teamPanel').hidden) {
+      const org=$('orgInvitation');
+      output=org.open && !org.hidden ? $('orgInviteStatus') : $('memberStatus');
+    }
     setLabel(output,text);
   }
   function stage(mode){
@@ -62,17 +73,18 @@ export function authentication(signedIn,refresh,devices){
       button.disabled=true;message();
       try {await fn();}
       catch(err){
+        if(err.message==='challenge')return;
         if(['resetPasswordForm','verify','factorForm','confirmMigration'].includes(id))stage('signin');
         if(id==='signup' && window.turnstile)window.turnstile.reset();
-        message(err.message==='network'?denied:err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
+        message(err.message==='license'?'Licence nécessaire pour ce compte. Contactez le propriétaire de votre organisation.':err.message==='network'?denied:err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
           err.message==='422'?'Les adresses e-mail jetables ne sont pas acceptées. Utilisez une adresse durable.':
           err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
           id==='signin'||id==='factorForm'||id==='migrate'?invalid:
           id==='resetPasswordForm'||id==='verify'||id==='confirmMigration'?linkError:
           id==='signup'||id==='bootstrap'?'Inscription refusée. Vérifiez les informations saisies.':
           id==='passkeyLogin'||id==='registerKey'?'Clé d’accès indisponible ou opération annulée.':
-          id==='inviteForm'&&err.message==='409'?'Cette invitation ne peut pas être envoyée.':fresh);
-      }finally{button.disabled=id==='inviteForm' && !account?.recent;}
+          ['orgInviteForm','inviteForm'].includes(id)&&err.message==='409'?'Cette invitation ne peut pas être envoyée.':fresh);
+      }finally{button.disabled=['orgInviteForm','inviteForm'].includes(id) && !account?.recent;}
     };
   }
   async function enter(){
@@ -99,7 +111,12 @@ export function authentication(signedIn,refresh,devices){
   action('signin',async()=>{
     const v=version,password=$('loginPassword').value;
     $('loginPassword').value='';
-    const res=await submit('login',{email:$('loginName').value,password,force:$('forceMFA').checked,factor:$('useBackup').checked?'backup':''});
+    let proof='';
+    try{
+      proof=sessionStorage.getItem('wr-login-check')||'';
+      sessionStorage.removeItem('wr-login-check');
+    }catch{}
+    const res=await submit('login',{captcha:proof,email:$('loginName').value,password,force:$('forceMFA').checked,factor:$('useBackup').checked?'backup':''});
     if(!res)return enter();
     if(v!==version)return;
     stage('factorForm');
@@ -240,6 +257,15 @@ export function authentication(signedIn,refresh,devices){
     }catch{if(n===teamVersion) message(fresh);}
     finally{saving=false;}
   }
+  action('orgInviteForm',async()=>{
+    if(!account?.canInviteOrg || !account.recent) return;
+    const n=teamVersion;
+    await submit('team/organization',{tenant:$('inviteOrgSlug').value,email:$('inviteOrgEmail').value});
+    if(n===teamVersion) {
+      $('orgInviteForm').reset();
+      setLabel($('orgInviteStatus'),'Invitation envoyée. Le lien est valable 30 minutes.');
+    }
+  });
   action('inviteForm',async()=>{
     const role=$('inviteRole').value,update=!!editing;
     const body={role,site:role==='admin'?'':$('scopeSite').value.trim(),group:role==='admin'?'':$('scopeGroup').value.trim()};
@@ -264,6 +290,9 @@ export function authentication(signedIn,refresh,devices){
   }
   function clearTeam(){
     teamVersion++;
+    $('orgInviteForm').reset();
+    $('orgInvitation').open=false;
+    $('orgInviteStatus').textContent='';
     $('team').close();
     table.clear();
   }
@@ -288,7 +317,7 @@ export function authentication(signedIn,refresh,devices){
     signin_failed:'Connexion refusée',mfa_failed:'Second facteur refusé',backup_failed:'Code de secours refusé',
     backup_generated:'Codes de secours renouvelés',logout:'Déconnexion',activated:'Compte activé',
     reset_requested:'Lien de réinitialisation envoyé',reset_mail_failed:'Échec de l’envoi du lien',password_reset:'Mot de passe modifié',
-    team_invite:'Invitation envoyée',invite_failed:'Invitation refusée',team_access:'Droits modifiés',team_disable:'Compte désactivé',
+    organization_invite:'Invitation à créer une organisation',team_invite:'Invitation envoyée',invite_failed:'Invitation refusée',team_access:'Droits modifiés',team_disable:'Compte désactivé',
     team_cancel:'Invitation annulée',team_reset:'Sessions et invitations révoquées',passkey_added:'Clé d’accès ajoutée.',passkeys_removed:'Clés retirées.'
   };
   function hideSecrets(){
@@ -371,15 +400,17 @@ export function authentication(signedIn,refresh,devices){
   }
   return {
     start,loadTeam,clearTeam,
-    show(data,tenant){
+    show(data,tenant,capacity){
       account=data;
-      table.access(data.recent);
+      table.access(data.recent,capacity?.status==='licensed');
       if(!data.recent && !$('teamPanel').hidden) setLabel($('memberStatus'),fresh);
       document.body.classList.toggle('technician',data.role==='technician');
       setLabel($('account'),'Mon compte');
       $('profileName').textContent=tenant+' / '+data.login;
       $('keyCount').textContent=data.passkeys;
       $('resetTeam').hidden=!data.owner;
+      $('orgInvitation').hidden=!data.canInviteOrg;
+      $('sendOrgInvite').disabled=!data.recent;
       $('freshRequired').hidden=data.recent;
       for(const id of ['registerKey','removeKeys','inviteUser','inviteAdmin','removeMember','resetTeam','generateBackup'])$(id).disabled=!data.recent;
       $('removeKeys').hidden=!data.passkeys;

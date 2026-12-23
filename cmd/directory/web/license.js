@@ -2,7 +2,7 @@ import {t,locale,limitMessage} from './language.js';
 
 const $=id=>document.getElementById(id);
 const labels={
-  default:'Limites du serveur',licensed:'Licence active',required:'Licence requise',
+  default:'Licence gratuite',licensed:'Licence active',required:'Licence requise',
   expired:'Licence expirée',invalid:'Licence invalide'
 };
 
@@ -79,6 +79,7 @@ export function licensePanel(refresh){
       form.hidden=add.hidden || !usage?.canImport;
       if(add.hidden) this.close();
       if(!usage) return;
+      $('freeLimits').hidden=usage.status!=='default';
       const total=usage.used+' / '+usage.limit;
       for(const [id,n,max] of [['total',usage.used,usage.limit],['my',usage.mine,usage.perUser]]){
         const free=Math.max(0,max-n);

@@ -20,6 +20,15 @@ func peerIP(r *http.Request) string {
 }
 
 func (d directory) audit(id, event, ip string) {
+	if event == "signin_limited" || event == "auth_limited" {
+		serviceCounters.limited.Add(1)
+	}
+	if event == "signin_failed" || event == "mfa_failed" || event == "backup_failed" {
+		serviceCounters.signins.Add(1)
+		if d.shared != nil && d.shared.guard != nil {
+			d.shared.guard.passwordState(ip, true, time.Now())
+		}
+	}
 	log.Printf("security event=%s account=%s ip=%s", event, id, ip)
 	if id == "" {
 		return

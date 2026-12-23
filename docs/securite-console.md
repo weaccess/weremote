@@ -1,6 +1,6 @@
 # Revue de sécurité de la console WeRemote
 
-**Accès limité aux opérateurs autorisés.** La configuration privée reste le choix par défaut. Le [pilote HTTPS sur une IP](port-partage.md) permet un essai sans tunnel depuis des réseaux connus. La validation sur Internet et les tests de charge restent à réaliser.
+**Accès limité aux opérateurs autorisés.** La configuration privée reste le choix par défaut. Le [pilote HTTPS sur une IP](port-partage.md) permet un essai sans tunnel depuis des réseaux connus. Le [mode public](exploitation.md) nécessite une activation explicite. La validation sur Internet et les tests de charge restent à réaliser.
 
 ## Périmètre et preuves
 
@@ -17,11 +17,14 @@ Revue du contrôleur Go, des routes Web, de PostgreSQL, du flux d’inscription,
 | Sessions | Cookie hôte seul, Secure, HttpOnly et SameSite Strict. Quatre heures maximum. Les opérations sensibles exigent une authentification récente par mot de passe et code. Confiance de sept jours désactivée par défaut, révocable. |
 | [Accès réseau par organisation](comptes.md#accès-réseau-par-organisation) | Filtrage sur l’adresse TCP des sessions connectées. Modification réservée aux administrateurs et propriétaires après authentification récente. La mise à jour, la révocation des sessions et navigateurs de confiance et l’événement de sécurité sont validés dans la même transaction. La liste globale du VPS reste applicable. |
 | Autorisations | Tests d’isolation inter-organisations et de restriction d’un technicien à un site et un groupe. Les changements de droits déconnectent le membre. La session émettrice est vérifiée à l’ouverture et pendant le relais. La déconnexion interrompt la vidéo. |
-| Interface | Origine et hôte configurés explicitement. Les écritures exigent Origin et un en-tête applicatif. CSP, protection contre l’intégration en iframe, interdiction du cache, HSTS sur l’origine HTTPS. Le script Turnstile est réservé à la page d’inscription configurée. |
+| Interface | Origine et hôte configurés explicitement. Les écritures exigent Origin et un en-tête applicatif. CSP, protection contre l’intégration en iframe, interdiction du cache, HSTS sur l’origine HTTPS. Le script Turnstile est limité à la page d’inscription configurée et à une page de vérification distincte du formulaire de connexion. |
 | Messagerie | Connexion SMTP sous TLS 1.2 minimum avec vérification du nom du relais. STARTTLS avec authentification testé en local. Pas de repli en clair. Les liens sont construits depuis DIRECTORY_ORIGIN. Réponse publique générique et traitement asynchrone. |
 | Anti-abus | [Filtrage local des domaines jetables](../cmd/directory/disposable/README.md) à la création des comptes. Par adresse et type de lien, au plus trois envois par heure et au moins une minute entre envois, compteurs en base. Vérifications de mot de passe limitées à 5 par identifiant et 30 par IP par minute en mémoire. La base limite chaque couple IP et identifiant à 15 vérifications sur 15 minutes, redémarrages compris. Ces quotas incluent les vérifications réussies. La configuration refuse les inscriptions publiques libres sans clés Turnstile. |
-| Conteneurs | En mode privé, console et TURN/TCP sur la boucle locale. En mode partagé, filtrage IP de la console et du relais à la négociation TLS. PostgreSQL sur réseau interne sans port publié. Contrôleur sans capacités Linux, utilisateur 10001, racine en lecture seule. La variable SMTP reste lisible par les opérateurs Docker. |
+| Conteneurs | En mode privé, console et TURN/TCP sur la boucle locale. En mode partagé restreint, filtrage IP de la console et du relais à la négociation TLS. PostgreSQL sur réseau interne sans port publié. Contrôleur sans capacités Linux, utilisateur 10001, racine en lecture seule. La variable SMTP reste lisible par les opérateurs Docker. |
 | Port partagé | Essai local sous Chromium avec certificats PEM de test et trois noms sur TCP 443. Refus de la console et du relais depuis une IP non autorisée, présence de l’agent préservée. Vérification du nom TLS et de l’hôte HTTP, de la présence via l’ancien nom, de la vidéo TailRTC, du presse-papiers et des commandes via TURN/TLS. |
+| Mode public | Quotas TLS, HTTP, récupération et WebSocket par IP ou /64 IPv6, délais progressifs et limitation du débit TURN/TLS. Les listes IP des organisations et les autorisations des agents restent en vigueur. Les routes de migration sont fermées. |
+| Invitations et formule gratuite | Invitation nominative par un propriétaire désigné pour créer un parc indépendant. Limites d’un propriétaire et d’une intervention par organisation gratuite vérifiées côté serveur. Les membres d’une équipe requièrent une licence valide. |
+| Exploitation | Audit privé, métriques agrégées sur la boucle locale du conteneur, alertes et sauvegarde chiffrée avec test de restauration et contrôle des secrets TOTP. Les tâches planifiées nécessitent une installation explicite. |
 | [Assistance Android](android.md) | Invitation unique liée à la session d’administration, organisation vérifiée sur le téléphone, certificat Android Keystore pour la fiche et accord local avant chaque partage. Deux accès sans certificat client sont distincts. Le lien de téléchargement de l’APK expire sous cinq minutes et le code d’assistance ponctuelle est à usage unique. Signature de diffusion et validation sur appareils physiques requises avant déploiement client. |
 | Notifications | Activation d’un compte secondaire et avis au propriétaire de son organisation vérifiés dans la boîte de test. |
 | Dépendances (revue initiale) | Tests Go avec détecteur de courses, go vet et go mod verify réussis. govulncheck v1.11.0 ne signale aucune vulnérabilité connue dans les chemins analysés du contrôleur et le binaire Linux extrait du conteneur de test (Go 1.26.12). |
@@ -36,12 +39,12 @@ Cette revue ne vérifie ni le système du VPS, ni son pare-feu, ni Traefik, ni l
 
 | Priorité | Sujet | Condition de passage |
 |---|---|---|
-| Avant généralisation du relais | Le pilote TURN/TLS isole les sessions et applique les [plafonds configurés](licences.md). | Limiter le débit et valider la charge sur plusieurs réseaux réels, y compris des réseaux filtrés. Ne jamais publier le port TURN en clair. |
-| Avant tout élargissement de la console | Le mode partagé exige une adresse source réelle et des réseaux d’opérateurs connus. | Vérifier les certificats publics, leur renouvellement et le refus depuis une autre IP sur le VPS. Ne pas faire confiance à une adresse de proxy partagée. Ne jamais exposer directement 28788. |
+| Avant généralisation du relais | Le pilote TURN/TLS isole les sessions et applique les [plafonds configurés](licences.md). | Valider le débit configuré et la charge sur plusieurs réseaux réels, y compris des réseaux filtrés. Ne jamais publier le port TURN en clair. |
+| Avant tout élargissement de la console | Le mode partagé exige une adresse source réelle. Le mode restreint exige aussi une liste de réseaux autorisés. | Vérifier les certificats publics, leur renouvellement et le refus depuis une autre IP sur le VPS. Ne pas faire confiance à une adresse de proxy partagée. Ne jamais exposer directement 28788. |
 | Élevée | La perte de tous les facteurs du propriétaire peut bloquer le parc. Le code par e-mail dépend du contrôle de la boîte. | Protéger les comptes privilégiés par application ou passkey, sécuriser la boîte et les sauvegardes. Conserver les codes de secours hors de la messagerie, définir la procédure en cas de perte de tous les facteurs et tester une restauration complète des données et de la clé avant généralisation. |
 | Élevée | Un proxy peut masquer l’adresse source. Une saturation ou un redémarrage affecte les compteurs en mémoire. Les utilisateurs partagent un relais et les ressources du même contrôleur. | Limiter par IP réelle au frontal, adapter les plafonds par organisation, contrôler la charge, superviser les échecs et les coûts SMTP. Vérifier Turnstile avant inscription libre. |
 | Élevée pour la diffusion du client | Exécutable Windows non signé. | Signer et horodater le client avec Authenticode, vérifier la provenance des builds et publier une preuve d’intégrité indépendante avant diffusion large. |
-| À renforcer | Journal applicatif local modifiable par un opérateur de la base. L’historique des sessions conserve des données personnelles. | Protéger les journaux, fixer la rétention, ajouter les alertes et tracer les changements de rôles et les accès sensibles dans un stockage indépendant. Tester la séparation des accès avec un tiers. |
+| À renforcer | Journal applicatif local modifiable par un opérateur de la base. L’historique des sessions conserve des données personnelles. | Protéger les journaux, fixer la rétention, tester les alertes et tracer les changements de rôles et les accès sensibles dans un stockage indépendant. Tester la séparation des accès avec un tiers. |
 
 ## Prochaines protections recommandées
 
@@ -69,7 +72,12 @@ WEREMOTE_CONTROL_TEST=1 python3 tests/directory.py
 WEREMOTE_CONTROL_TEST=password python3 tests/directory.py
 WEREMOTE_SHARED_TEST=1 WEREMOTE_CONTROL_TEST=lock python3 tests/directory.py
 DIRECTORY_TURN_PORT=0 WEREMOTE_SHARED_TEST=1 WEREMOTE_CONTROL_TEST=1 python3 tests/directory.py
+WEREMOTE_SHARED_TEST=26443 WEREMOTE_PUBLIC_TEST=1 WEREMOTE_CONTROL_TEST=lock python3 tests/directory.py
+python3 tests/ops_alerts.py
+python3 tests/operations.py
 ```
+
+Le scénario public utilise un port local libre, des boîtes locales et un widget Turnstile simulé dans Chromium. Il teste le passage du filtrage global au mode public, la protection de la connexion, la fermeture des inscriptions libres et la création d’une organisation invitée. Les tests de sauvegarde exigent age et age-keygen. Le port TURN privé attendu du navigateur est 28789. Choisir un port différent uniquement pour les essais HTTPS avec relais partagé.
 
 Le scénario `lock` utilise deux certificats et deux flux vidéo TailRTC successifs sous Chromium. Il vérifie la reprise en plein écran, la saisie et l’unicité de l’historique après redémarrage du contrôleur. Les changements de session Windows sont simulés par les messages du panneau et du service. Compléter ce test par l’[essai physique](windows-service.md#essai-sur-win10-test).
 

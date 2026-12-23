@@ -84,7 +84,7 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 		w.WriteHeader(429)
 		return
 	}
-	public := l.Purpose == "create" || l.Purpose == "reset"
+	public := (l.Purpose == "create" && l.AdminID == "") || l.Purpose == "reset"
 	if public {
 		select {
 		case a.deliveries <- struct{}{}:
@@ -105,7 +105,9 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 		return
 	}
 	status := d.deliver(r.Context(), r, l, english)
-	if l.Purpose == "invite" {
+	if l.Purpose == "create" && status == 204 {
+		d.audit(current(r).ID, "organization_invite", peerIP(r))
+	} else if l.Purpose == "invite" || l.Purpose == "create" {
 		if status == 204 {
 			d.audit(current(r).ID, "team_invite", peerIP(r))
 		} else {
@@ -121,9 +123,18 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 		return 503
 	}
 	defer tx.Rollback()
+	if l.Purpose == "create" && l.AdminID != "" {
+		if r == nil || !d.canInviteOrg(current(r)) || !current(r).Recent || current(r).ID != l.AdminID ||
+			authorizeTx(tx, r, current(r).Tenant) != nil {
+			return 403
+		}
+	}
 	if l.Purpose == "invite" {
 		if authorizeTx(tx, r, l.Tenant) != nil {
 			return 401
+		}
+		if d.teamInTransaction(tx, l.Tenant) != nil {
+			return 409
 		}
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM email_links WHERE expires<=now()"); err != nil {
@@ -153,7 +164,7 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 		return 503
 	}
 	if unavailable {
-		if l.Purpose == "create" {
+		if l.Purpose == "create" && l.AdminID == "" {
 			_ = tx.Commit()
 			return 204
 		}
@@ -221,11 +232,26 @@ func (d directory) confirmMigration(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Self-service links and operator invitations are deliberately distinct.
+// A mode change or removal of the inviter must invalidate earlier links.
+func (a *authService) mayCreate(issuer string) bool {
+	if issuer == "" {
+		return a.policy.Signup
+	}
+	return !a.policy.Signup && issuer == a.registrar
+}
+
 func (d directory) getLink(ctx context.Context, hash []byte) (emailLink, error) {
 	var l emailLink
-	err := d.db.QueryRowContext(ctx, `SELECT purpose,tenant,email FROM email_links
- WHERE token_hash=$1 AND expires>now()`, hash).Scan(&l.Purpose, &l.Tenant, &l.Email)
-	if (l.Purpose != "reset" && disposableEmail(l.Email)) || (l.Purpose == "create" && !d.accounts.policy.Signup) || (l.Purpose == "bootstrap" && d.accounts.origin.Scheme != "http") {
+	var p principal
+	err := d.db.QueryRowContext(ctx, `SELECT e.purpose,e.tenant,e.email,coalesce(e.admin_id,''),coalesce(t.session_license,''),coalesce(t.license_revision,0)
+ FROM email_links e LEFT JOIN tenants t ON t.slug=e.tenant
+ WHERE e.token_hash=$1 AND e.expires>now()`, hash).Scan(&l.Purpose, &l.Tenant, &l.Email, &l.AdminID, &p.License, &p.LicenseRevision)
+	p.Tenant = l.Tenant
+	if l.Purpose == "invite" && !d.limits.teamEnabled(p) {
+		return l, sql.ErrNoRows
+	}
+	if (l.Purpose != "reset" && disposableEmail(l.Email)) || (l.Purpose == "create" && !d.accounts.mayCreate(l.AdminID)) || (l.Purpose == "bootstrap" && d.accounts.origin.Scheme != "http") {
 		return l, sql.ErrNoRows
 	}
 	return l, err
@@ -233,24 +259,31 @@ func (d directory) getLink(ctx context.Context, hash []byte) (emailLink, error) 
 
 // All final checks and link consumption are in the same transaction. An
 // invitation can be withdrawn even after a recipient has scanned the QR.
-func consumeSignup(tx *sql.Tx, c *ceremony) (bool, error) {
+func (d directory) consumeSignup(tx *sql.Tx, c *ceremony) (bool, error) {
 	if disposableEmail(c.login) {
 		return false, sql.ErrNoRows
 	}
-	if c.purpose != "create" {
+	if c.purpose == "invite" {
+		if err := d.teamInTransaction(tx, c.tenant); err != nil {
+			return false, err
+		}
+	} else if c.purpose != "create" {
 		var tenant string
 		if err := tx.QueryRow("SELECT slug FROM tenants WHERE slug=$1 FOR UPDATE", c.tenant).Scan(&tenant); err != nil {
 			return false, err
 		}
 	}
-	var purpose string
+	var purpose, issuer string
 	err := tx.QueryRow(`DELETE FROM email_links WHERE token_hash=$1 AND tenant=$2 AND email=$3
- AND purpose=$4 AND expires>clock_timestamp() RETURNING purpose,role,scope_site,scope_team`, c.invitation, c.tenant, c.login, c.purpose).Scan(&purpose, &c.role, &c.site, &c.group)
+ AND purpose=$4 AND expires>clock_timestamp() RETURNING purpose,role,scope_site,scope_team,coalesce(admin_id,'')`, c.invitation, c.tenant, c.login, c.purpose).Scan(&purpose, &c.role, &c.site, &c.group, &issuer)
 	if err != nil {
 		return false, err
 	}
 	switch purpose {
 	case "create":
+		if !d.accounts.mayCreate(issuer) {
+			return false, sql.ErrNoRows
+		}
 		_, err = tx.Exec("INSERT INTO tenants(slug) VALUES($1)", c.tenant)
 		return true, err
 	case "invite":

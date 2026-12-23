@@ -17,7 +17,20 @@ import (
 
 func TestReservationRace(t *testing.T) {
 	var s reservations
-	cfg := sessionLimits{server: 15, tenant: 10, user: 2}
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := sessionLimits{server: 15, tenant: 10, user: 2, public: public, origin: "https://console.test"}
+	paid := func(tenant, id string) principal {
+		token, e := license.Sign(private, license.Terms{Origin: cfg.origin, Tenant: tenant, Revision: 1, Sessions: 10, PerUser: 2, Expires: time.Now().Unix() + 3600})
+		if e != nil {
+			t.Fatal(e)
+		}
+		return principal{Tenant: tenant, ID: id, License: token, LicenseRevision: 1}
+	}
+	alpha := paid("alpha", "")
+	other := paid("other", "other")
 	const n = 96
 	var slots [n]*reservation
 	var wg sync.WaitGroup
@@ -25,7 +38,8 @@ func TestReservationRace(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			<-start
-			p := principal{Tenant: "alpha", ID: strconv.Itoa(i % 8)}
+			p := alpha
+			p.ID = strconv.Itoa(i % 8)
 			slot, reason := s.reserve(cfg, p, strconv.Itoa(i), nil, false)
 			if slot == nil && reason != "quota_tenant" && reason != "quota_user" {
 				t.Errorf("reason: %s", reason)
@@ -49,7 +63,7 @@ func TestReservationRace(t *testing.T) {
 	if count != cfg.tenant {
 		t.Fatalf("reserved %d", count)
 	}
-	p := principal{Tenant: "bravo", ID: "one"}
+	p := paid("bravo", "one")
 	if u := s.status(cfg, p); u.Used != 0 || u.Reason != "" {
 		t.Fatal(u)
 	}
@@ -57,7 +71,7 @@ func TestReservationRace(t *testing.T) {
 		if _, reason := s.reserve(cfg, p, fmt.Sprintf("b%d", i), nil, false); reason != "" {
 			t.Fatal(reason)
 		}
-		if _, reason := s.reserve(cfg, principal{ID: "other", Tenant: "other"}, fmt.Sprintf("v%d", i), nil, false); reason != "" {
+		if _, reason := s.reserve(cfg, other, fmt.Sprintf("v%d", i), nil, false); reason != "" {
 			t.Fatal(reason)
 		}
 	}

@@ -1,0 +1,10 @@
+# Copier dans .env.ops avec le mode 600. Une valeur littérale par ligne, sans guillemets.
+# Seule la clé publique age est installée sur le VPS.
+OPS_RECIPIENT=
+# Répertoire absolu privé, dédié à cette installation. Par défaut ~/.local/state/weremote-directory/backups
+OPS_BACKUP_DIR=
+OPS_KEEP_DAYS=14
+# Destination rclone facultative, par exemple coffre:weremote/backups
+OPS_REMOTE=
+# Utilise le relais SMTP déjà configuré dans .env.directory.
+OPS_ALERT_EMAIL=

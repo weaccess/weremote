@@ -247,7 +247,12 @@ func (a *cloudAlerts) deliver(ctx context.Context, r alertRoute) error {
 	}}, false)
 }
 
-func (a *cloudAlerts) post(ctx context.Context, payload map[string]any, validate bool) error {
+func (a *cloudAlerts) post(ctx context.Context, payload map[string]any, validate bool) (failure error) {
+	defer func() {
+		if failure != nil && !validate {
+			serviceCounters.firebase.Add(1)
+		}
+	}()
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://fcm.googleapis.com/v1/projects/"+a.options.Project+"/messages:send", bytes.NewReader(body))
 	if err != nil {
