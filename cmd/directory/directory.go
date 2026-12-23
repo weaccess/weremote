@@ -135,6 +135,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	}
 	defer rows.Close()
 	devices := []device{}
+	registered := 0
 	for rows.Next() {
 		var dev device
 		if internal(w, rows.Scan(&dev.Android, &dev.AndroidKey, &dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
@@ -147,6 +148,9 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 			// A notification route is not evidence that the phone is online.
 			dev.AndroidNotify = d.alerts.available(alertPhone{tenant, dev.ID}, time.Now())
 		}
+		if dev.State == "online" || dev.State == "offline" {
+			registered++
+		}
 		devices = append(devices, dev)
 	}
 	if !internal(w, rows.Err()) {
@@ -155,8 +159,10 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 			android = d.androidMetadata()
 		}
 		user := current(r)
+		capacity := d.pilot.seats.status(d.limits, user)
+		capacity.Devices = registered
 		reply(w, map[string]any{
-			"capacity": d.pilot.seats.status(d.limits, user), "tenant": tenant,
+			"capacity": capacity, "tenant": tenant,
 			"devices": devices, "android": android, "windows": windowsBuild,
 			"account": map[string]any{
 				"login": user.Login, "name": user.Name, "factor": user.Factor,
@@ -269,6 +275,9 @@ func (d directory) admin() http.Handler {
 		if internal(w, err) {
 			return
 		}
+		if !d.deviceSlot(w, r, tx, current(r)) {
+			return
+		}
 		_, err = tx.ExecContext(ctx, "DELETE FROM invitations WHERE tenant=$1 AND expires<=now()", tenant)
 		if internal(w, err) {
 			return
@@ -373,9 +382,17 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cert := r.TLS.PeerCertificates[0]
+	tx, err := d.db.BeginTx(r.Context(), nil)
+	if internal(w, err) {
+		return
+	}
+	defer tx.Rollback()
+	if !d.claimDeviceSlot(w, r, tx, token, false) {
+		return
+	}
 	// A unique fingerprint and single DELETE ... RETURNING ensure a single
 	// winner even across concurrent requests. Errors roll back the invitation.
-	res, err := d.db.ExecContext(r.Context(), `
+	res, err := tx.ExecContext(r.Context(), `
  WITH claimed AS (
   DELETE FROM invitations WHERE token_hash=$1 AND expires>clock_timestamp() AND NOT locked_access RETURNING tenant,alias,site,team
  )
@@ -394,7 +411,9 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	w.WriteHeader(201)
+	if !internal(w, tx.Commit()) {
+		w.WriteHeader(201)
+	}
 }
 
 func (d directory) presence(w http.ResponseWriter, r *http.Request) {

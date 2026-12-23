@@ -108,6 +108,9 @@ INSERT INTO admins(id,tenant,owner,login,password,otp,last_step)
 VALUES('owner','alpha',true,'demo','',decode('{encrypted}','hex'),0);
 INSERT INTO admins(id,tenant,owner,login,password,otp,last_step)
 VALUES('second','alpha',false,'support','',NULL,0);
+INSERT INTO devices(tenant,id,fingerprint,hostname,android,expires)
+SELECT 'alpha',lpad(n::text,32,'0'),convert_to('mixed-'||n,'UTF8'),'PC-'||n,n%2=0,
+       now()+interval '1 year' FROM generate_series(1,10) n;
 INSERT INTO console_sessions(token_hash,admin_id,method)
 VALUES('1','owner','totp'),('2','second','totp');
 INSERT INTO trusted_browsers(token_hash,admin_id) VALUES('3','second');
@@ -142,7 +145,8 @@ VALUES('2','4',now()+interval '1 hour');
         assert info["tenants"] == 1 and info["users"] == 2 and info["issues"]
         assert "Contrôleur" not in str(info["issues"])
         audit = ops("audit", expected=1)
-        assert "sauvegarde" in audit and "1 organisation(s) sans licence" in audit
+        assert "sauvegarde" in audit and "1 organisation(s) sans licence avec comptes" in audit
+        assert "1 organisation(s) sans licence avec au moins 10 appareils" in audit
         assert "Exploitation" in ops("dashboard")
         assert "chiffrée" in ops("backup")
         snapshot = next((folder / "archives").glob("*.tar.age"))

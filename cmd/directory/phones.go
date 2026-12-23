@@ -115,6 +115,9 @@ func (d directory) phoneInvitation(w http.ResponseWriter, r *http.Request, tenan
 		w.WriteHeader(403)
 		return
 	}
+	if !d.deviceSlot(w, r, tx, p) {
+		return
+	}
 	var expires time.Time
 	deviceID := randomHex(16)
 	err = tx.QueryRowContext(ctx, `INSERT INTO android_invitations (token_hash,tenant,creator,session_hash,alias,site,team,device_id)
@@ -255,6 +258,9 @@ func (d directory) claimPhone(w http.ResponseWriter, r *http.Request, fp []byte)
 		return
 	}
 	defer tx.Rollback()
+	if r.PathValue("action") == "enroll" && !d.claimDeviceSlot(w, r, tx, token, true) {
+		return
+	}
 	var tenant, creator, operator, deviceID string
 	var expires time.Time
 	var row details

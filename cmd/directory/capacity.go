@@ -54,20 +54,24 @@ func loadLimits(origin string) (sessionLimits, error) {
 	return cfg, nil
 }
 
+const freeDeviceLimit = 10
+
 type usage struct {
-	Used      int    `json:"used"`
-	Limit     int    `json:"limit"`
-	Mine      int    `json:"mine"`
-	PerUser   int    `json:"perUser"`
-	Status    string `json:"status"`
-	Revision  int64  `json:"revision"`
-	Expires   int64  `json:"expires,omitempty"`
-	CanImport bool   `json:"canImport,omitempty"`
-	Reason    string `json:"reason,omitempty"`
+	DeviceLimit int    `json:"deviceLimit,omitempty"`
+	Devices     int    `json:"devices"`
+	Used        int    `json:"used"`
+	Limit       int    `json:"limit"`
+	Mine        int    `json:"mine"`
+	PerUser     int    `json:"perUser"`
+	Status      string `json:"status"`
+	Revision    int64  `json:"revision"`
+	Expires     int64  `json:"expires,omitempty"`
+	CanImport   bool   `json:"canImport,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
-	u := usage{Limit: min(cfg.tenant, cfg.server), Status: "default", Revision: p.LicenseRevision, CanImport: len(cfg.public) > 0 && p.Role == "admin"}
+	u := usage{DeviceLimit: freeDeviceLimit, Limit: min(cfg.tenant, cfg.server), Status: "default", Revision: p.LicenseRevision, CanImport: len(cfg.public) > 0 && p.Role == "admin"}
 	u.PerUser = min(cfg.user, u.Limit)
 	if p.License == "" && p.LicenseRevision == 0 && !cfg.required {
 		// One shared free seat, irrespective of operator, site or platform.
@@ -77,6 +81,7 @@ func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
 	t, err := license.Verify(cfg.public, p.License, p.Tenant, cfg.origin, now)
 	if err == nil && t.Revision == p.LicenseRevision {
 		u.Status = "licensed"
+		u.DeviceLimit = 0
 		u.Limit = min(t.Sessions, u.Limit)
 		u.PerUser = min(t.PerUser, u.PerUser, u.Limit)
 		u.Expires = t.Expires
@@ -111,6 +116,48 @@ func (d directory) teamInTransaction(tx *sql.Tx, tenant string) error {
 		return sql.ErrNoRows
 	}
 	return nil
+}
+
+// A pending code never reserves a device. Check both at issuance and again
+// at redemption, always under the tenant lock. Counting in a separate
+// statement after FOR UPDATE sees the preceding winner at READ COMMITTED.
+func (d directory) deviceSlot(w http.ResponseWriter, r *http.Request, tx *sql.Tx, p principal) bool {
+	limit := d.limits.entitlement(p, time.Now()).DeviceLimit
+	if limit == 0 {
+		return true
+	}
+	var count int
+	err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM devices
+ WHERE tenant=$1 AND NOT locked_access AND revoked IS NULL AND expires>statement_timestamp()`, p.Tenant).Scan(&count)
+	if internal(w, err) {
+		return false
+	}
+	if count >= limit {
+		rejectLimit(w, "quota_devices")
+		return false
+	}
+	return true
+}
+
+// Both clients lock the same tenant before touching an invitation row.
+// Its scope comes exclusively from the opaque code. Each client still
+// revalidates and consumes that code in the same transaction as the insert.
+func (d directory) claimDeviceSlot(w http.ResponseWriter, r *http.Request, tx *sql.Tx, token []byte, android bool) bool {
+	const tenant = `SELECT slug,session_license,license_revision FROM tenants WHERE slug=`
+	query := tenant + `(SELECT tenant FROM invitations WHERE token_hash=$1 AND NOT locked_access AND expires>clock_timestamp()) FOR UPDATE`
+	if android {
+		query = tenant + `(SELECT tenant FROM android_invitations WHERE token_hash=$1 AND expires>clock_timestamp()) FOR UPDATE`
+	}
+	var p principal
+	err := tx.QueryRowContext(r.Context(), query, token).Scan(&p.Tenant, &p.License, &p.LicenseRevision)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.WriteHeader(http.StatusForbidden)
+		return false
+	}
+	if internal(w, err) {
+		return false
+	}
+	return d.deviceSlot(w, r, tx, p)
 }
 
 // All channels share a single atomic admission decision. No IP, organization
