@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -107,6 +108,30 @@ func (d directory) history(w http.ResponseWriter, r *http.Request, tenant string
 	}
 }
 
+// Both callers supply a fixed predicate and bound parameters. Only a
+// transition from active to revoked produces an event, including on Android.
+func (d directory) revokeDevice(ctx context.Context, predicate string, args ...any) error {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var tenant, label string
+	var android bool
+	err = tx.QueryRowContext(ctx, `UPDATE devices SET revoked=now(),android_key=NULL,android_peer=NULL,
+        service_fp=NULL,lock_until=NULL,ready_until=NULL,password_hash=NULL,password_grant=NULL,
+        password_ready=false,pin_hash=NULL,decision='cancelled'
+        WHERE revoked IS NULL AND `+predicate+`
+        RETURNING tenant,coalesce(nullif(alias,''),hostname),android`, args...).Scan(&tenant, &label, &android)
+	if err != nil {
+		return err
+	}
+	if err = d.queueRemovalNotice(tx, "revoked", tenant, label, android); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // A separate operation after revocation. Lock the exact tenant/device pair
 // before deleting its intervention history and enrollment in one transaction.
 func (d directory) deleteDevice(w http.ResponseWriter, r *http.Request, tenant string) {
@@ -138,7 +163,13 @@ func (d directory) deleteDevice(w http.ResponseWriter, r *http.Request, tenant s
 	if internal(w, err) {
 		return
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM devices WHERE tenant=$1 AND id=$2 AND revoked IS NOT NULL", tenant, id)
+	var label string
+	var android bool
+	err = tx.QueryRowContext(ctx, `DELETE FROM devices WHERE tenant=$1 AND id=$2 AND revoked IS NOT NULL
+        RETURNING coalesce(nullif(alias,''),hostname),android`, tenant, id).Scan(&label, &android)
+	if err == nil {
+		err = d.queueRemovalNotice(tx, "deleted", tenant, label, android)
+	}
 	if internal(w, err) || internal(w, tx.Commit()) {
 		return
 	}

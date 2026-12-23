@@ -75,6 +75,7 @@ func TestCloseOrganization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.opsEmail = "ops@example.test"
 	a.pending["old"] = ceremony{adminID: "member", until: time.Now().Add(time.Minute)}
 	a.pending["keep"] = ceremony{adminID: "other", until: time.Now().Add(time.Minute)}
 	d := directory{accounts: a, db: db, pilot: &controlSlot{}, alerts: &cloudAlerts{routes: map[alertPhone]alertRoute{{"one", "phone"}: {}, {"two", "phone"}: {}}, invalid: map[alertPhone][]byte{{"one", "phone"}: {1}}}}
@@ -145,6 +146,7 @@ func TestCloseOrganization(t *testing.T) {
 	count("admins", 4)
 	count("devices", 3)
 	count("device_notices", 2)
+	count("removal_notices", 0)
 	count("console_sessions", 3)
 	count("retired_grants", 0)
 	if ctx.Err() != nil {
@@ -154,6 +156,14 @@ func TestCloseOrganization(t *testing.T) {
 	f = challenge("pw")
 	post("finish", token, f, body, 204)
 	post("finish", token, f, body, 401)
+	count("removal_notices", 1)
+	count("removal_notices WHERE kind='closed' AND tenant='one' AND label=''", 1)
+	// Notices must never be redirected by a later configuration change.
+	a.opsEmail = "other@example.test"
+	if more, err := d.nextRemovalNotice(); err != nil || more {
+		t.Fatalf("unexpected notice after recipient change: more=%v err=%v", more, err)
+	}
+	count("removal_notices WHERE attempts=0", 1)
 	for _, table := range []string{"tenants", "admins", "devices", "connections", "invitations", "console_sessions", "email_links", "device_notices"} {
 		count(table, 1)
 	}

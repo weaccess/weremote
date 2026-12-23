@@ -191,7 +191,7 @@ CREATE TABLE IF NOT EXISTS signup_notices (
 );
 CREATE INDEX IF NOT EXISTS signup_notices_due ON signup_notices(recipient_hash,due,id);
 
--- A pending notice must not outlive a permanent device or organization deletion.
+-- A pending enrollment notice must not outlive a permanent device or organization deletion.
 CREATE TABLE IF NOT EXISTS device_notices (
  tenant text NOT NULL,
  device text NOT NULL,
@@ -204,6 +204,21 @@ CREATE TABLE IF NOT EXISTS device_notices (
  FOREIGN KEY (tenant, device) REFERENCES devices(tenant, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS device_notices_due ON device_notices(recipient_hash,due);
+
+-- Revocation and deletion can happen back-to-back. Keep only the details
+-- needed for these messages, independently of the records being removed.
+CREATE TABLE IF NOT EXISTS removal_notices (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ kind text NOT NULL CHECK (kind IN ('revoked','deleted','closed')),
+ tenant text NOT NULL,
+ label text NOT NULL,
+ android boolean NOT NULL,
+ recipient_hash bytea NOT NULL,
+ created timestamptz NOT NULL DEFAULT now(),
+ due timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS removal_notices_due ON removal_notices(recipient_hash,due,id);
 
 -- Separate namespaces prevent recovery links from activating an account.
 CREATE TABLE IF NOT EXISTS password_resets (

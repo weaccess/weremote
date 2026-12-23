@@ -170,6 +170,7 @@ func main() {
 			log.Print("signup notices=enabled")
 			go sendNotices("signup", d.nextSignupNotice)
 			go sendNotices("device", d.nextDeviceNotice)
+			go sendNotices("removal", d.nextRemovalNotice)
 		}
 	}
 	// Windows routes verify a client certificate in middleware. The shared

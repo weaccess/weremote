@@ -95,6 +95,8 @@ Le **propriétaire** ouvre **Mon compte → Clôturer mon compte et mon organisa
 
 Une nouvelle organisation portant le même identifiant démarre sans les anciens appareils ni les anciens droits. Les limites temporaires contre les abus restent applicables. Pour empêcher la reprise d’une ancienne licence, le contrôleur conserve une empreinte et la révision maximale déjà importée. Toute nouvelle licence pour cet identifiant doit avoir une révision supérieure. Si le propriétaire était désigné pour inviter de nouvelles organisations, l’empreinte de cette désignation empêche sa réattribution automatique. L’exploitant doit choisir un autre propriétaire pour `DIRECTORY_SIGNUP_INVITER`.
 
+Si les [notifications d’exploitation](exploitation.md#avis-dinscription-et-diagnostic-des-e-mails) sont activées, un seul courriel indique l’identifiant de l’organisation et l’heure de la clôture. Les avis de révocation ou de suppression individuelle déjà en attente restent livrables pendant 24 h à compter de l’opération concernée.
+
 La clôture concerne la base active. Les copies locales, les e-mails déjà envoyés, les journaux techniques et les sauvegardes antérieures suivent leurs propres règles de conservation. Une restauration depuis une sauvegarde antérieure à la clôture nécessite de réappliquer les suppressions avant remise en service.
 
 ## Inscription publique

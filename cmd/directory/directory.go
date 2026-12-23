@@ -290,12 +290,12 @@ func (d directory) admin() http.Handler {
 		reply(w, map[string]any{"code": windowsInvitation(server, token), "server": server, "expires": until})
 	}))
 	mux.HandleFunc("POST /api/devices/{id}/revoke", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
-		res, err := d.db.ExecContext(r.Context(), "UPDATE devices SET revoked=now(), android_key=NULL,android_peer=NULL,service_fp=NULL,lock_until=NULL,ready_until=NULL,password_hash=NULL,password_grant=NULL,password_ready=false, pin_hash=NULL, decision='cancelled' WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)
-		if internal(w, err) {
+		err := d.revokeDevice(r.Context(), "tenant=$1 AND id=$2 AND (NOT locked_access OR $3)", tenant, r.PathValue("id"), current(r).Owner)
+		if errors.Is(err, sql.ErrNoRows) {
+			w.WriteHeader(404)
 			return
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			w.WriteHeader(404)
+		if internal(w, err) {
 			return
 		}
 		d.alerts.register(alertPhone{tenant, r.PathValue("id")}, "", time.Now())
