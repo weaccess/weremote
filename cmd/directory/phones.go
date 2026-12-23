@@ -192,6 +192,18 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
 		if internal(w, err) {
 			return
 		}
+		// With the screen off Android can suspend Handler timers. Pace the
+		// next poll with network traffic instead. Only an authenticated idle
+		// phone may wait. Scan has already released the DB connection. Never
+		// delay delivery of an offer or extend the twenty-second lease here.
+		if len(offer) == 0 && r.Header.Get("Prefer") == "wait=5" {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+				w.Header().Set("Preference-Applied", "wait=5")
+			}
+		}
 		reply(w, map[string]any{"organization": tenant, "peer": base64.StdEncoding.EncodeToString(offer)})
 	case "unlink":
 		_, err := d.db.ExecContext(ctx, `UPDATE devices SET revoked=now(),ready_until=NULL,android_key=NULL,android_peer=NULL,decision='cancelled'
