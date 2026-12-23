@@ -6,5 +6,6 @@ OPS_BACKUP_DIR=
 OPS_KEEP_DAYS=14
 # Destination rclone facultative, par exemple coffre:weremote/backups
 OPS_REMOTE=
+# Supervision et inscriptions. Après modification, exécuter ./directory.sh start.
 # Utilise le relais SMTP déjà configuré dans .env.directory.
 OPS_ALERT_EMAIL=

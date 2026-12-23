@@ -1,6 +1,7 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Utilisez une adresse et un identifiant d’organisation encore disponibles. Aucun lien n’est envoyé s’ils sont déjà utilisés. Attendez au moins une minute avant de réessayer.": "Use an available email address and organization ID. No link is sent if either is already in use. Wait at least one minute before trying again.",
   "Inviter une nouvelle organisation": "Invite a new organization",
   "Le destinataire deviendra propriétaire d’un parc indépendant. Le lien expire après 30 minutes.": "The recipient will own a separate fleet. The link expires in 30 minutes.",
   "Adresse e-mail du propriétaire": "Owner email address",

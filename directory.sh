@@ -62,6 +62,14 @@ if [ "${1:-}" = android-enable ]; then
 fi
 case "${1:-}" in
   start)
+    # Keep backup settings on the host. Never source the operator file as shell code.
+    if [ -f .env.ops ]; then
+      if ! OPS_ALERT_EMAIL=$(python3 infrastructure/operations.py signup-recipient); then
+        echo "Alertes d’inscription désactivées. Vérifier .env.ops et Python 3." >&2
+        OPS_ALERT_EMAIL=
+      fi
+      export OPS_ALERT_EMAIL
+    fi
     # Stop before Compose replaces the running controller if a new APK is missing.
     if grep -q '^DIRECTORY_ANDROID_CERT_SHA256=.' .env.directory && ! grep -q '^DIRECTORY_ANDROID_AUTO_CERT=.' .env.directory; then
       python3 integrations/android/receive_release.py --check || {
@@ -77,9 +85,10 @@ case "${1:-}" in
     compose up -d --wait --build ;;
   stop) compose down ;;
   status) compose ps ;;
+  signup-status) compose exec -T weremote /directory signup-status ;;
   audit|monitor|dashboard|watch|alert-test|backup|restore-test)
     compose config --format json | python3 infrastructure/operations.py "$@" ;;
   android-status) compose logs --tail 20 android-sync ;;
   firebase-check) compose run --rm --no-deps --build weremote firebase-check ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | stop | android-enable sha256 | android-status | firebase-check | audit | monitor | dashboard | watch | alert-test | backup | restore-test" >&2; exit 1 ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | signup-status | stop | android-enable sha256 | android-status | firebase-check | audit | monitor | dashboard | watch | alert-test | backup | restore-test" >&2; exit 1 ;;
 esac

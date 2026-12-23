@@ -495,6 +495,10 @@ def audit():
                     problems.append("Port à rendre privé · " + internal)
         if role == "weremote":
             current = dict(v.split("=", 1) for v in data["Config"]["Env"] if "=" in v)
+            if current.get("OPS_ALERT_EMAIL", "") != ops.get("OPS_ALERT_EMAIL", ""):
+                problems.append(
+                    "Destinataire des inscriptions à actualiser avec ./directory.sh start"
+                )
             for k in (
                 "DIRECTORY_ACCESS_MODE",
                 "DIRECTORY_SIGNUP",
@@ -726,6 +730,9 @@ p{border-left:5px solid #5145da}small{color:#596681}</style>
 if __name__ == "__main__":
     os.umask(0o077)
     try:
+        if sys.argv[1:] == ["signup-recipient"]:
+            print(options().get("OPS_ALERT_EMAIL", ""))
+            sys.exit(0)
         cfg = json.load(sys.stdin)
         project = cfg["name"]
         service = cfg["services"]["weremote"]

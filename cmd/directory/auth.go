@@ -42,6 +42,7 @@ type ceremony struct {
 type authService struct {
 	policy     registrationPolicy
 	registrar  string // existing verified owner ID, never returned by /api/options
+	opsEmail   string // private to the controller, never part of registrationPolicy
 	origin     *url.URL
 	box        cipher.AEAD
 	web        *wa.WebAuthn
@@ -413,6 +414,9 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && c.purpose == "invite" {
 		_, err = tx.Exec("INSERT INTO member_notices(member_id,role) VALUES($1,$2)", id, c.role)
+	}
+	if err == nil && c.purpose == "create" {
+		err = d.queueSignupNotice(tx, "activated", c.tenant, c.login)
 	}
 	if err != nil {
 		w.WriteHeader(409)

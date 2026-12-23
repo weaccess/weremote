@@ -42,6 +42,12 @@ func main() {
 		log.Fatal("invalid database configuration")
 	}
 	defer db.Close()
+	if len(os.Args) == 2 && os.Args[1] == "signup-status" {
+		if err := signupStatus(db, os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "verify-restore" {
 		if err := verifyRestore(db); err != nil {
 			log.Fatalf("restauration refusée (%T)", err)
@@ -51,7 +57,7 @@ func main() {
 	db.SetMaxOpenConns(12)
 	d := directory{db: db, pilot: &controlSlot{}}
 	if len(os.Args) != 1 {
-		log.Fatal("usage: directory [health|firebase-check|metrics|verify-restore]")
+		log.Fatal("usage: directory [health|firebase-check|metrics|verify-restore|signup-status]")
 	}
 	d.accounts, err = newAuth(os.Getenv("DIRECTORY_ORIGIN"), os.Getenv("DIRECTORY_AUTH_KEY"))
 	if err != nil {
@@ -70,6 +76,8 @@ func main() {
 	}
 	if d.accounts.mail == nil {
 		log.Print("SMTP non configuré, inscriptions et invitations indisponibles")
+	} else {
+		d.accounts.opsEmail = signupRecipient()
 	}
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatalf("initialisation PostgreSQL impossible (%T)", err)
@@ -151,7 +159,11 @@ func main() {
 	}
 	go d.serveMetrics()
 	if d.accounts.mail != nil {
-		go d.sendNotices()
+		go sendNotices("member", d.nextNotice)
+		if d.accounts.opsEmail != "" {
+			log.Print("signup notices=enabled")
+			go sendNotices("signup", d.nextSignupNotice)
+		}
 	}
 	// Windows routes verify a client certificate in middleware. The shared
 	// listener also accepts temporary phone invitations and ACME challenges.

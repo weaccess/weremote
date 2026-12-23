@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"os"
 	"strings"
 	"time"
@@ -108,6 +109,28 @@ func (m *mailer) send(to, tenant, purpose, link string, english bool) error {
 	return m.deliver(to, subject, body)
 }
 
+// Do not log raw SMTP replies. Relays can echo addresses, credentials or message content.
+func smtpReason(err error) string {
+	var reply *textproto.Error
+	var certificate *tls.CertificateVerificationError
+	var dns *net.DNSError
+	var network net.Error
+	switch {
+	case errors.As(err, &reply):
+		return fmt.Sprintf("smtp_%d", reply.Code)
+	case errors.As(err, &certificate):
+		return "tls_certificate"
+	case errors.As(err, &dns):
+		return "dns"
+	case errors.As(err, &network):
+		if network.Timeout() {
+			return "timeout"
+		}
+		return "network"
+	}
+	return "protocol"
+}
+
 func (m *mailer) deliver(to, subject, body string) (failure error) {
 	defer func() {
 		if failure != nil {
@@ -118,6 +141,8 @@ func (m *mailer) deliver(to, subject, body string) (failure error) {
 		return errors.New("invalid recipient")
 	}
 	var msg strings.Builder
+	_, domain, _ := strings.Cut(m.from, "@")
+	fmt.Fprintf(&msg, "Message-ID: <%s@%s>\r\n", randomHex(16), domain)
 	fmt.Fprintf(&msg, "From: WeRemote <%s>\r\nTo: %s\r\nDate: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", m.from, to, time.Now().Format(time.RFC1123Z), mime.QEncoding.Encode("UTF-8", subject))
 	enc := quotedprintable.NewWriter(&msg)
 	if _, err := enc.Write([]byte(body)); err != nil {

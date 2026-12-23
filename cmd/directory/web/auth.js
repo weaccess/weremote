@@ -139,14 +139,17 @@ export function authentication(signedIn,refresh,devices){
   });
   action('signup',async()=>{
     await submit('request',{email:$('newLogin').value,tenant:$('newOrg').value,captcha});
+    $('signupHelp').hidden=false;
     stage('checkMail');
   });
   action('migrate',async()=>{
     await submit('migrate',{email:$('oldEmail').value,tenant:$('oldOrg').value,login:$('oldLogin').value,password:$('oldPassword').value,code:$('oldCode').value});
+    $('signupHelp').hidden=true;
     stage('checkMail');
   });
   action('bootstrap',async()=>{
     await submit('bootstrap',{email:$('pilotEmail').value,token:$('pilotKey').value.trim()});
+    $('signupHelp').hidden=true;
     stage('checkMail');
   });
   action('confirmMigration',async()=>{

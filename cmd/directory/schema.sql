@@ -171,6 +171,20 @@ CREATE TABLE IF NOT EXISTS member_notices (
 );
 CREATE INDEX IF NOT EXISTS member_notices_due ON member_notices(due);
 
+-- A consumed or failed activation link must not erase the operator's notice.
+-- Do not retain the link, its hash, or the operator's address in this queue.
+CREATE TABLE IF NOT EXISTS signup_notices (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ kind text NOT NULL CHECK (kind IN ('requested','activated')),
+ tenant text NOT NULL,
+ email text NOT NULL,
+ recipient_hash bytea NOT NULL,
+ created timestamptz NOT NULL DEFAULT now(),
+ due timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS signup_notices_due ON signup_notices(recipient_hash,due,id);
+
 -- Separate namespaces prevent recovery links from activating an account.
 CREATE TABLE IF NOT EXISTS password_resets (
  admin_id text PRIMARY KEY REFERENCES admins(id) ON DELETE CASCADE,

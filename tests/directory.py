@@ -78,6 +78,7 @@ def accounts_ui(browser,origin,mail,sql,issue):
     page.fill('#newLogin','alex@example.org')
     page.click('#signup button')
     page.wait_for_selector('#checkMail:visible')
+    assert 'already in use' in page.inner_text('#signupHelp')
     link=mail('alex@example.org')
     page.goto(origin+'/#activate='+link)
     page.wait_for_selector('#otpSeed:visible')
@@ -803,7 +804,8 @@ def check(folder, compose, env, offline):
     subprocess.run(['go','build','-o',issuer,'./cmd/weremote-license'],check=True)
     public_key=subprocess.check_output([issuer,'keygen','-key',key],text=True).strip().split('=',1)[1]
     # Legacy switches copied from an older .env must no longer open public endpoints.
-    env.update(DIRECTORY_GUESTS='true',DIRECTORY_GUEST_TECHNICIANS='true')
+    ops_address='operations@example.test'
+    env.update(DIRECTORY_GUESTS='true',DIRECTORY_GUEST_TECHNICIANS='true',OPS_ALERT_EMAIL=ops_address)
     env.update(DIRECTORY_LICENSE_PUBLIC_KEY=public_key,DIRECTORY_LICENSE_REQUIRED='false',
                DIRECTORY_MAX_SESSIONS='50',DIRECTORY_MAX_USER_SESSIONS='3',DIRECTORY_MAX_ORG_SESSIONS='10')
     def issue(tenant,revision=1):
@@ -956,7 +958,7 @@ def check(folder, compose, env, offline):
         return value.split(';')[0].split('=',1)[1]
 
     seen=set()
-    def mail(address,code=False,notice=False,reset=False):
+    def mail(address,code=False,notice=False,reset=False,subject=None):
         for _ in range(90):
             for file in (folder/'mail').iterdir():
                 if file in seen:continue
@@ -964,6 +966,12 @@ def check(folder, compose, env, offline):
                 if msg['To']!=address:continue
                 content=msg.get_content()
                 if not content:continue
+                if subject:
+                    if msg['Subject']!=subject:continue
+                    assert msg['Message-ID'] and 'UTC' in content
+                    assert all(s not in content for s in ('#activate=', '#reset=',secret_login, 'https://','http://'))
+                    seen.add(file)
+                    return content
                 if reset:
                     if '#reset=' not in content:continue
                     assert origin+'/#reset=' in content and '15 minutes' in content
@@ -1012,6 +1020,14 @@ def check(folder, compose, env, offline):
         assert auth('team/reset',session)[0]==204
         return session
 
+    def signup_status(email,tenant):
+        result=compose('exec','-T','weremote','/directory','signup-status',input=email+'\n'+tenant+'\n')
+        assert email not in result
+        return result
+
+    requested='WeRemote · Demande d’inscription'
+    activated='WeRemote · Inscription validée'
+    assert ops_address not in str(call('GET','/api/options')[1])
     old=secrets.token_hex(32)
     sql("INSERT INTO tenants(slug,admin_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(old.encode()).hexdigest())
     assert call('GET','/api/devices',extra={'Authorization':'Bearer '+old})[0]==401
@@ -1023,7 +1039,21 @@ def check(folder, compose, env, offline):
     prior=secrets.token_hex(32)
     sql("INSERT INTO invitations(tenant,token_hash) VALUES ('alpha',decode('%s','hex'))" % hashlib.sha256(prior.encode()).hexdigest())
     assert enroll(prior,4)==201 and presence(4)==204
-    a,b=signup('alpha',invitation=bootstrap),signup('bravo')
+    a=signup('alpha',invitation=bootstrap)
+    assert auth('request',tenant='bravo',email=address('bravo'))[0]==204
+    activation=mail(address('bravo'))
+    request_notice=mail(ops_address,subject=requested)
+    assert address('bravo') in request_notice and activation not in request_notice
+    assert 'Lien en attente' in signup_status(address('bravo').upper(),'Bravo')
+    assert auth('request',tenant='bravo',email=address('bravo'))[0]==204
+    assert auth('setup',token_value=activation)[0]==200
+    assert 'notice=activated' not in compose('logs','weremote')
+    b=signup('bravo',invitation=activation)
+    activation_notice=mail(ops_address,subject=activated)
+    assert address('bravo') in activation_notice and activation not in activation_notice
+    status=signup_status(address('bravo'),'BRAVO')
+    assert 'déjà rattachée' in status and 'déjà utilisé' in status
+    print('PASS: request and committed activation only, private signup diagnostic and no secrets in operator mail')
     assert auth('team/invite',a,email='second@alpha.example',role='admin')[0]==409
     free=call('GET','/api/devices',a)[1]['capacity']
     assert free['status']=='default' and free['limit']==free['perUser']==1
@@ -1044,12 +1074,28 @@ def check(folder, compose, env, offline):
     assert auth('login',tenant='alpha',email=address('alpha'),password=secret_login)[0]==400
     assert auth('request',tenant='alpha',email='other@test.example')[0]==204
     assert auth('request',tenant='extra',email=address('alpha'))[0]==204
+    reject=folder/'reject-mail'
+    reject.touch()
+    assert auth('request',tenant='outage',email=address('outage'))[0]==204
+    for _ in range(25):
+        logs=compose('logs','weremote')
+        if 'notice=requested status=smtp_failed attempt=1 reason=smtp_451' in logs:break
+        time.sleep(.25)
+    else: raise AssertionError('No operator retry')
+    assert all(x in logs for x in ('link=smtp_failed reason=smtp_451','link=smtp_accepted',
+        'link=rate_limited','email_taken=true','organization_taken=true'))
+    assert all(x not in logs for x in (address('alpha'),address('outage'),ops_address,activation))
+    assert 'Aucun lien actif' in signup_status(address('outage'),'outage')
+    reject.unlink()
     assert call('POST','/api/invitations',a,extra={'Origin':'https://example.net'})[0]==403
     assert call('POST','/api/invitations',a,extra={'X-WeRemote':''})[0]==403
     # A private console must know its agent endpoint before issuing a Windows code.
     assert call('POST','/api/invitations',a)[0]==422
     env.update(DIRECTORY_HOST='directory.remote.test',DIRECTORY_PORT=str(public))
     compose('up','--no-build','--wait','-d','weremote')
+    sql("UPDATE signup_notices SET due=now() WHERE attempts=1 AND due>now()")
+    assert address('outage') in mail(ops_address,subject=requested)
+    print('PASS: SMTP rejection, duplicate and rate-limit diagnostics, operator retry after restart')
     print('PASS: missing agent DNS blocks Windows invitations until the administrator configures the endpoint')
     join=join_token(a,'alpha','support')
     # Simulate a transient SMTP outage after invitation delivery. The member
@@ -2052,12 +2098,23 @@ def check(folder, compose, env, offline):
             accounts_ui(browser,origin,mail,sql,issue)
             browser.close()
     notices=[]
+    operator_mail=[]
     for file in (folder/'mail').iterdir():
         msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
+        if msg['To']==ops_address:
+            body=msg.get_content()
+            assert msg['Subject'] in (requested,activated) and '#activate=' not in body
+            assert not any(x in body for x in ('@alpha.example','other@test.example','sophie@example.org','yopmail.fr'))
+            operator_mail.append((msg['Subject'],body))
         if 'compte activé' in msg['Subject'] or 'account activated' in msg['Subject']:
             body=msg.get_content()
             assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org']
             notices.append(body)
+    for subject in (requested,activated):
+        assert sum(s==subject and address('bravo') in body for s,body in operator_mail)==1
+    assert [s for s,body in operator_mail if address('outage') in body]==[requested]
+    if shared and os.getenv('WEREMOTE_PUBLIC_TEST'):
+        assert [s for s,body in operator_mail if address('charlie') in body]==[activated]
     assert sum('support@alpha.example' in body for body in notices)==1
     assert sum('tech@alpha.example' in body and 'Technicien' in body for body in notices)==1
     print('PASS: notification language, tenant isolation, no notice on cancellation or duplicate after restart')
@@ -2082,8 +2139,8 @@ if __name__ == '__main__':
         if env.get('WEREMOTE_BUILD_CA'):
             base.extend(['-f', 'compose.ca.yaml'])
 
-        def docker(*args):
-            return subprocess.check_output([*base, *args], env=env, text=True).strip()
+        def docker(*args, **kwargs):
+            return subprocess.check_output([*base, *args], env=env, text=True, **kwargs).strip()
 
         try:
             with tempfile.TemporaryDirectory() as offline:
