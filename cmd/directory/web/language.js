@@ -1,6 +1,21 @@
 // Translate only the initial application markup and explicit UI strings.
 // Server data, names and clipboard text never pass through the dictionary.
 const en = {
+  "Votre organisation et tous ses comptes ont été supprimés.": "Your organization and all its accounts have been deleted.",
+  "Clôturer mon compte et mon organisation": "Close my account and organization",
+  "Clôturer l’organisation": "Close organization",
+  "Cette action est irréversible. Votre compte, tous les utilisateurs, les fiches des appareils et les historiques seront supprimés.": "This cannot be undone. Your account, all users, registered devices and activity history will be deleted.",
+  "Les interventions seront interrompues et les invitations annulées. Les applications resteront installées sur les appareils.": "Remote sessions will end and invitations will be cancelled. The apps will stay installed on the devices.",
+  "Mot de passe actuel": "Current password",
+  "Vérifier mon identité": "Verify my identity",
+  "Recopiez l’identifiant de l’organisation": "Type the organization ID to confirm",
+  "Code de vérification": "Verification code",
+  "Supprimer définitivement l’organisation": "Permanently delete organization",
+  "Impossible de confirmer le résultat. Vérifiez votre connexion avant de réessayer.": "Unable to confirm the result. Check your connection before trying again.",
+  "Confirmation refusée ou expirée. Recommencez avec un nouveau code.": "Confirmation rejected or expired. Start again with a new code.",
+  "Vérification refusée. Vérifiez votre mot de passe ou reconnectez-vous.": "Verification failed. Check your password or sign in again.",
+  "Utilisez le code de suppression reçu par e-mail. Il expire dans cinq minutes.": "Enter the deletion code sent by email. It expires in five minutes.",
+  "Utilisez un nouveau code de votre application d’authentification. Un code déjà utilisé sera refusé.": "Use a new code from your authenticator app. Previously used codes will be rejected.",
   "Utilisez une adresse et un identifiant d’organisation encore disponibles. Aucun lien n’est envoyé s’ils sont déjà utilisés. Attendez au moins une minute avant de réessayer.": "Use an available email address and organization ID. No link is sent if either is already in use. Wait at least one minute before trying again.",
   "Inviter une nouvelle organisation": "Invite a new organization",
   "Le destinataire deviendra propriétaire d’un parc indépendant. Le lien expire après 30 minutes.": "The recipient will own a separate fleet. The link expires in 30 minutes.",

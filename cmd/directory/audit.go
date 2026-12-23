@@ -50,6 +50,7 @@ func (d directory) cleanupSecurity() {
 			"DELETE FROM security_events WHERE occurred < now()-interval '30 days'",
 			"DELETE FROM password_resets WHERE expires<=now()",
 			"DELETE FROM signin_limits WHERE expires<=now()",
+			"DELETE FROM mail_limits WHERE started<=now()-interval '1 hour'",
 			"DELETE FROM member_notices WHERE activated < now()-interval '24 hours'",
 			"DELETE FROM signup_notices WHERE created < now()-interval '24 hours'",
 		} {

@@ -1,3 +1,9 @@
+-- Never transfer a closed account’s authority or an already used offline
+-- license to a new registration using the same address or slug.
+CREATE TABLE IF NOT EXISTS retired_grants (
+  grant_hash bytea PRIMARY KEY,
+  revision bigint NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tenants (
   slug text PRIMARY KEY,
   admin_hash bytea UNIQUE NOT NULL

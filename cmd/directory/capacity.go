@@ -298,7 +298,9 @@ func (d directory) activateLicense(w http.ResponseWriter, r *http.Request, tenan
 	}
 	var revision int64
 	err = tx.QueryRowContext(r.Context(), `UPDATE tenants SET session_license=$1,license_revision=$2
-  WHERE slug=$3 AND license_revision<$2 RETURNING license_revision`, in.Token, terms.Revision, tenant).Scan(&revision)
+  WHERE slug=$3 AND license_revision<$2
+    AND NOT EXISTS(SELECT 1 FROM retired_grants WHERE grant_hash=$4 AND revision>=$2)
+  RETURNING license_revision`, in.Token, terms.Revision, tenant, digest([]byte("license:"+tenant))).Scan(&revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return

@@ -134,7 +134,7 @@ func (a *authService) begin(w http.ResponseWriter, c ceremony, data any) {
 	a.mu.Lock()
 	now := time.Now()
 	for k, item := range a.pending {
-		if !item.until.After(now) || (c.kind == "factor" && item.kind == "factor" && item.adminID == c.adminID) {
+		if !item.until.After(now) || ((c.kind == "factor" || c.kind == "closure") && item.kind == c.kind && item.adminID == c.adminID) {
 			delete(a.pending, k)
 		}
 	}
@@ -194,6 +194,8 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 	route("factor", d.factor)
 	route("setup", d.setup)
 	route("signup", d.signup)
+	route("closure/start", d.authenticated(d.startClosure))
+	route("closure/finish", d.authenticated(d.finishClosure))
 	route("login", d.login)
 	route("passkey/start", d.passkeyStart)
 	route("passkey/finish", d.passkeyFinish)

@@ -86,7 +86,13 @@ func main() {
 	// Resolve the identity once, before accepting requests. Never grant this
 	// permission to an account registering later with a matching name.
 	if address := os.Getenv("DIRECTORY_SIGNUP_INVITER"); address != "" && !d.accounts.policy.Signup {
-		if d.accounts.origin.Scheme != "https" || !validEmail(address) ||
+		var retired bool
+		if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM retired_grants WHERE grant_hash=$1)", digest([]byte("inviter:"+address))).Scan(&retired); err != nil {
+			log.Fatal("Impossible de vérifier le droit d’invitation")
+		}
+		if retired {
+			log.Print("Compte clôturé, invitations désactivées. Choisir un autre DIRECTORY_SIGNUP_INVITER.")
+		} else if d.accounts.origin.Scheme != "https" || !validEmail(address) ||
 			db.QueryRow("SELECT id FROM admins WHERE email=$1 AND owner AND NOT disabled", address).Scan(&d.accounts.registrar) != nil {
 			log.Fatal("DIRECTORY_SIGNUP_INVITER requires HTTPS and an existing verified owner")
 		}

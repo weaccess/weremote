@@ -412,7 +412,7 @@ async function refresh() {
   render();
 }
 
-const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices);
+const account=authentication(async()=>{generation++;await refresh();},refresh,()=>devices,logout);
 const settings=settingsPage(account,refresh);
 window.addEventListener('weremote-language',()=>{
   if($('directory').hidden) return;

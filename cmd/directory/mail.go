@@ -98,6 +98,14 @@ func (m *mailer) send(to, tenant, purpose, link string, english bool) error {
 			body = "Use this private, one-time link within 15 minutes to set a new password. Two-factor authentication stays active.\r\n\r\n" + link + "\r\n\r\nIf you did not request this change, ignore this message. Never share this link."
 		}
 	}
+	if purpose == "closure" {
+		subject = "WeRemote · Confirmation de suppression définitive"
+		body = "Code de suppression de l’organisation " + tenant + " et de tous ses comptes et appareils enregistrés : " + link + ". Il expire dans 5 minutes. Ne le communiquez à personne. Si vous n’avez pas demandé cette suppression, changez votre mot de passe immédiatement."
+		if english {
+			subject = "WeRemote · Confirm permanent deletion"
+			body = "The code to permanently delete the organization " + tenant + ", all its accounts and device registrations is " + link + ". It expires in 5 minutes. Never share it. If you did not request deletion, change your password immediately."
+		}
+	}
 	if purpose == "factor" {
 		subject = "WeRemote · Code de connexion"
 		body = "Votre code de connexion WeRemote est " + link + ". Il est valable 5 minutes, pour une seule tentative. Ne le communiquez à personne."
