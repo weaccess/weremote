@@ -44,6 +44,7 @@
   <label id="trustLabel" class="check" hidden><input type="checkbox" id="trustBrowser">Faire confiance à ce navigateur pendant 7 jours</label>
   <button class="btn primary">Vérifier</button>
  </form>
+ <button type="button" class="authLink" id="emailCode" hidden>Recevoir un code par e-mail</button>
  <form id="signup" class="stack" hidden>
   <label>Identifiant de l’organisation<input id="newOrg" required maxlength="63" autocapitalize="off" spellcheck="false" pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{0,62}" placeholder="mon-entreprise"></label>
   <label>Adresse e-mail<input id="newLogin" type="email" autocomplete="email" required maxlength="254"></label>
@@ -120,6 +121,12 @@
   <button class="btn primary" id="registerKey">Ajouter une clé d’accès</button>
   <button class="btn" id="removeKeys">Retirer toutes mes clés d’accès</button>
   <button class="authLink" id="forget" hidden>Oublier tous mes navigateurs de confiance</button>
+  <div class="stack" id="fallbackPanel" hidden>
+   <h3>Connexion de secours par e-mail</h3>
+   <small>En l’absence de votre application, vous pourrez recevoir un code à votre adresse vérifiée. Protégez aussi votre messagerie par double authentification.</small>
+   <button class="btn" id="toggleFallback" disabled>Activer le secours par e-mail</button>
+   <small id="fallbackFresh" hidden>Pour modifier ce choix, reconnectez-vous avec votre mot de passe et le code de votre application dans les cinq dernières minutes.</small>
+  </div>
   <h3>Codes de secours</h3>
   <small>En cas de perte du second facteur, utilisez un code avec votre mot de passe. Conservez les codes hors de votre messagerie.</small>
   <button class="btn" id="generateBackup">Générer 10 codes de secours</button>

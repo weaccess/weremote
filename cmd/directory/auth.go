@@ -32,6 +32,7 @@ import (
 )
 
 type ceremony struct {
+	fallbackSince                                 sql.NullTime
 	kind, tenant, login, secret, purpose, adminID string
 	role, site, group                             string
 	codeHash, passwordHash, backupHash            []byte
@@ -192,6 +193,8 @@ func (a *authService) routes(mux *http.ServeMux, d directory) {
 	route("bootstrap", d.requestLink)
 	route("confirm", d.confirmMigration)
 	route("factor", d.factor)
+	route("factor/email", d.emailFactor)
+	route("email-fallback/{action}", d.authenticated(d.setEmailFallback))
 	route("setup", d.setup)
 	route("signup", d.signup)
 	route("closure/start", d.authenticated(d.startClosure))
@@ -241,7 +244,9 @@ func (d directory) session(w http.ResponseWriter, r *http.Request, c ceremony, r
 	}
 	// Do not accept a password verified before a concurrent password reset.
 	var active string
-	err = tx.QueryRow("SELECT id FROM admins WHERE id=$1 AND NOT disabled AND ($2::bytea IS NULL OR password=$2) FOR UPDATE", id, c.passwordHash).Scan(&active)
+	err = tx.QueryRow(`SELECT id FROM admins WHERE id=$1 AND NOT disabled AND ($2::bytea IS NULL OR password=$2)
+        AND ($3 <> 'email_fallback' OR (otp IS NOT NULL AND email=$4 AND email_fallback_since=$5))
+        FOR UPDATE`, id, c.passwordHash, method, c.login, c.fallbackSince).Scan(&active)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(401)
 		return
@@ -520,31 +525,71 @@ func (d directory) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var byMail bool
-	if err := d.db.QueryRowContext(r.Context(), "SELECT otp IS NULL FROM admins WHERE id=$1 AND email=$2 AND NOT disabled", id, s.Email).Scan(&byMail); err != nil {
+	if err := d.db.QueryRowContext(r.Context(), `SELECT otp IS NULL,email_fallback_since FROM admins
+        WHERE id=$1 AND email=$2 AND NOT disabled`, id, s.Email).Scan(&byMail, &c.fallbackSince); err != nil {
 		w.WriteHeader(401)
 		return
 	}
-
+	c.login = s.Email
 	if byMail {
-		if d.accounts.mail == nil {
-			w.WriteHeader(503)
-			return
-		}
-		if !d.accounts.allow("mfa:"+id, 3) {
-			w.WriteHeader(429)
-			return
-		}
-		n, err := rand.Int(rand.Reader, big.NewInt(1000000))
-		if internal(w, err) {
-			return
-		}
-		code := fmt.Sprintf("%06d", n)
 		c.purpose = "email"
-		c.codeHash = digest([]byte(code))
-		if d.accounts.mail.send(s.Email, "", "factor", code, s.Language == "en") != nil {
-			w.WriteHeader(503)
-			return
-		}
+		d.sendLoginCode(w, r, c, s.Language)
+		return
+	}
+	d.accounts.begin(w, c, map[string]any{"factor": c.purpose, "emailFallback": c.fallbackSince.Valid && d.accounts.mail != nil})
+}
+
+// Exchange a live password-verified TOTP challenge for a single email attempt.
+// The only possible recipient is the account's verified address.
+func (d directory) emailFactor(w http.ResponseWriter, r *http.Request) {
+	s, ok := readSignIn(w, r)
+	if !ok {
+		return
+	}
+	c, ok := d.accounts.take(r, "factor")
+	if !ok || c.purpose != "totp" || !c.fallbackSince.Valid || s.Email != "" {
+		w.WriteHeader(401)
+		return
+	}
+	if !d.networkCheck(w, r, nil, "", c.adminID) {
+		return
+	}
+	var allowed bool
+	err := d.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM admins
+        WHERE id=$1 AND NOT disabled AND password=$2 AND email=$3 AND otp IS NOT NULL AND email_fallback_since=$4)`,
+		c.adminID, c.passwordHash, c.login, c.fallbackSince).Scan(&allowed)
+	if internal(w, err) {
+		return
+	}
+	if !allowed {
+		w.WriteHeader(401)
+		return
+	}
+	c.purpose = "email_fallback"
+	d.sendLoginCode(w, r, c, s.Language)
+}
+
+func (d directory) sendLoginCode(w http.ResponseWriter, r *http.Request, c ceremony, language string) {
+	if d.accounts.mail == nil {
+		w.WriteHeader(503)
+		return
+	}
+	if !d.accounts.allow("mfa:"+c.adminID, 3) {
+		w.WriteHeader(429)
+		return
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if internal(w, err) {
+		return
+	}
+	code := fmt.Sprintf("%06d", n)
+	c.codeHash = digest([]byte(code))
+	if d.accounts.mail.send(c.login, "", "factor", code, language == "en") != nil {
+		w.WriteHeader(503)
+		return
+	}
+	if c.purpose == "email_fallback" {
+		d.audit(c.adminID, "email_fallback_sent", peerIP(r))
 	}
 	d.accounts.begin(w, c, map[string]string{"factor": c.purpose})
 }
@@ -568,7 +613,7 @@ func (d directory) factor(w http.ResponseWriter, r *http.Request) {
 	switch c.purpose {
 	case "totp":
 		ok = d.consumeOTP(r, c.adminID, s.Code)
-	case "email":
+	case "email", "email_fallback":
 		ok = sixDigits.MatchString(s.Code) && subtle.ConstantTimeCompare(c.codeHash, digest([]byte(s.Code))) == 1
 	default:
 		ok = false

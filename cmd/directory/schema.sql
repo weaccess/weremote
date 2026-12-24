@@ -148,8 +148,10 @@ CREATE TABLE IF NOT EXISTS mail_limits (
 -- NULL is used exclusively for verified mailbox-based MFA accounts.
 ALTER TABLE admins ALTER COLUMN otp DROP NOT NULL;
 ALTER TABLE console_sessions DROP CONSTRAINT IF EXISTS console_sessions_method_check;
-ALTER TABLE console_sessions ADD CONSTRAINT console_sessions_method_check CHECK(method IN ('totp','email','passkey','trusted','backup'));
+ALTER TABLE console_sessions ADD CONSTRAINT console_sessions_method_check CHECK(method IN ('totp','email','email_fallback','passkey','trusted','backup'));
+-- A new opt-in must not revive an earlier email challenge.
 ALTER TABLE admins
+ ADD COLUMN IF NOT EXISTS email_fallback_since timestamptz,
  ADD COLUMN IF NOT EXISTS full_name text NOT NULL DEFAULT '',
  ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin' CHECK(role IN ('admin','technician')),
  ADD COLUMN IF NOT EXISTS scope_site text NOT NULL DEFAULT '',

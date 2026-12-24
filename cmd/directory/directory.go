@@ -169,6 +169,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 				"login": user.Login, "name": user.Name, "factor": user.Factor,
 				"owner": user.Owner, "canInviteOrg": d.canInviteOrg(user),
 				"role": user.Role, "recent": user.Recent, "passkeys": user.Passkeys,
+				"emailFallback": user.EmailFallback, "canSetEmailFallback": user.CanSetEmailFallback,
 			},
 		})
 	}

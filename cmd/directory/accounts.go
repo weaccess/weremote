@@ -15,6 +15,7 @@ var loginRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{2,63}$`)
 const sessionCookie = "__Host-weremote"
 
 type principal struct {
+	EmailFallback, CanSetEmailFallback   bool
 	ID, Tenant, Login, Role, Site, Group string
 	Name, Factor                         string
 	Recent, Owner, VerifiedEmail         bool
@@ -53,9 +54,10 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
     s.method IN ('totp','email','backup') AND s.created>now()-interval '5 minutes',
     (SELECT count(*) FROM passkeys WHERE admin_id=a.id),
     t.console_networks,t.network_version,t.session_license,t.license_revision,
-    a.full_name, CASE WHEN a.otp IS NULL THEN 'email' ELSE 'totp' END
+    a.full_name, CASE WHEN a.otp IS NULL THEN 'email' ELSE 'totp' END,
+    a.email_fallback_since IS NOT NULL, s.method='totp'
     FROM console_sessions s JOIN admins a ON s.admin_id=a.id JOIN tenants t ON t.slug=a.tenant
-    WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled`, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.VerifiedEmail, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion, &p.License, &p.LicenseRevision, &p.Name, &p.Factor)
+    WHERE s.token_hash=$1 AND s.expires>clock_timestamp() AND NOT a.disabled`, token).Scan(&p.ID, &p.Tenant, &p.Login, &p.VerifiedEmail, &p.Owner, &p.Role, &p.Site, &p.Group, &p.Recent, &p.Passkeys, &p.Networks, &p.NetworkVersion, &p.License, &p.LicenseRevision, &p.Name, &p.Factor, &p.EmailFallback, &p.CanSetEmailFallback)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(401)
 			return
@@ -63,6 +65,7 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		if internal(w, err) {
 			return
 		}
+		p.CanSetEmailFallback = p.CanSetEmailFallback && p.Recent && p.VerifiedEmail && p.Factor == "totp"
 		if !p.Owner && !d.limits.teamEnabled(p) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -73,7 +76,7 @@ func (d directory) authenticated(next func(http.ResponseWriter, *http.Request, s
 		}
 		if p.Role == "technician" {
 			switch r.Pattern {
-			case "GET /api/security", "POST /api/auth/backup", "GET /api/devices", "GET /api/history", "POST /api/auth/register/start", "POST /api/auth/register/finish", "POST /api/auth/remove", "POST /api/auth/forget":
+			case "POST /api/auth/email-fallback/{action}", "GET /api/security", "POST /api/auth/backup", "GET /api/devices", "GET /api/history", "POST /api/auth/register/start", "POST /api/auth/register/finish", "POST /api/auth/remove", "POST /api/auth/forget":
 			case "POST /api/devices/{id}/requests", "POST /api/devices/{id}/control", "POST /api/devices/{id}/password",
 				"GET /api/devices/{id}/control/{request}", "PUT /api/devices/{id}/control/{request}", "POST /api/devices/{id}/control/{request}/unlock", "POST /api/devices/{id}/requests/{request}/cancel":
 				var allowed bool
