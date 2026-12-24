@@ -1,13 +1,7 @@
 services:
-  android-sync:
+  sync:
     build:
-      context: .
-      dockerfile: Dockerfile.android-sync
-    restart: unless-stopped
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    networks: [android-outbound]
+      target: sync-android
     environment:
       ANDROID_CERT_SHA256: ${DIRECTORY_ANDROID_AUTO_CERT:?Missing Android signing certificate fingerprint}
       ANDROID_DIRECTORY_HOST: ${DIRECTORY_HOST:?Missing directory host}
@@ -26,13 +20,11 @@ services:
       retries: 3
   weremote:
     depends_on:
-      android-sync:
+      sync:
         condition: service_healthy
     environment:
       DIRECTORY_ANDROID_AUTO_CERT: ${DIRECTORY_ANDROID_AUTO_CERT:?Missing Android signing certificate fingerprint}
     volumes:
       - android-publications:/published:ro
-networks:
-  android-outbound:
 volumes:
   android-publications:

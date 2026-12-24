@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+
 	"net/http"
 	"os"
 	"path/filepath"
@@ -111,23 +111,4 @@ func syncWindows(folder string, fetch func(string, int64) ([]byte, error)) (stri
 		return "", err
 	}
 	return m.PackageVersion, nil
-}
-
-func runWindowsSync(once bool) {
-	for {
-		v, err := syncWindows(windowsFolder, windowsFetch)
-		if err != nil {
-			log.Printf("Windows, synchronisation refusée, fichiers précédents conservés (%v)", err)
-			if once {
-				os.Exit(1)
-			}
-			time.Sleep(2 * time.Minute)
-			continue
-		}
-		log.Printf("Windows %s · EXE et MSI non signés vérifiés avec les empreintes de main", v)
-		if once {
-			return
-		}
-		time.Sleep(15 * time.Minute)
-	}
 }

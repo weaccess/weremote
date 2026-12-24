@@ -21,6 +21,8 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 
 Le client Windows x64 est proposé en **préversion non signée**. Le fichier `TailRemote.exe` est portable et `WeRemote-x64.msi` installe le service Windows. Vérifier les empreintes avec `SHA256SUMS`. Les APK Android sont signés.
 
+Un seul service Docker [`sync`](docs/mises-a-jour.md#synchronisation-des-clients) actualise les téléchargements Android et Windows activés. Utiliser `./directory.sh sync-status` pour voir les deux versions.
+
 ## Déploiement
 
 Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS ou sur site. [PostgreSQL peut être hébergé séparément](docs/port-partage.md#postgresql-sur-un-serveur-dédié). Le [pilote HTTPS](docs/port-partage.md) partage une IPv4 et le port TCP 443 entre trois noms grâce au SNI.

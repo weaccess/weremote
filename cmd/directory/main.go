@@ -17,9 +17,12 @@ func server(addr string, h http.Handler) *http.Server {
 }
 
 func main() {
-	if len(os.Args) == 2 && (os.Args[1] == "windows-sync" || os.Args[1] == "windows-fetch") {
-		runWindowsSync(os.Args[1] == "windows-fetch")
-		return
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "sync", "android-fetch", "windows-fetch":
+			runClientSync(os.Args[1])
+			return
+		}
 	}
 	if len(os.Args) == 2 && os.Args[1] == "metrics" {
 		readMetrics()

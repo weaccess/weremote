@@ -85,7 +85,7 @@ read -r -p "SHA-256 du certificat Android : " CERT
 ./directory.sh android-status
 ```
 
-La commande vérifie l’hôte et le certificat déjà configuré, puis démarre `android-sync`. La première synchronisation doit réussir avant l’ajout de `DIRECTORY_ANDROID_AUTO_CERT` à `.env.directory` et le redéploiement de la console. Si cette première étape échoue, consulter les journaux affichés et reprendre la commande d’activation. Après activation, `./directory.sh android-status` affiche les derniers journaux. Les démarrages suivants utilisent `./directory.sh start`.
+La commande vérifie l’hôte et le certificat déjà configuré, puis active Android dans le [service commun `sync`](mises-a-jour.md#synchronisation-des-clients). La première synchronisation doit réussir avant l’ajout de `DIRECTORY_ANDROID_AUTO_CERT` à `.env.directory` et le redéploiement de la console. Si cette première étape échoue, consulter les journaux affichés et reprendre la commande d’activation. Après activation, `./directory.sh android-status` affiche les journaux Android et `./directory.sh sync-status` affiche aussi les contrôles Windows si cette plateforme est activée. Les démarrages suivants utilisent `./directory.sh start`.
 
 4. Dans **Administration → Déploiement → Android**, contrôler la version, la disparition de l’avertissement du pilote et l’empreinte du fichier. Essayer le téléchargement et le QR code. Depuis le pilote, une dernière inscription de la version de diffusion reste nécessaire.
 

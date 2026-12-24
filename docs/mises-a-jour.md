@@ -9,6 +9,31 @@ Pour chaque version, ajouter au [journal des modifications](../CHANGELOG.md) une
 - Avant publication, le workflow vérifie l’exécution Windows, l’archive de compilation, la révision des sources, les empreintes et l’identité des deux fichiers de la console. Une différence bloque la publication. Un numéro déjà publié ne peut pas être remplacé.
 - Le tag `windows-vX.Y.N` reste en préversion. Les fichiers `TailRemote.exe` et `WeRemote-x64.msi` ne sont pas signés. L’empreinte SHA-256 permet de comparer un téléchargement, sans certifier l’identité de l’éditeur. Le générateur de licences n’est pas publié avec les clients.
 
+## Synchronisation des clients
+
+Un seul service Compose `sync` récupère les clients activés. Chaque plateforme conserve ses vérifications et son volume. Les téléchargements Android et Windows sont contrôlés indépendamment toutes les 15 minutes. Un échec entraîne une nouvelle tentative après deux minutes sur la seule plateforme concernée. La console recharge les fichiers sans interrompre les sessions. Aucune application n’est installée automatiquement sur les appareils.
+
+### Migration depuis les deux services
+
+Effectuer cette mise à jour une fois, hors intervention. Si les deux plateformes sont déjà activées dans `.env.directory`, les commandes suivantes suffisent.
+
+```bash
+cd /srv/weremote
+git pull --ff-only
+./directory.sh start
+./directory.sh sync-status
+```
+
+Le script construit d’abord la nouvelle image, puis retire uniquement les anciens conteneurs `android-sync` et `windows-sync` du projet. Les volumes `android-publications` et `windows-publications`, l’empreinte publique Android et les réglages Windows sont réutilisés. Ne pas supprimer les volumes. Le service ne reçoit ni les clés privées ni les identifiants de la base ou du serveur SMTP.
+
+Si une seule plateforme était activée, elle reste la seule synchronisée. Pour ajouter l’autre, utiliser [la procédure Android](signature-android.md) ou la commande Windows ci-dessous. Sans activation, aucun synchroniseur ne tourne. Avec Windows seul, l’image n’embarque pas Java ni les outils Android.
+
+| Commande | Fonction |
+| --- | --- |
+| `./directory.sh sync-status` | État du service commun et derniers contrôles |
+| `./directory.sh android-status` | Journaux Android uniquement |
+| `./directory.sh windows-status` | Journaux Windows uniquement |
+
 ## Synchronisation Windows sur le VPS
 
 Par défaut, la console sert la version intégrée à son image. Pour recevoir les **préversions Windows non signées** publiées par WeAccess, exécuter une fois ces commandes hors intervention. La première activation reconstruit la console et peut interrompre les sessions en cours.
@@ -22,11 +47,11 @@ git pull --ff-only
 
 Le premier contrôle précède l’ajout de `DIRECTORY_WINDOWS_AUTO=preview` à `.env.directory`. En cas d’échec avant activation, vérifier la sortie de la commande et réessayer. Les démarrages suivants utilisent `./directory.sh start`. Aucun jeton GitHub, port entrant ou paramètre Android n’est nécessaire.
 
-Le service isolé `windows-sync` vérifie toutes les 15 minutes le [manifeste de la branche protégée main](https://github.com/weaccess/weremote/blob/main/cmd/directory/web/windows.json). Il récupère les deux fichiers de la publication `windows-v<packageVersion>` et compare leurs empreintes au manifeste et à `SHA256SUMS`. La révision incluse dans l’EXE et le numéro du MSI sont également contrôlés. Une version antérieure ou un changement de fichiers sous le même numéro est refusé. Cette vérification repose sur la sécurité du dépôt GitHub et de HTTPS. Elle ne fournit pas de signature Authenticode.
+Le service isolé `sync` vérifie toutes les 15 minutes le [manifeste de la branche protégée main](https://github.com/weaccess/weremote/blob/main/cmd/directory/web/windows.json). Il récupère les deux fichiers de la publication `windows-v<packageVersion>` et compare leurs empreintes au manifeste et à `SHA256SUMS`. La révision incluse dans l’EXE et le numéro du MSI sont également contrôlés. Une version antérieure ou un changement de fichiers sous le même numéro est refusé. Cette vérification repose sur la sécurité du dépôt GitHub et de HTTPS. Elle ne fournit pas de signature Authenticode.
 
 Autoriser les sorties HTTPS vers `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com` et `objects.githubusercontent.com`. Le service ne reçoit aucun secret de la console. L’EXE et le MSI sont publiés ensemble dans un volume persistant, monté en lecture seule par le contrôleur. La console les recharge sous 15 secondes, sans redémarrage. Vérifier la version dans **Déploiement → Windows**. Les postes déjà installés restent inchangés.
 
-Si une publication manque, si GitHub est indisponible ou si un contrôle échoue, la dernière paire validée reste disponible. Le service réessaie après deux minutes. En l’absence de cache valide au démarrage, la console utilise la paire intégrée à son image. Pour revenir aux fichiers intégrés, exécuter `./directory.sh windows-disable` hors intervention. Cette commande redéploie le contrôleur et conserve le volume. Elle peut rétablir une version plus ancienne dans les téléchargements.
+Si une publication manque, si GitHub est indisponible ou si un contrôle échoue, la dernière paire validée reste disponible. Le service réessaie après deux minutes. En l’absence de cache valide au démarrage, la console utilise la paire intégrée à son image. Pour revenir aux fichiers intégrés, exécuter `./directory.sh windows-disable` hors intervention. Cette commande redéploie le contrôleur, conserve le volume et laisse la synchronisation Android activée si elle était configurée. Elle peut rétablir une version plus ancienne dans les téléchargements.
 
 ## Pilote actuel
 
