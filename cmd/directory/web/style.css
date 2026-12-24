@@ -363,10 +363,28 @@ body:has(#login:not([hidden])){background:var(--nav)}
 #fleet td:last-child button{max-width:100%}
 #fleet .row:first-child:not(.labels){border-top:1px solid var(--line)}
 #fleet .last{font-size:12px}
+.stateCell{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.idleFlag{display:inline-flex;align-items:center;gap:5px;border-radius:20px;white-space:nowrap;line-height:1.3;color:#8f5106;background:#fff0d3;font-size:12px;padding:5px 8px;font-weight:690;font-variant-numeric:tabular-nums}
+[data-theme=dark] .idleFlag{color:#ffd08c;background:#49341c}
+.idleFlag .ico{width:14px;height:14px;stroke-width:2}
+.detailFlag{display:flex;width:fit-content;margin:15px auto 0;padding:6px 12px;gap:7px;font-size:13px;font-weight:630;white-space:normal}
+.detailFlag .ico{width:16px;height:16px}
+#filterDialog .absenceFilter{display:flex;align-items:center;gap:9px;cursor:pointer}
+#filterDialog .spread{flex-wrap:wrap}
+#filterDialog .spread .btn{flex-grow:1}
+#inactiveFilter{width:16px;height:16px;padding:0;margin:0;accent-color:var(--accent);cursor:pointer}
+@container(max-width:930px){
+ .stateCell:has(.idleFlag) .status{padding-inline:7px}
+ .stateCell:has(.idleFlag){gap:4px}
+ .smallFlag{font-size:11px;padding-inline:5px;gap:3px}
+}
+@container(max-width:555px){.stateCell{justify-content:end}}
+@container(max-width:360px){.stateCell:has(.idleFlag){flex-direction:column;align-items:end}}
 #panel .section{font-size:11.5px;text-align:left;letter-spacing:.085em;margin:0}
 #panel dd{max-width:58%;overflow-wrap:anywhere;text-align:right}
 #panel dl{margin-bottom:13px}
-#panel code{font-size:11px}
+#panel dd:has(code){max-width:62%}
+#panel code{font-size:10.5px}
 #panel .side-button{font-size:13px}
 #panel .side-button.history svg:last-child{margin-left:auto}
 #panel .danger,#error{color:var(--danger)}

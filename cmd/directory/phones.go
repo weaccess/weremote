@@ -141,8 +141,9 @@ func phoneFingerprint(r *http.Request) []byte {
 		return nil
 	}
 	cert := r.TLS.PeerCertificates[0]
-	now := time.Now()
-	if now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) {
+	// Enrollment is date-checked by public(). A registered assistance
+	// socket must match the exact pin in its short-lived invitation.
+	if time.Now().Before(cert.NotBefore) {
 		return nil
 	}
 	return digest(append([]byte("WeRemote phone v1:"), cert.Raw...))
@@ -280,9 +281,9 @@ func (d directory) claimPhone(w http.ResponseWriter, r *http.Request, fp []byte)
 		reply(w, map[string]any{"organization": tenant, "operator": operator, "alias": row.Alias, "expires": expires.UTC()})
 		return
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,android,control_capable)
-        VALUES($1,$2,$3,$4,least($5::timestamptz,now()+interval '1 year'),$6,$7,$8,true,true)`,
-		tenant, deviceID, fp, string(name), r.TLS.PeerCertificates[0].NotAfter, row.Alias, row.Site, row.Group)
+	_, err = tx.ExecContext(ctx, `INSERT INTO devices(tenant,id,fingerprint,hostname,alias,site,team,android,control_capable)
+        VALUES($1,$2,$3,$4,$5,$6,$7,true,true)`,
+		tenant, deviceID, fp, string(name), row.Alias, row.Site, row.Group)
 	var pe *pq.Error
 	if errors.As(err, &pe) && pe.Code == "23505" {
 		w.WriteHeader(409)

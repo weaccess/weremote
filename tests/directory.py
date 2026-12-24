@@ -410,7 +410,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.9.0'
+    assert page.text_content('#apkVersion')=='0.9.1'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -674,6 +674,9 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     record=call('GET','/api/devices',admin)[1]['devices'][0]
     assert record['state']=='offline' and record['android'] and record['alias']=='Téléphone test'
     assert record['site']=='Lille' and record['group']=='Support'
+    assert 'expires' not in record and 'inactiveDays' not in record
+    sql("UPDATE devices SET last_seen=now()-interval '125 days' WHERE tenant='phones'")
+    assert call('GET','/api/devices',admin)[1]['devices'][0]['inactiveDays']==125
     device=record['id']
     assert all(row['id']!=device for row in call('GET','/api/devices',other)[1]['devices'])
     assert call('POST','/api/devices/'+device+'/revoke',other)[0]==404
@@ -710,7 +713,8 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         return call('POST','/v1/android/ready',client=5,body=pub,extra={'Prefer':'wait=5'})
     started=time.monotonic()
     assert idle_ready()[0]==200 and time.monotonic()-started>=4.9
-    assert call('GET','/api/devices',admin)[1]['devices'][0]['state']=='online'
+    current=call('GET','/api/devices',admin)[1]['devices'][0]
+    assert current['state']=='online' and 'inactiveDays' not in current
     assert call('POST','/api/devices/'+device+'/requests',admin)[0]==409
     page.wait_for_selector('#phoneComplete:visible')
     assert page.text_content('#code')=='' and page.get_attribute('#phoneQR','src') is None
@@ -1773,7 +1777,9 @@ def check(folder, compose, env, offline):
         displayed = page.inner_text('tbody .last')
         assert displayed and displayed != 'Jamais'
         assert page.inner_text('#panel dt:has-text("Dernière présence") + dd') == displayed
-        assert 'Enrôlement valable jusqu’au' in page.inner_text('#panel')
+        assert 'Enrôlement valable jusqu’au' not in page.inner_text('#panel')
+        assert 'expires' not in devices(a)[0] and not page.locator('.idleFlag').count()
+        assert 'Révoqués' in page.inner_text('#tabs')
         assert heartbeat(winner,opted)[0]==204
         page.wait_for_selector('tbody .online',timeout=2500)
         assert page.evaluate('inventoryFrames')==['refresh','refresh']
@@ -1794,11 +1800,37 @@ def check(folder, compose, env, offline):
             assert page.locator(theme_button+' svg').count()==1
         page.select_option('#language','en')
         assert page.get_attribute('#theme','title')=='Dark mode'
-        assert 'Enrollment expires' in page.inner_text('#panel')
+        assert 'Enrollment expires' not in page.inner_text('#panel')
         assert 'Online' in page.inner_text('#tabs') and page.inner_text('.machine strong')=='<Écran>'
         page.select_option('#language','auto')
         assert page.get_attribute('html','lang')=='fr' and page.get_attribute('#theme','title')=='Mode sombre'
         print('PASS: icon-only theme controls and live language selection')
+        assert call('POST','/v1/unavailable',client=winner)[0]==204
+        page.wait_for_selector('tbody .offline')
+        sql("UPDATE devices SET last_seen=now()-interval '2159 hours' WHERE tenant='alpha'")
+        assert 'inactiveDays' not in devices(a)[0]
+        sql("UPDATE devices SET last_seen=now()-interval '2160 hours 1 minute' WHERE tenant='alpha'")
+        assert devices(a)[0]['inactiveDays']==90
+        sql("UPDATE devices SET last_seen=now()-interval '104 days' WHERE tenant='alpha'")
+        page.click('#refresh')
+        page.wait_for_selector('tbody .idleFlag:has-text("104 j")')
+        assert page.inner_text('#panel .idleFlag')=='Sans contact depuis 104 jours'
+        page.click('#filters')
+        page.check('#inactiveFilter')
+        page.click('#filterDialog .primary')
+        assert page.locator('tbody tr').count()==1
+        page.select_option('#language','en')
+        assert page.inner_text('#panel .idleFlag')=='No contact for 104 days'
+        assert 'No contact for over 90 days' in page.text_content('#filterDialog')
+        page.select_option('#language','auto')
+        assert heartbeat(winner,opted)[0]==204
+        page.wait_for_selector('#empty:visible')
+        assert not page.locator('.idleFlag').count()
+        page.click('#filters')
+        assert page.is_checked('#inactiveFilter')
+        page.click('#resetFilters')
+        page.wait_for_selector('tbody .online')
+        print('PASS: bilingual 90-day absence filter, last heartbeat, automatic removal on return and reset')
         users=call('GET','/api/devices',a)[1]['capacity']['users']
         assert users>=2
         signed=issue('alpha',2,users=users,devices=1)

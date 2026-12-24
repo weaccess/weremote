@@ -4,11 +4,11 @@ import {icon} from './icons.js';
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const states = {all:'Tous',online:'En ligne',busy:'En intervention',offline:'Hors ligne',inactive:'Inactifs'};
+const states = {all:'Tous',online:'En ligne',busy:'En intervention',offline:'Hors ligne',revoked:'Révoqués',expired:'Expirés'};
 const live = d => ['pending','confirming','approved'].includes(d.decision);
 const inactive = d => ['revoked','expired'].includes(d.state);
 const canNotify = d => d.android && d.androidNotify && d.control && !d.available && d.state==='offline' && !live(d);
-const state = d => inactive(d) ? 'inactive' : live(d) && d.control ? 'busy' : d.state;
+const state = d => !inactive(d) && live(d) && d.control ? 'busy' : d.state;
 const title = d => (d.alias || d.name)+(d.lockedAccess?' · '+t('Écran verrouillé'):'');
 const values = (rows,field) => [...new Set(rows.map(d=>d[field]).filter(Boolean))].sort(compare);
 const compare = (a,b) => a.localeCompare(b,locale,{numeric:true,sensitivity:'base'});
@@ -18,14 +18,23 @@ const mobile = matchMedia('(max-width:960px)');
 function badge(d) {
   const name=state(d);
   const label=t({revoked:'Révoqué',expired:'Expiré'}[d.state] || states[name]);
-  return '<span class="status '+d.state+' '+({online:'s0',offline:'s1',busy:'s2',inactive:'s3'}[name])+'">'+label+'</span>';
+  return '<span class="status '+d.state+' '+({online:'s0',offline:'s1',busy:'s2',revoked:'s3',expired:'s3'}[name])+'">'+label+'</span>';
+}
+// The directory measures elapsed time. The operator's clock and time zone
+// cannot change which devices appear in this filter.
+const longAbsent = d => d.state==='offline' && Number.isInteger(d.inactiveDays) && d.inactiveDays>=90;
+function inactivity(d,full=false) {
+  if(!longAbsent(d)) return '';
+  const label=t('Sans contact depuis {n} jours').replace('{n}',d.inactiveDays);
+  const duration=full?label:d.inactiveDays+t(' j');
+  return '<span class="idleFlag '+(full?'detailFlag':'smallFlag')+'" title="'+label+'" role="img" aria-label="'+label+'">'+icon('clock')+duration+'</span>';
 }
 function favorite(d) {
   return '<button class="icoBtn fav '+(d.favorite?'on':'')+'" aria-pressed="'+d.favorite+'" aria-label="'+t('Favori · ')+esc(title(d))+'" '+(d.state==='revoked'?'disabled':'')+'>'+icon('star')+'</button>';
 }
 
 export function inventory({api,refresh,format,back,connect,password,request,cancel,busy}) {
-  let devices=[], selected, scope='all', filter='all', site='', group='', access='', client='', direction=1;
+  let devices=[], selected, scope='all', filter='all', site='', group='', access='', client='', absent=false, direction=1;
   let previous='', revision=0;
   const panel=$('panel');
   let showDetails=true;
@@ -56,7 +65,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     }
   });
   const resetFilters=()=>{
-    filter='all';site=group=access=client=$('search').value='';
+    filter='all';absent=false;site=group=access=client=$('search').value='';
   };
   document.querySelectorAll('[data-scope]').forEach(button=>button.onclick=()=>{
     back();scope=button.dataset.scope;
@@ -67,10 +76,14 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     $('group').value=group;
     $('availability').value=access;
     $('clientFilter').value=client;
+    $('inactiveFilter').checked=absent;
     $('filterDialog').showModal();
   };
   $('filterDialog').querySelector('form').onsubmit=()=>{
-    group=$('group').value;client=$('clientFilter').value;access=$('availability').value;render();
+    group=$('group').value;client=$('clientFilter').value;access=$('availability').value;
+    absent=$('inactiveFilter').checked;
+    if(absent && filter!=='offline') filter='all';
+    render();
   };
   $('resetFilters').onclick=()=>{resetFilters();$('filterDialog').close();render();};
 
@@ -168,7 +181,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       <div class="toprow"><h2 class="section">${t('Détail du poste')}</h2><div class="flex">${favorite(d)}
       <button id="dismiss" class="icoBtn" aria-label="${t('Fermer la fiche')}">${icon('close')}</button></div></div>
       ${d.android?'<div class="phoneIllustration">'+icon('phone')+'</div>':$('monitor').innerHTML}
-      <h2>${esc(title(d))}</h2><div class="summary">${path}</div>
+      <h2>${esc(title(d))}</h2><div class="summary">${path}</div>${inactivity(d,true)}
       ${d.linked && !d.lockedAccess?'<div class="info">'+icon('shield')+t('Déverrouillage activé')+'</div>':''}
       ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?t('Code unique'):t('Se connecter'))+' '+icon('up')+'</button>':''}
       ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
@@ -180,7 +193,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
       ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),t(clientLabels[d.clientStatus])+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
       ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):awaitingKey?t('En attente du téléphone'):t('Indisponible'))}
-      ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Enrôlement valable jusqu’au'),format(d.expires))}
+      ${line(t('Dernière présence'),format(d.lastSeen))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
       <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>
       ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+t('Modifier la fiche')+'</button>':''}
@@ -216,16 +229,19 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     const sites=values(rows,'site');
     if(!sites.includes(site)) site='';
     if(!values(rows,'group').includes(group)) group='';
+    const hasExpired=rows.some(d=>d.state==='expired');
+    if(filter==='expired' && !hasExpired) filter='all';
     const scopes={all:rows,favorites:rows.filter(d=>d.favorite),sessions:rows.filter(live)};
     const query=$('search').value.trim().toLocaleLowerCase(locale);
     const base=scopes[scope].filter(d=>(!site || d.site===site) && (!group || d.group===group)
       && (!client || d.clientStatus===client)
+      && (!absent || longAbsent(d))
       && (!access || (d.available && d[access]))
       && [d.name,d.alias,d.site,d.group,d.id,d.android?'Android':'Windows'].join(' ').toLocaleLowerCase(locale).includes(query));
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
-    const signature=JSON.stringify([locale,rows,scope,filter,site,group,access,client,query,direction,selected,showDetails,busy()]);
+    const signature=JSON.stringify([locale,rows,scope,filter,site,group,access,client,absent,query,direction,selected,showDetails,busy()]);
     if(signature===previous) return;
     previous=signature;
     $('organize').disabled=!rows.some(d=>d.state!=='revoked');
@@ -248,8 +264,9 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     $('site').innerHTML='<option value="">'+t('Tous les sites')+'</option>'+options(sites);
     $('site').value=site;
     $('siteLabel').textContent=site||t('Tous les sites');
-    $('filterLabel').textContent=group||access||client?t('Filtres •'):t('Filtres');
+    $('filterLabel').textContent=group||access||client||absent?t('Filtres •'):t('Filtres');
     $('tabs').innerHTML=Object.entries(states).map(([k,label])=>{
+      if(k==='expired' && !hasExpired) return '';
       const n=k==='all'?base.length:base.filter(d=>state(d)===k).length;
       return '<button data-state="'+k+'" aria-pressed="'+(k===filter)+'">'+t(label)+' <span class="tag">'+n+'</span></button>';
     }).join('');
@@ -260,7 +277,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       tr.innerHTML=`<td>${favorite(d)}</td>
         <td><button class="machine"><span class="os">${icon(d.android?'phone':'win')}</span><span class="name"><strong>${esc(title(d))}</strong><small>${esc(d.alias?d.name:d.android?'Android':'Windows')}</small></span></button></td>
         <td class="place"><strong>${esc(d.site||t('Non attribué'))}</strong><small>${esc(d.group)}</small></td>
-        <td>${badge(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
+        <td class="stateCell">${badge(d)}${inactivity(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
       tr.onclick=()=>select(d.id);
       bindFavorite(tr,d);
       bindConnect(tr,d);
@@ -289,6 +306,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       $('editForm').reset();
       for(const id of ['logTitle','summary','subtitle','siteLabel','accessName','updated','expiry']) $(id).textContent='';
       $('availability').value='';
+      $('inactiveFilter').checked=false;
       details(null);
     }
   };

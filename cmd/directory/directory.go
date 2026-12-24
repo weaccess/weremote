@@ -104,18 +104,18 @@ type device struct {
 	Linked         bool   `json:"linked,omitempty"`
 	ClientRevision string `json:"clientRevision"`
 	details
-	Favorite  bool       `json:"favorite"`
-	Password  bool       `json:"password,omitempty"`
-	Control   bool       `json:"control"`
-	Available bool       `json:"available"`
-	Request   string     `json:"request,omitempty"`
-	Decision  string     `json:"decision,omitempty"`
-	Until     *time.Time `json:"until,omitempty"`
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	State     string     `json:"state"`
-	LastSeen  *time.Time `json:"lastSeen"`
-	Expires   time.Time  `json:"expires"`
+	Favorite     bool       `json:"favorite"`
+	Password     bool       `json:"password,omitempty"`
+	Control      bool       `json:"control"`
+	Available    bool       `json:"available"`
+	Request      string     `json:"request,omitempty"`
+	Decision     string     `json:"decision,omitempty"`
+	Until        *time.Time `json:"until,omitempty"`
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	State        string     `json:"state"`
+	LastSeen     *time.Time `json:"lastSeen"`
+	InactiveDays int        `json:"inactiveDays,omitempty"`
 }
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
@@ -125,7 +125,9 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
       WHEN expires <= now() THEN 'expired'
       WHEN android THEN CASE WHEN ready_until>now() THEN 'online' ELSE 'offline' END
       WHEN NOT disconnected AND last_seen > now()-interval '45 seconds' THEN 'online'
-      ELSE 'offline' END, last_seen,expires,
+      ELSE 'offline' END, last_seen,
+ CASE WHEN last_seen < now()-interval '2160 hours'
+      THEN floor(extract(epoch FROM now()-last_seen)/86400)::int ELSE 0 END,
  coalesce(ready_until>now() AND (NOT android OR android_key IS NOT NULL)
     AND (NOT screen_locked OR ($5 AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
  coalesce(request_id,''),
@@ -141,8 +143,11 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	registered := 0
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.Android, &dev.AndroidKey, &dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.Expires, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
+		if internal(w, rows.Scan(&dev.Android, &dev.AndroidKey, &dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.InactiveDays, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
+		}
+		if dev.State != "offline" {
+			dev.InactiveDays = 0
 		}
 		if dev.Android && current(r).Role == "technician" {
 			dev.Control = false
@@ -360,12 +365,41 @@ func (d directory) public() http.Handler {
 		}
 		cert := r.TLS.PeerCertificates[0]
 		now := time.Now()
-		if now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) {
+		if now.Before(cert.NotBefore) || (!now.Before(cert.NotAfter) && !d.legacyDevicePin(r)) {
 			w.WriteHeader(403)
 			return
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// Old clients cannot rewrite their existing self-signed leaf without
+// changing its fingerprint. After its original end date, only a pin already
+// bound to a permanent, non-revoked enrollment can identify the client.
+// TLS still verifies possession. Each handler rechecks its own authorization.
+func (d directory) legacyDevicePin(r *http.Request) bool {
+	raw := r.TLS.PeerCertificates[0].Raw
+	if len(raw) == 0 || r.URL.RawPath != "" {
+		return false
+	}
+	fp := digest(raw)
+	query := `SELECT EXISTS(SELECT 1 FROM devices WHERE NOT locked_access
+ AND revoked IS NULL AND expires='infinity' AND `
+	switch {
+	case r.URL.Path == "/v1/android/ready", r.URL.Path == "/v1/android/push-stop", r.URL.Path == "/v1/android/unlink":
+		fp = phoneFingerprint(r)
+		query += "android AND fingerprint=$1)"
+	case r.URL.Path == "/v1/lock-availability", strings.HasPrefix(r.URL.Path, "/v1/control/"):
+		query += "NOT android AND (fingerprint=$1 OR service_fp=$1))"
+	case r.URL.Path == "/v1/presence", r.URL.Path == "/v1/availability", r.URL.Path == "/v1/unavailable",
+		r.URL.Path == "/v1/password", r.URL.Path == "/v1/approve", r.URL.Path == "/v1/share", r.URL.Path == "/v1/decline":
+		query += "NOT android AND fingerprint=$1)"
+	default:
+		// In particular, never accept an expired leaf for a new enrollment.
+		return false
+	}
+	var found bool
+	return d.db.QueryRowContext(r.Context(), query, fp).Scan(&found) == nil && found
 }
 
 func canOpenLock(r *http.Request) bool { return current(r).Owner && current(r).Recent }
@@ -401,9 +435,9 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
  WITH claimed AS (
   DELETE FROM invitations WHERE token_hash=$1 AND expires>clock_timestamp() AND NOT locked_access RETURNING tenant,alias,site,team
  )
- INSERT INTO devices(tenant,id,fingerprint,hostname,expires,alias,site,team,client_revision)
- SELECT tenant,$2,$3,$4,LEAST($5::timestamptz,now()+interval '1 year'),alias,site,team,$6 FROM claimed`,
-		token, randomHex(16), fingerprint, string(name), cert.NotAfter, clientRevision(r))
+ INSERT INTO devices(tenant,id,fingerprint,hostname,alias,site,team,client_revision)
+ SELECT tenant,$2,$3,$4,alias,site,team,$5 FROM claimed`,
+		token, randomHex(16), fingerprint, string(name), clientRevision(r))
 	var pg *pq.Error
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		w.WriteHeader(403)

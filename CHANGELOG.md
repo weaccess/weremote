@@ -2,6 +2,11 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.4.41
+
+- Les nouvelles inscriptions Windows et le service de déverrouillage utilisent une identité sans échéance programmée. Mettre à jour le contrôleur pour lever la limite annuelle de l’annuaire.
+- Le retour après une longue période hors ligne conserve la fiche du poste. La révocation reste disponible dans la console.
+
 ## windows-v2.4.39
 
 - Le bouton de disponibilité WeRemote reste bleu et utilisable pendant les vérifications périodiques de l’annuaire. Lorsque rien ne change, le client évite de redessiner le panneau.
@@ -13,6 +18,11 @@ Les numéros Windows correspondent aux versions du MSI. Les versions Android sui
 - Le panneau indique l’adresse du technicien lors de la demande et pendant le partage du bureau.
 - Le même poste conserve sa fiche au passage de l’écran verrouillé au bureau. Le déverrouillage à distance nécessite le service fourni par le MSI et son activation locale.
 - Le MSI ajoute les raccourcis du bureau et du menu Démarrer. Le client portable reste disponible pour une utilisation sans installation.
+
+## android-v0.9.1
+
+- Les nouveaux téléphones inscrits reçoivent une identité sans échéance programmée. Mettre à jour le contrôleur pour lever la limite annuelle de l’annuaire.
+- La mise à jour conserve la clé du téléphone. Le consentement au partage et la révocation restent inchangés.
 
 ## android-v0.9.0
 

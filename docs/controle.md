@@ -84,7 +84,7 @@ L’onglet reçoit un secret éphémère à la création de la demande. Le contr
 
 L’hôte utilise la classe Session de TailRemote. La page reprend les modules codec.js, input-sender.js, display-switcher.js et clipboard-data.js de [TailRemote v2.4.0](https://github.com/LewisOrton/tailremote/tree/b75aa6816339f813523d1e7cfd919dca2cec2ce3/web) sous [AGPLv3](../cmd/directory/web/LICENSE). Le zoom et la barre d’outils conservent les adaptations WeRemote de la version 2.3.2. Le POC ne propose pas de transfert de fichiers. Il n’installe pas de service. Le navigateur rejoint le relais en TLS sur le port partagé ou par le tunnel SSH en mode privé. Le contrôleur est de confiance pour la signalisation.
 
-Le poste renouvelle sa disponibilité toutes les cinq secondes. Si son contact avec le contrôleur est perdu pendant 20 secondes ou si les paquets WebRTC du navigateur cessent pendant 30 secondes, le partage se termine. Un bureau immobile continue de transmettre les contrôles de connexion. L’expiration du certificat, une révocation ou la déconnexion de l’administrateur interrompent aussi une session en cours.
+Le poste renouvelle sa disponibilité toutes les cinq secondes. Si son contact avec le contrôleur est perdu pendant 20 secondes ou si les paquets WebRTC du navigateur cessent pendant 30 secondes, le partage se termine. Un bureau immobile continue de transmettre les contrôles de connexion. La révocation du poste ou la déconnexion de l’administrateur interrompent aussi une session en cours.
 
 ## Vérification
 

@@ -1,8 +1,8 @@
 {
-  "revision": "d45ca6c8e1712ef9fedf496f4df375584bd0b092",
+  "revision": "9219f1149c2f99fce26c757a7d46b19f66ee1d95",
   "version": "2.4.0",
-  "packageVersion": "2.4.39",
-  "installerSha256": "ccbd353399cb5c421a720c8db4e1ba47fef1acfb6a34867d81ce6e33171bdfb4",
-  "sha256": "1012e3a4aaa8ac9529e340a873f8e485ff1a477def933a386d632ee6ffb882d9",
-  "artifact": "sha256:bb476b470873f01f2db3020e4841a8857a01d2ebde65bcde2a3b37d19b5cfde0"
+  "packageVersion": "2.4.41",
+  "installerSha256": "99e2585a85918f0c7380548738495a7e849bfb83a981d82fb7573b70aa174558",
+  "sha256": "65f8bb800b2b8e25f12a30ade7e73b08cba6eb3dd7636095bca5cae920f26546",
+  "artifact": "sha256:ad712effe4e796f6c5ff7e6255c6f2e2fd10368c5277061eb39c52d8ad1a14bf"
 }
