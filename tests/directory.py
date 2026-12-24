@@ -1478,6 +1478,7 @@ def check(folder, compose, env, offline):
     assert devices(b)[0]['clientRevision']==''
     print('PASS: atomic assignment and client metadata, invalid and legacy payloads')
     assert alpha[0]['state'] == 'online' and bravo[0]['state'] == 'offline'
+    assert alpha[0]['lastSeen'] and bravo[0]['lastSeen'] is None
     path = '/api/devices/' + alpha[0]['id']
     change = json.dumps({'details': {'alias':'<Écran>', 'site':'Lyon', 'group':'Compta'}}).encode()
     assert call('PATCH',path,b,body=change)[0]==404
@@ -1516,8 +1517,17 @@ def check(folder, compose, env, offline):
     revoke = '/api/devices/' + alpha[0]['id'] + '/revoke'
     assert call('POST', revoke, b)[0] == 404
     assert presence(winner) == 204
+    last_seen = devices(a)[0]['lastSeen']
+    for _ in range(2):
+        assert call('POST', '/v1/unavailable', client=winner)[0] == 204
+        offline = devices(a)[0]
+        assert offline['state'] == 'offline' and not offline['available']
+        assert offline['lastSeen'] == last_seen and last_seen
+    assert presence(winner) == 204
+    assert devices(a)[0]['state'] == 'online'
     sql("UPDATE devices SET last_seen=now()-interval '46 seconds'")
-    assert devices(a)[0]['state'] == 'offline'
+    offline = devices(a)[0]
+    assert offline['state'] == 'offline' and offline['lastSeen']
     assert presence(winner) == 204
     pending = invite(b)
     auth_result=auth('login',email=address('bravo'),password=updated)
@@ -1756,8 +1766,14 @@ def check(folder, compose, env, offline):
         sql("BEGIN; UPDATE devices SET team='Different' WHERE tenant='alpha'; ROLLBACK")
         page.wait_for_timeout(650)
         assert page.evaluate('inventoryFrames')==[]
+        last_seen = devices(a)[0]['lastSeen']
         assert call('POST','/v1/unavailable',client=winner)[0]==204
         page.wait_for_selector('tbody .offline',timeout=2500)
+        assert last_seen and devices(a)[0]['lastSeen']==last_seen
+        displayed = page.inner_text('tbody .last')
+        assert displayed and displayed != 'Jamais'
+        assert page.inner_text('#panel dt:has-text("Dernière présence") + dd') == displayed
+        assert 'Enrôlement valable jusqu’au' in page.inner_text('#panel')
         assert heartbeat(winner,opted)[0]==204
         page.wait_for_selector('tbody .online',timeout=2500)
         assert page.evaluate('inventoryFrames')==['refresh','refresh']
@@ -1778,6 +1794,7 @@ def check(folder, compose, env, offline):
             assert page.locator(theme_button+' svg').count()==1
         page.select_option('#language','en')
         assert page.get_attribute('#theme','title')=='Dark mode'
+        assert 'Enrollment expires' in page.inner_text('#panel')
         assert 'Online' in page.inner_text('#tabs') and page.inner_text('.machine strong')=='<Écran>'
         page.select_option('#language','auto')
         assert page.get_attribute('html','lang')=='fr' and page.get_attribute('#theme','title')=='Mode sombre'

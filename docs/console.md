@@ -22,6 +22,10 @@ Dans **Administration → Paramètres → Accès réseau**, le propriétaire ou 
 
 Lorsqu’un poste Windows ou un téléphone Android signale sa présence, le parc se met à jour sans intervention. Une inscription seule ne suffit pas à afficher **En ligne**. La console suit aussi les changements de disponibilité, le verrouillage, les interventions, les déplacements entre sites ou groupes et les révocations. Plusieurs changements rapprochés sont regroupés.
 
+**Dernière présence** indique le dernier signal reçu par l’annuaire. Cette date reste visible après la déconnexion. **Jamais** signifie qu’aucun signal n’est enregistré. Si une ancienne version du contrôleur a effacé la date, le prochain signal la rétablira.
+
+**Enrôlement valable jusqu’au** indique la date limite à laquelle l’annuaire reconnaît le poste. Elle correspond à l’expiration du certificat de l’appareil, avec une limite d’un an après l’inscription. La licence de l’organisation a sa propre échéance. Le renouvellement est manuel. À l’échéance, le poste passe à **Expiré** et il faut [le réinscrire](#révoquer-et-supprimer-un-poste) pour reprendre la main.
+
 Une déconnexion annoncée par le client Windows est visible dès sa prise en compte. En cas de coupure brutale, la présence expire après 45 secondes sous Windows. Sur Android, le délai habituel est de 20 secondes. Une vérification toutes les 10 secondes au repos détecte ces expirations et sert de secours si le navigateur perd le canal de notification. La console se reconnecte automatiquement et relit le parc.
 
 Chaque onglet connecté utilise le WebSocket `/inventory/watch` sur l’origine de la console, avec WSS sur HTTPS. Le navigateur reçoit uniquement le signal `refresh`. Le serveur filtre les notifications selon l’organisation, le site et le groupe autorisés, puis contrôle de nouveau les droits lors de la lecture du parc. Il vérifie aussi la session et les restrictions IP avant chaque signal et toutes les 20 secondes au repos.

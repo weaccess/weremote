@@ -180,7 +180,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
       ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),t(clientLabels[d.clientStatus])+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
       ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):awaitingKey?t('En attente du téléphone'):t('Indisponible'))}
-      ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Fin de validité'),format(d.expires))}
+      ${line(t('Dernière présence'),format(d.lastSeen))}${line(t('Enrôlement valable jusqu’au'),format(d.expires))}
       ${line(t('Identifiant du poste'),'<code>'+esc(d.id)+'</code>')}</dl>
       <button class="side-button history">${icon('clock')}${t('Dernières interventions')} ${icon('right')}</button>
       ${d.state!=='revoked'?'<button class="side-button edit">'+icon('folder')+t('Modifier la fiche')+'</button>':''}
