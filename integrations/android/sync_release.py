@@ -1,4 +1,4 @@
-"""Poll the public Android channel. Only verified APKs enter the read-only console volume."""
+"""Check the public Android channel once. Only verified APKs enter the read-only console volume."""
 import hmac
 import http.client
 import json
@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 import zipfile
@@ -19,6 +18,9 @@ from sign_release import certificate, package_version
 REPO = "weaccess/weremote"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=50"
 FEED = Path("/published")
+# Private tmpfs, empty on each container start. A live Windows loop alone
+# must never make an unverified, persistent APK cache ready for the console.
+VERIFIED = Path("/tmp/verified-android.json")
 HOST = "directory.remote.weaccess.pro"
 MAX_APK = 16_000_000
 DIGEST = re.compile("[0-9a-f]{64}")
@@ -142,7 +144,6 @@ def sync(folder, pin, baseline):
     for old in folder.glob("*.apk"):
         if DIGEST.fullmatch(old.stem) and old.stem not in {digest, (previous or {}).get("sha256")}:
             old.unlink()
-    print(f"Android {version} vérifié et publié · SHA-256 {digest}", flush=True)
     return current
 
 
@@ -151,23 +152,26 @@ def main():
     if not DIGEST.fullmatch(pin):
         sys.exit("Empreinte du certificat Android invalide")
     if sys.argv[1:] == ["--health"]:
-        check_manual_floor(cached(FEED, pin))
+        current = cached(FEED, pin)
+        if not VERIFIED.exists() or json.loads(VERIFIED.read_bytes()) != current:
+            sys.exit("Android en attente de vérification")
+        check_manual_floor(current)
         return
     baseline = json.loads((Path(__file__).parent / "android.json").read_text())
     if (FEED/"current.json").exists():
-        cached(FEED, pin, verify=True)
-    while True:
-        try:
-            sync(FEED, pin, baseline)
-        except FAILURES as exc:
-            # Do not log redirect tokens or a server's response body.
-            reason = str(exc) if type(exc) is ValueError else type(exc).__name__
-            print(f"Synchronisation Android refusée · {reason}", file=sys.stderr, flush=True)
-            time.sleep(120)
-        else:
-            time.sleep(900)
+        # A previously verified version remains usable while GitHub is offline.
+        previous = cached(FEED, pin, verify=True)
+        replace_file(VERIFIED, json.dumps(previous).encode())
+    current = sync(FEED, pin, baseline)
+    replace_file(VERIFIED, json.dumps(current).encode())
+    print(f"Android {current['version']} vérifié · SHA-256 {current['sha256']}", flush=True)
 
 
 if __name__ == "__main__":
     os.umask(0o077)
-    main()
+    try:
+        main()
+    except FAILURES as exc:
+        # Never log redirect tokens or a server's response body.
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        sys.exit(f"Synchronisation Android refusée · {reason}")

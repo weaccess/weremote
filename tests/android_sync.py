@@ -99,6 +99,28 @@ class AndroidSync(unittest.TestCase):
                 self.update()
         self.assertFalse((self.folder/"current.json").exists())
 
+    def test_shared_service_rechecks_cache_before_ready(self):
+        self.publish("0.8.0", 9)
+        self.update()
+        marker = self.folder/"verified.json"
+        (self.folder/"android.json").write_text(json.dumps(self.baseline))
+        with patch.object(sync, "FEED", self.folder), patch.object(sync, "VERIFIED", marker), \
+                patch.object(sync, "__file__", str(self.folder/"sync_release.py")), \
+                patch.dict(sync.os.environ, ANDROID_CERT_SHA256=self.pin):
+            with patch.object(sys, "argv", ["sync", "--health"]), self.assertRaises(SystemExit):
+                sync.main()
+            with patch.object(sync, "inspect", side_effect=ValueError("untrusted")), self.assertRaises(ValueError):
+                sync.main()
+            self.assertFalse(marker.exists())
+            with patch.object(sync, "fetch", side_effect=TimeoutError), self.assertRaises(TimeoutError):
+                sync.main()
+            with patch.object(sys, "argv", ["sync", "--health"]):
+                sync.main()  # A verified cached APK survives a GitHub outage.
+                self.publish("0.9.0", 10)
+                self.update()
+                with self.assertRaises(SystemExit):
+                    sync.main()
+
     def test_custom_directory_rejects_old_cache(self):
         self.publish("0.7.0", 8)
         cached = self.update()
