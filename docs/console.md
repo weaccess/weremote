@@ -24,7 +24,7 @@ Lorsqu’un poste Windows ou un téléphone Android signale sa présence, le par
 
 **Dernière présence** indique le dernier signal reçu par l’annuaire. Cette date reste visible après la déconnexion. **Jamais** signifie qu’aucun signal n’est enregistré. Si une ancienne version du contrôleur a effacé la date, le prochain signal la rétablira.
 
-**Enrôlement valable jusqu’au** indique la date limite à laquelle l’annuaire reconnaît le poste. Elle correspond à l’expiration du certificat de l’appareil, avec une limite d’un an après l’inscription. La licence de l’organisation a sa propre échéance. Le renouvellement est manuel. À l’échéance, le poste passe à **Expiré** et il faut [le réinscrire](#révoquer-et-supprimer-un-poste) pour reprendre la main.
+Au-delà de 90 jours complets sans signal, une horloge orange indique le nombre de jours écoulés à côté de **Hors ligne**. La fiche conserve la date et l’heure du dernier signal. Dans **Filtres**, cocher **Sans contact depuis plus de 90 jours** pour isoler ces appareils. Le calcul utilise l’heure du serveur et ignore les fiches sans date connue, révoquées ou déjà expirées. Au prochain signal, le marqueur disparaît et le poste quitte la liste filtrée. L’inactivité seule ne coupe aucun accès et ne libère aucune place de licence.
 
 Une déconnexion annoncée par le client Windows est visible dès sa prise en compte. En cas de coupure brutale, la présence expire après 45 secondes sous Windows. Sur Android, le délai habituel est de 20 secondes. Une vérification toutes les 10 secondes au repos détecte ces expirations et sert de secours si le navigateur perd le canal de notification. La console se reconnecte automatiquement et relit le parc.
 
@@ -32,9 +32,17 @@ Chaque onglet connecté utilise le WebSocket `/inventory/watch` sur l’origine 
 
 Le contrôleur accepte jusqu’à 8 abonnements par utilisateur, 64 par organisation et 256 au total. Ces limites ne consomment aucune place d’intervention. Au-delà, la vérification périodique continue de fonctionner. Le déploiement Compose habituel ne nécessite aucun paramètre supplémentaire. Pour une base externe, réserver une connexion PostgreSQL supplémentaire par contrôleur avec prise en charge de `LISTEN/NOTIFY` en mode session.
 
+## Identité des appareils
+
+Mettre à jour le contrôleur avec `./directory.sh start` hors intervention. Au démarrage, chaque inscription Windows ou Android encore valide devient permanente. Le poste conserve son identifiant, sa clé, son rattachement et son historique. Il peut revenir après plusieurs mois hors ligne. Une fiche révoquée ou déjà expirée reste désactivée. L’onglet **Expirés** apparaît uniquement pour ces anciennes expirations.
+
+Les nouveaux clients Windows et Android utilisent la date X.509 conventionnelle de fin indéfinie, le 31 décembre 9999 à 23 h 59 min 59 s UTC ([RFC 5280, section 4.1.2.5](https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5)). La même règle vaut pour la nouvelle identité du service de déverrouillage Windows. Les anciens certificats conservent leurs dates d’origine. Pour reconnaître un ancien appareil après cette date, le contrôleur exige la preuve de possession de sa clé par TLS et l’empreinte exacte déjà liée à une inscription permanente non révoquée. Un certificat déjà expiré ne permet aucune nouvelle inscription. Si le système local ne présente plus son ancien certificat, réinscrire l’appareil avec un client à jour.
+
+Les certificats HTTPS du serveur, la signature des logiciels, les invitations, les comptes et les sessions conservent leurs propres règles. En cas de perte, de cession ou de compromission d’un appareil, le révoquer sans attendre. Une clé compromise ne perd plus automatiquement sa validité au bout d’un an.
+
 ## Révoquer et supprimer un poste
 
-**Révoquer le poste** interrompt son accès et conserve sa fiche. Depuis **Inactifs**, sélectionner la fiche révoquée, choisir **Supprimer définitivement** et confirmer pour effacer aussi ses interventions. L’action est irréversible et réservée aux administrateurs de l’organisation. Le journal de sécurité enregistre l’auteur et la date de la suppression, sans les données de la fiche.
+**Révoquer le poste** interrompt son accès et conserve sa fiche. Depuis **Révoqués**, sélectionner la fiche révoquée, choisir **Supprimer définitivement** et confirmer pour effacer aussi ses interventions. L’action est irréversible et réservée aux administrateurs de l’organisation. Le journal de sécurité enregistre l’auteur et la date de la suppression, sans les données de la fiche.
 
 Pour [réinscrire un PC Windows](windows-service.md#rouvrir-le-client-ou-réinscrire-un-poste-révoqué), réinitialiser son inscription dans l’application et utiliser une nouvelle invitation. La suppression de la fiche côté serveur reste facultative.
 

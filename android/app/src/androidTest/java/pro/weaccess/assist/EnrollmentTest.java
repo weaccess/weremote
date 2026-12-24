@@ -45,6 +45,7 @@ public class EnrollmentTest {
         String alias=android.aliases().nextElement();
         assertNull(android.getKey(alias,null).getEncoded());
         Certificate leaf=android.getCertificate(alias);
+        assertEquals(253402300799000L,((java.security.cert.X509Certificate)leaf).getNotAfter().getTime());
         KeyStore trust=KeyStore.getInstance(KeyStore.getDefaultType());
         trust.load(null,null);
         trust.setCertificateEntry("test",leaf);

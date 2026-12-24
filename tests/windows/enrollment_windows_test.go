@@ -100,6 +100,9 @@ func TestNativeEnrollment(t *testing.T) {
 			}
 		}
 		if r.Method == "POST" && r.URL.Path == "/v1/enroll" && device == nil && len(body) > 0 && r.Header.Get("Authorization") == "Bearer "+code {
+			if !cert.NotAfter.Equal(time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)) {
+				t.Errorf("unexpected device expiry %v", cert.NotAfter)
+			}
 			device = cert
 			w.WriteHeader(201)
 			return

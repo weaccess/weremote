@@ -305,6 +305,12 @@ ALTER TABLE tenants
   ADD COLUMN IF NOT EXISTS session_license text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS license_revision bigint NOT NULL DEFAULT 0;
 
+-- Permanent device enrollment. Keep old expired, revoked and retired lock
+-- records disabled. No changes to invitations, sessions or consent leases.
+ALTER TABLE devices ALTER COLUMN expires SET DEFAULT 'infinity';
+UPDATE devices SET expires='infinity'
+ WHERE revoked IS NULL AND NOT locked_access AND isfinite(expires) AND expires>statement_timestamp();
+
 -- PostgreSQL delivers NOTIFY only after commit. Route by visibility scope,
 -- never by client-supplied subscriptions. Ignore routine lease extensions.
 CREATE OR REPLACE FUNCTION notify_inventory() RETURNS trigger LANGUAGE plpgsql AS $$

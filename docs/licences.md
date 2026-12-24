@@ -6,7 +6,7 @@ Dans la console, ouvrir **Administration → Paramètres → Licences**. Les com
 
 **1 utilisateur, 10 appareils enregistrés et 1 intervention simultanée par organisation.** Le propriétaire utilise la place de compte. Windows et Android partagent les mêmes plafonds.
 
-- Le compteur inclut les postes et téléphones inscrits, même hors ligne. Une révocation ou une expiration libère une place. Le service de déverrouillage d’un poste, une assistance Android ponctuelle et les invitations en attente ne consomment aucune place d’appareil.
+- Le compteur inclut les postes et téléphones inscrits, même hors ligne. Un appareil sans contact depuis plus de 90 jours compte toujours. La révocation libère sa place. Les anciennes inscriptions déjà expirées restent exclues du décompte. Le service de déverrouillage d’un poste, une assistance Android ponctuelle et les invitations en attente ne consomment aucune place d’appareil.
 - À 10 appareils, le contrôleur bloque les nouvelles invitations d’appareils et leur enregistrement, y compris via un ancien code. Deux inscriptions simultanées ne peuvent pas prendre la même dernière place. Un code refusé faute de place reste réutilisable jusqu’à son expiration.
 - Un parc qui dépasse déjà 10 appareils reste utilisable. Aucune fiche n’est supprimée ou révoquée automatiquement. Pour ajouter un appareil, revenir sous 10 ou activer une licence valide. Les compteurs apparaissent dans **Ajouter un poste** et **Paramètres → Licences**.
 - Sans licence, le contrôleur refuse les nouvelles invitations de membres, leur activation et les connexions secondaires, y compris par passkey. Les sessions secondaires et les navigateurs de confiance correspondants sont retirés au redémarrage. Les fiches, les comptes et les historiques restent en base.
