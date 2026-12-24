@@ -299,3 +299,36 @@ ALTER TABLE tenants
 ALTER TABLE tenants
   ADD COLUMN IF NOT EXISTS session_license text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS license_revision bigint NOT NULL DEFAULT 0;
+
+-- PostgreSQL delivers NOTIFY only after commit. Route by visibility scope,
+-- never by client-supplied subscriptions. Ignore routine lease extensions.
+CREATE OR REPLACE FUNCTION notify_inventory() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP='UPDATE' AND
+    ROW(OLD.tenant,OLD.site,OLD.team,OLD.locked_access,OLD.alias,OLD.favorite,OLD.revoked,OLD.expires,
+        OLD.client_revision,OLD.control_capable,OLD.password_ready,OLD.screen_locked,OLD.service_fp IS NOT NULL,
+        OLD.lock_phase,OLD.request_id,OLD.decision,OLD.android_key,
+        coalesce(OLD.lock_until>now(),false),coalesce(OLD.ready_until>now(),false),
+        coalesce(OLD.last_seen>now()-interval '45 seconds',false))
+    IS NOT DISTINCT FROM
+    ROW(NEW.tenant,NEW.site,NEW.team,NEW.locked_access,NEW.alias,NEW.favorite,NEW.revoked,NEW.expires,
+        NEW.client_revision,NEW.control_capable,NEW.password_ready,NEW.screen_locked,NEW.service_fp IS NOT NULL,
+        NEW.lock_phase,NEW.request_id,NEW.decision,NEW.android_key,
+        coalesce(NEW.lock_until>now(),false),coalesce(NEW.ready_until>now(),false),
+        coalesce(NEW.last_seen>now()-interval '45 seconds',false))
+  THEN RETURN NULL;
+  END IF;
+  -- A move must also remove the device from its previous site or group.
+  IF TG_OP<>'INSERT' AND NOT OLD.locked_access AND
+    (TG_OP='DELETE' OR NEW.locked_access OR
+     (OLD.tenant,OLD.site,OLD.team) IS DISTINCT FROM (NEW.tenant,NEW.site,NEW.team)) THEN
+    PERFORM pg_notify('weremote_inventory', json_build_array(OLD.tenant,OLD.site,OLD.team)::text);
+  END IF;
+  IF TG_OP<>'DELETE' AND NOT NEW.locked_access THEN
+    PERFORM pg_notify('weremote_inventory', json_build_array(NEW.tenant,NEW.site,NEW.team)::text);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE OR REPLACE TRIGGER inventory_changed AFTER INSERT OR UPDATE OR DELETE ON devices
+ FOR EACH ROW EXECUTE FUNCTION notify_inventory();

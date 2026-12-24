@@ -39,6 +39,7 @@ type directory struct {
 	privateAgent    string
 	db              *sql.DB
 	pilot           *controlSlot
+	updates         *inventoryHub
 	accounts        *authService
 	feed            *androidFeed
 	alerts          *cloudAlerts
@@ -216,6 +217,7 @@ func (d directory) admin() http.Handler {
 	}
 	mux.HandleFunc("POST /api/license", auth(d.activateLicense))
 	mux.HandleFunc("GET /api/devices", auth(d.list))
+	mux.HandleFunc("GET /inventory/watch", auth(d.watchInventory))
 	mux.HandleFunc("PATCH /api/devices/{id}", auth(d.updateDevice))
 	mux.HandleFunc("DELETE /api/devices/{id}", auth(d.deleteDevice))
 	mux.HandleFunc("GET /api/history", auth(d.history))
@@ -309,8 +311,12 @@ func (d directory) admin() http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
-		if d.shared != nil && d.accounts != nil {
-			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; connect-src 'self' wss://"+d.accounts.origin.Host)
+		if d.accounts != nil && d.accounts.origin != nil {
+			socket := "wss://"
+			if d.accounts.origin.Scheme == "http" {
+				socket = "ws://"
+			}
+			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; connect-src 'self' "+socket+d.accounts.origin.Host)
 		}
 		if d.accounts != nil && d.accounts.policy.SiteKey != "" && ((r.URL.Path == "/" && r.URL.RawQuery == "signup=1" && d.accounts.policy.Signup) || r.URL.Path == "/verification") {
 			w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com")

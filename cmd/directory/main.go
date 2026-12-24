@@ -133,6 +133,8 @@ func main() {
 	if d.alerts != nil {
 		log.Print("Firebase Cloud Messaging disponible en complément de la présence Android")
 	}
+	d.updates = &inventoryHub{}
+	go d.updates.listen(os.Getenv("DIRECTORY_DATABASE"))
 	go d.cleanupSecurity()
 	if pin := os.Getenv("DIRECTORY_ANDROID_AUTO_CERT"); pin != "" {
 		err = d.configureAndroidFeed("/published", pin)

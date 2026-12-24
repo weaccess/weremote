@@ -774,7 +774,7 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     assert not call('GET','/api/history',admin)[1][0]['active']
     private,pub=new_offer()
     assert ready()[0]==200
-    page.click('#refresh')
+    page.wait_for_selector('#fleet tr.selected .connect',timeout=2500)
     page.click('#fleet tr.selected .connect')
     code,proof=accept_request()
     with phone(5) as ws:
@@ -1665,9 +1665,50 @@ def check(folder, compose, env, offline):
         page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
         page.clock.install()
         page.set_default_timeout(5000)
+        assert call('GET','/inventory/watch')[0]==401
+        assert call('GET','/inventory/watch',a,extra={'Origin':'https://other.example','Upgrade':'websocket'})[0]==403
+        assert call('GET','/inventory/watch?tenant=bravo',a,extra={'Upgrade':'websocket'})[0]==403
+        page.add_init_script("""{
+          window.inventoryFrames=[];
+          window.WebSocket=class extends WebSocket {
+            constructor(...args) {
+              super(...args);
+              if (this.url.endsWith('/inventory/watch')) {
+                window.inventorySocket=this;
+                this.addEventListener('message',e=>inventoryFrames.push(e.data));
+              }
+            }
+          };
+        }""")
         page.goto(origin)
         page.wait_for_selector('#directory:visible')
         page.wait_for_selector('tbody .online')
+        def wait_socket(state):
+            deadline=time.monotonic()+4
+            while page.evaluate('window.inventorySocket?.readyState')!=state:
+                assert time.monotonic()<deadline, 'inventory socket state'
+                page.wait_for_timeout(30)
+        wait_socket(1)
+        # A normal heartbeat, a rolled back change and another tenant must be silent.
+        assert heartbeat(winner,opted)[0]==204
+        assert presence(other)==204
+        sql("BEGIN; UPDATE devices SET team='Different' WHERE tenant='alpha'; ROLLBACK")
+        page.wait_for_timeout(650)
+        assert page.evaluate('inventoryFrames')==[]
+        assert call('POST','/v1/unavailable',client=winner)[0]==204
+        page.wait_for_selector('tbody .offline',timeout=2500)
+        assert heartbeat(winner,opted)[0]==204
+        page.wait_for_selector('tbody .online',timeout=2500)
+        assert page.evaluate('inventoryFrames')==['refresh','refresh']
+        # A change in the reconnect gap must be picked up without another event.
+        page.evaluate('inventorySocket.close()')
+        wait_socket(3)
+        assert call('POST','/v1/unavailable',client=winner)[0]==204
+        wait_socket(1)
+        page.wait_for_selector('tbody .offline',timeout=2500)
+        assert heartbeat(winner,opted)[0]==204
+        page.wait_for_selector('tbody .online',timeout=2500)
+        print('PASS: live inventory, silent heartbeats, origin and tenant isolation, catch-up after socket loss')
         assert page.get_attribute('html','lang')=='fr'
         assert page.inner_text('#org') == 'alpha'
         assert page.inner_text('.machine strong')=='<Écran>'

@@ -84,7 +84,7 @@ Pour saisir le code dans l’interface de TailRemote, suivre [la procédure grap
 .\tailremote.com weremote online
 ```
 
-4. Vérifier le passage de **Hors ligne** à **En ligne** dans la console, actualisée toutes les dix secondes. Arrêter avec Ctrl+C. Le poste passe hors ligne 45 secondes après son dernier signal, avec jusqu'à dix secondes supplémentaires avant l'actualisation. Pour repartir, relancer uniquement `online` sous le même profil.
+4. Vérifier le passage de **Hors ligne** à **En ligne** dès le premier signal accepté. La [console](console.md#actualisation-du-parc) reçoit une notification et conserve une vérification toutes les dix secondes. Arrêter avec Ctrl+C. Le poste passe hors ligne 45 secondes après son dernier signal, avec jusqu'à dix secondes supplémentaires avant l'actualisation. Pour repartir, relancer uniquement `online` sous le même profil.
 5. Se reconnecter avec la clé de `client-test`. Le poste doit être absent. Revenir dans `weaccess` et choisir **Révoquer** pour terminer le test. Le prochain signal est refusé. Pour changer d'organisation ou réinscrire un poste, révoquer d'abord l'ancienne identité, arrêter la commande locale puis exécuter `.\tailremote.com weremote forget` et recommencer avec un nouveau code.
 
 ### L’invitation est refusée
