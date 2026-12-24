@@ -67,7 +67,8 @@ final class DirectoryClient {
                 .setDigests(KeyProperties.DIGEST_NONE,KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512)
                 .setCertificateSubject(new X500Principal("CN=WeRemote Android"))
                 .setCertificateSerialNumber(new BigInteger(128,new SecureRandom()).add(BigInteger.ONE))
-                .setCertificateNotAfter(new Date(System.currentTimeMillis()+TimeUnit.DAYS.toMillis(730)))
+                // RFC 5280 §4.1.2.5: 99991231235959Z, no scheduled expiry.
+                .setCertificateNotAfter(new Date(253402300799000L))
                 .build());
             gen.generateKeyPair();
         }
