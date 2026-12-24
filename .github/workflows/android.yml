@@ -260,6 +260,14 @@ jobs:
       group: android-release
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /CHANGELOG.md
+            /infrastructure/release_notes.py
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: weremote-android-signed
@@ -280,8 +288,9 @@ jobs:
             cmp "published/${files[0]}" "${files[0]}"
             cmp published/SHA256SUMS SHA256SUMS
           else
+            python3 -I infrastructure/release_notes.py "$tag" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/notes.md"
             gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
               --title "WeRemote Assistance pour Android $version" \
-              --notes "APK signé de WeRemote Assistance pour Android 8 ou ultérieur. [Compilation et essais](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)." \
+              --notes-file "$RUNNER_TEMP/notes.md" \
               "${files[0]}" SHA256SUMS
           fi

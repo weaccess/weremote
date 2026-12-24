@@ -1,5 +1,14 @@
 # Mise à jour du client WeRemote
 
+## Publication des clients sur GitHub
+
+Pour chaque version, ajouter au [journal des modifications](../CHANGELOG.md) une section `## android-vX.Y.Z` ou `## windows-vX.Y.N` décrivant les changements visibles par les utilisateurs. Sans section dédiée, la note reprend les douze derniers titres de commits du client concerné depuis sa dernière version. Les notes peuvent être corrigées dans GitHub sans remplacer les fichiers.
+
+- Android conserve la [publication signée](signature-android.md). Seuls les APK stables entrent dans le circuit de mise à jour de la console.
+- Windows utilise le numéro du MSI. La compilation seule ne déclenche pas la publication. Importer l’artefact avec `integrations/tailremote/package_console.py` et intégrer les fichiers et le manifeste dans `main` pendant les sept jours de conservation de l’artefact. Le workflow **Publish Windows preview** peut aussi être lancé manuellement depuis `main`.
+- Avant publication, le workflow vérifie l’exécution Windows, l’archive de compilation, la révision des sources, les empreintes et l’identité des deux fichiers de la console. Une différence bloque la publication. Un numéro déjà publié ne peut pas être remplacé.
+- Le tag `windows-vX.Y.N` reste en préversion. Les fichiers `TailRemote.exe` et `WeRemote-x64.msi` ne sont pas signés. L’empreinte SHA-256 permet de comparer un téléchargement, sans certifier l’identité de l’éditeur. Le générateur de licences n’est pas publié avec les clients.
+
 ## Pilote actuel
 
 Dans **Déploiement → Windows**, relever la version de TailRemote et les huit premiers caractères de la révision WeRemote proposée par le contrôleur. Deux versions de WeRemote peuvent avoir la même version de TailRemote.

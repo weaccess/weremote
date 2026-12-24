@@ -1,0 +1,33 @@
+name: Publish Windows preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - cmd/directory/web/windows.json
+      - cmd/directory/web/TailRemote.exe
+      - cmd/directory/web/WeRemote-x64.msi
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'weaccess/weremote' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: windows-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the CI artifact and publish the unsigned console client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -E infrastructure/windows_release.py
