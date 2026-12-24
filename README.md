@@ -6,7 +6,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 
 ## Fonctionnalités
 
-- **[Sessions simultanées et licences](docs/licences.md)** — **1 utilisateur, 10 appareils enregistrés et 1 intervention simultanée par organisation gratuite**, Windows et Android confondus. Les licences signées, vérifiables hors ligne, permettent de fixer les plafonds d’utilisateurs, d’appareils et de sessions.
+- **[Sessions simultanées et licences](docs/licences.md)** — **1 utilisateur, 10 appareils enregistrés et 1 intervention simultanée par organisation gratuite**, Windows et Android confondus. Les licences signées, vérifiables hors ligne, permettent de fixer les plafonds d’utilisateurs, d’appareils et de sessions. [Générateur Windows x64 et commande PowerShell](tools/weremote-license/).
 - **Annuaire multi-tenant** — alias, site et groupe dès l’inscription, favoris, présence et historique des interventions. Interface en français et anglais, thèmes clair et sombre.
 - **Comptes** — invitations par e-mail, rôles propriétaire, administrateur et technicien, [filtrage IPv4 et IPv6 par organisation](docs/comptes.md#accès-réseau-par-organisation), double authentification par application ou e-mail, passkeys, [récupération et codes de secours](docs/comptes.md#récupérer-son-accès). Le propriétaire est prévenu à l’activation d’un membre.
 - **Sécurité** — opérateur authentifié identifié sur Windows et Android, blocage des adresses jetables à l’inscription, HTTPS automatique, limitation des tentatives, journal par organisation et Cloudflare Turnstile pour les inscriptions libres en HTTPS.

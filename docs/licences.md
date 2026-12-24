@@ -73,6 +73,8 @@ grep -E '^(DIRECTORY_ORIGIN|DIRECTORY_LICENSE_PUBLIC_KEY|DIRECTORY_LICENSE_REQUI
 
 ## Émission de licences signées
 
+**Windows x64** · [Télécharger le générateur et consulter la commande PowerShell](../tools/weremote-license/) pour émettre une licence avec une clé existante.
+
 La signature Ed25519 se vérifie hors ligne, y compris pour un déploiement sur site. L’outil d’émission est fourni avec les sources. Aucune facturation ou validation auprès d’un service externe n’est nécessaire.
 
 ### 1. Créer la clé de l’émetteur
