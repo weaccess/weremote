@@ -1,0 +1,48 @@
+# Historique des clients WeRemote
+
+Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
+
+## windows-v2.4.37
+
+- L’adresse HTTPS du serveur est fournie par le code d’invitation WR2. Le champ reste en lecture seule, y compris pour un déploiement sur site.
+- Le panneau indique l’adresse du technicien lors de la demande et pendant le partage du bureau.
+- Le même poste conserve sa fiche au passage de l’écran verrouillé au bureau. Le déverrouillage à distance nécessite le service fourni par le MSI et son activation locale.
+- Le MSI ajoute les raccourcis du bureau et du menu Démarrer. Le client portable reste disponible pour une utilisation sans installation.
+
+## android-v0.9.0
+
+- Sur le cloud, les téléphones compatibles peuvent recevoir une demande d’assistance via Firebase lorsque cette option est configurée.
+- Les installations sur site et les appareils sans services Google continuent à recevoir les demandes par HTTPS.
+- La présence dans le parc repose sur les échanges avec le téléphone. La livraison d’une notification ne suffit pas à le déclarer en ligne.
+
+## android-v0.8.5
+
+- La visionneuse de la console exploite mieux les petits écrans pendant une assistance Android.
+- La fin de l’assistance ramène au parc. Le suivi de présence en veille a été amélioré.
+- Pour les changements de la visionneuse et du retour au parc, mettre aussi à jour le contrôleur.
+
+## android-v0.8.4
+
+- Le scan du QR d’inscription présente l’organisation et les informations de comparaison avant validation.
+- Le réglage de batterie peut être demandé directement pour WeRemote sur les appareils compatibles.
+
+## android-v0.8.3
+
+- Une aide au réglage de la batterie permet de réduire les interruptions des demandes d’assistance lorsque le téléphone est en veille.
+
+## android-v0.8.2
+
+- Le propriétaire du téléphone peut choisir de réactiver la réception des demandes après un redémarrage. Le partage d’écran nécessite toujours son accord.
+
+## android-v0.8.1
+
+- Le scan du QR devient le premier choix pour inscrire un appareil. La saisie du serveur et du code reste disponible si la caméra ne peut pas être utilisée.
+
+## android-v0.8.0
+
+- Le QR d’inscription indique le serveur de destination. Le même APK peut être utilisé pour le cloud et les installations sur site.
+
+## android-v0.7.0
+
+- Première diffusion de l’APK signé sur GitHub avec son empreinte SHA-256.
+- L’application identifie le technicien avant et pendant l’assistance. Le mode invité a été retiré.

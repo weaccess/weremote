@@ -15,6 +15,12 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 - **[Assistance Android 8.0+](docs/android.md)** — [téléchargement de l’APK par QR code](docs/android.md#installer-lapplication-par-qr-code), inscription par QR ou code, demandes en arrière-plan, assistance ponctuelle par code à neuf chiffres, vidéo H.265 ou H.264 adaptative et gestes avec accord local dans une application. [Signature et mise à jour automatique de l’APK sur le VPS](docs/signature-android.md) ou [signature locale](docs/android.md#signer-la-version-de-diffusion) pour mettre à jour l’application sans réinscrire le téléphone.
 - **Vidéo Windows** — TailRTC, H.265 en priorité avec repli H.264. Connexion sortante depuis Windows, sans ouverture de port sur le poste.
 
+## Téléchargements et nouveautés
+
+[Versions sur GitHub](https://github.com/weaccess/weremote/releases) · [Historique des clients](CHANGELOG.md)
+
+Le client Windows x64 est proposé en **préversion non signée**. Le fichier `TailRemote.exe` est portable et `WeRemote-x64.msi` installe le service Windows. Vérifier les empreintes avec `SHA256SUMS`. Les APK Android sont signés.
+
 ## Déploiement
 
 Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS ou sur site. [PostgreSQL peut être hébergé séparément](docs/port-partage.md#postgresql-sur-un-serveur-dédié). Le [pilote HTTPS](docs/port-partage.md) partage une IPv4 et le port TCP 443 entre trois noms grâce au SNI.
