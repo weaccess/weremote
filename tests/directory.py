@@ -115,6 +115,9 @@ def accounts_ui(browser,origin,mail,sql,issue):
     print('PASS: new account can access English activation panel under mandatory licensing')
     page.click('#account')
     page.on('dialog',lambda dialog:dialog.accept())
+    assert page.inner_text('#toggleFallback')=='Enable email fallback'
+    page.click('#toggleFallback')
+    page.wait_for_selector('#securityStatus:has-text("Email fallback enabled")')
     page.click('#generateBackup')
     page.wait_for_selector('#backupList:visible')
     codes=page.inner_text('#backupList').splitlines()
@@ -175,6 +178,25 @@ def accounts_ui(browser,origin,mail,sql,issue):
     page.fill('#loginName','alex@example.org')
     page.fill('#loginPassword','Temporary-pass-for-test-230!')
     page.click('#signin button')
+    page.wait_for_selector('#emailCode:visible')
+    assert page.inner_text('#emailCode')=='Email me a code'
+    page.fill('#loginCode','123')
+    page.click('#emailCode')
+    page.wait_for_selector('#factorText:has-text("emailed")')
+    assert not page.input_value('#loginCode') and page.is_hidden('#emailCode') and page.is_hidden('#trustLabel')
+    page.fill('#loginCode',mail('alex@example.org',True))
+    page.click('#factorForm button')
+    page.wait_for_selector('#directory:visible')
+    page.click('#account')
+    assert page.is_disabled('#toggleFallback') and page.is_disabled('#registerKey')
+    page.click('#security [data-close]')
+    page.click('#logout')
+    page.wait_for_selector('#login:visible')
+    page.fill('#loginName','alex@example.org')
+    page.fill('#loginPassword','Temporary-pass-for-test-230!')
+    page.click('#signin button')
+    page.wait_for_selector('#factorText:has-text("authenticator")')
+    print('PASS: email fallback after password, no browser trust, authenticator remains the default')
     page.fill('#loginCode',otp(seed,1))
     page.click('#factorForm button')
     page.wait_for_selector('#directory:visible')
@@ -197,6 +219,12 @@ def accounts_ui(browser,origin,mail,sql,issue):
     page.fill('#resetConfirm',updated)
     page.click('#resetPasswordForm button')
     page.wait_for_selector('#loginError:has-text("Password changed")')
+    page.fill('#loginName','alex@example.org')
+    page.fill('#loginPassword',updated)
+    page.click('#signin button')
+    page.wait_for_selector('#loginCode:visible')
+    assert page.is_hidden('#emailCode')
+    page.click('#switchAuth')
     page.fill('#loginName','alex@example.org')
     page.fill('#loginPassword',updated)
     page.check('#useBackup')
@@ -238,6 +266,7 @@ def accounts_ui(browser,origin,mail,sql,issue):
         member.click('#signin button')
     start_login()
     member.wait_for_selector('#loginCode:visible')
+    assert member.is_hidden('#emailCode')
     member.fill('#loginCode',mail('sophie@example.org',True))
     member.check('#trustBrowser')
     member.click('#factorForm button')
@@ -1051,6 +1080,44 @@ def check(folder, compose, env, offline):
         assert auth('team/reset',session)[0]==204
         return session
 
+    def check_fallback(owner,tenant):
+        email=address(tenant)
+        def challenge(enabled=True):
+            status,res=auth('login',email=email,password=secret_login)
+            assert status==200 and res['data']=={'factor':'totp','emailFallback':enabled}
+            return res['flow']
+        assert auth('factor/email',flow=challenge(False))[0]==401
+        assert auth('email-fallback/enable',owner)[0]==204
+        assert auth('factor/email',flow=challenge(),email='other@test.example')[0]==401
+        original=challenge()
+        status,res=auth('factor/email',flow=original)
+        assert status==200 and res['data']['factor']=='email_fallback'
+        code=mail(email,True)
+        assert auth('factor/email',flow=original)[0]==401
+        assert auth('factor',flow=original,code=code)[0]==401
+        result=auth('factor',flow=res['flow'],code=code,trust=True)
+        session=cookie(result)
+        assert '__Host-weremote-browser=' not in str(result[1])
+        assert auth('factor',flow=res['flow'],code=code)[0]==401
+        account=call('GET','/api/devices',session)[1]['account']
+        assert account['factor']=='totp' and not account['recent'] and not account['canSetEmailFallback']
+        assert auth('backup',session)[0]==403
+        assert auth('email-fallback/disable',session)[0]==403
+        assert auth('register/start',session)[0]==403
+        assert 'signin_email_fallback' in {e['event'] for e in call('GET','/api/security',owner)[1]}
+        flow=auth('factor/email',flow=challenge())[1]['flow']
+        code=mail(email,True)
+        wrong='111111' if code=='000000' else '000000'
+        assert auth('factor',flow=flow,code=wrong)[0]==401
+        assert auth('factor',flow=flow,code=code)[0]==401
+        flow=auth('factor/email',flow=challenge())[1]['flow']
+        code=mail(email,True)
+        assert auth('email-fallback/disable',owner)[0]==204
+        assert call('GET','/api/devices',session)[0]==401
+        assert auth('email-fallback/enable',owner)[0]==204
+        assert auth('factor',flow=flow,code=code)[0]==401
+        print('PASS: public email fallback requires an opt-in and live challenge, single attempt, scoped rights and revocation')
+
     def signup_status(email,tenant):
         result=compose('exec','-T','weremote','/directory','signup-status',input=email+'\n'+tenant+'\n')
         assert email not in result
@@ -1632,6 +1699,7 @@ def check(folder, compose, env, offline):
             assert auth('team/invite',invited,email='extra@charlie.example',role='admin')[0]==409
             assert any(e['event']=='organization_invite' for e in call('GET','/api/security',a)[1])
             print('PASS: scoped operator invitation, separate free organization, single-use link and verified owner')
+            check_fallback(invited,'charlie')
             check_device_quota(browser,invited,new_b)
         page.click('#licenseButton')
         assert page.inner_text('#licenseTotal')=='0 / 1' and page.inner_text('#licenseMine')=='0 / 1'

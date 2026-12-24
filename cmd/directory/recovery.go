@@ -93,7 +93,7 @@ func (d directory) resetPassword(w http.ResponseWriter, r *http.Request) {
 	if internal(w, err) {
 		return
 	}
-	if _, err = tx.Exec("UPDATE admins SET password=$2 WHERE id=$1", id, password); internal(w, err) {
+	if _, err = tx.Exec("UPDATE admins SET password=$2,email_fallback_since=NULL WHERE id=$1", id, password); internal(w, err) {
 		return
 	}
 	for _, q := range []string{"DELETE FROM console_sessions WHERE admin_id=$1", "DELETE FROM trusted_browsers WHERE admin_id=$1"} {
@@ -149,4 +149,50 @@ func (d directory) backupCodes(w http.ResponseWriter, r *http.Request, tenant st
 	}
 	d.audit(p.ID, "backup_generated", peerIP(r))
 	reply(w, codes)
+}
+
+// A mailbox cannot grant itself access as a second factor. Only a recent
+// authenticator-app login may change this setting for the current account.
+func (d directory) setEmailFallback(w http.ResponseWriter, r *http.Request, tenant string) {
+	p := current(r)
+	action := r.PathValue("action")
+	enable := action == "enable"
+	if !enable && action != "disable" {
+		w.WriteHeader(404)
+		return
+	}
+	if !p.CanSetEmailFallback || (enable && d.accounts.mail == nil) {
+		w.WriteHeader(403)
+		return
+	}
+	tx, err := d.db.BeginTx(r.Context(), nil)
+	if internal(w, err) {
+		return
+	}
+	defer tx.Rollback()
+	if authorizeTx(tx, r, tenant) != nil {
+		w.WriteHeader(401)
+		return
+	}
+	res, err := tx.Exec(`UPDATE admins SET email_fallback_since=CASE WHEN $1 THEN clock_timestamp() END
+ WHERE id=$2 AND tenant=$3 AND NOT disabled AND email IS NOT NULL AND otp IS NOT NULL
+ AND (email_fallback_since IS NULL)=$1 AND EXISTS(
+ SELECT 1 FROM console_sessions WHERE token_hash=$4 AND admin_id=$2 AND method='totp'
+ AND created>clock_timestamp()-interval '5 minutes' AND expires>clock_timestamp())`,
+		enable, p.ID, tenant, sessionHash(r))
+	if internal(w, err) {
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		w.WriteHeader(403)
+		return
+	}
+	if !enable {
+		_, err = tx.Exec("DELETE FROM console_sessions WHERE admin_id=$1 AND method='email_fallback'", p.ID)
+	}
+	if internal(w, err) || internal(w, tx.Commit()) {
+		return
+	}
+	d.audit(p.ID, "email_fallback_"+action+"d", peerIP(r))
+	w.WriteHeader(204)
 }

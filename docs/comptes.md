@@ -43,6 +43,20 @@ Le lien est valable une seule fois pendant 30 minutes. Le lien ouvert, vérifier
 - **Clé d’accès** — dans **Mon compte**, enregistrer une passkey avec vérification locale de l’utilisateur. Elle peut ensuite servir directement à la connexion. La gestion des clés et de l’équipe exige une connexion par mot de passe et code datant de moins de cinq minutes.
 - **Navigateur de confiance** — option désactivée par défaut. Avec `DIRECTORY_TRUST_BROWSER=true`, le membre peut autoriser ce navigateur pendant sept jours après vérification de son code. Le mot de passe reste exigé. Pour administrer la sécurité, cocher **Demander un code même sur ce navigateur**. La déconnexion ne supprime pas cette confiance. Utiliser **Mon compte → Oublier tous mes navigateurs de confiance**.
 
+## Recevoir un code quand l’application est inaccessible
+
+Le secours par e-mail est facultatif et désactivé par défaut. Il nécessite un relais SMTP configuré. L’application d’authentification reste le second facteur habituel.
+
+1. Avant d’en avoir besoin, se connecter avec son mot de passe et le code de l’application. Dans les cinq minutes, ouvrir **Mon compte → Connexion de secours par e-mail → Activer le secours par e-mail**.
+2. Lors d’une connexion ultérieure, saisir le mot de passe puis sélectionner **Recevoir un code par e-mail** sur l’écran de double authentification. Le contrôleur utilise uniquement l’adresse vérifiée du compte.
+3. Saisir les six chiffres reçus. Le code expire après cinq minutes et une seule tentative est possible. En cas d’erreur, recommencer la connexion. Le serveur limite les envois à trois par minute et par compte.
+
+Le code par e-mail remplace le défi de l’application pour cette tentative uniquement. Cette session permet d’utiliser le parc selon ses droits. Elle ne permet ni de mémoriser le navigateur ni d’effectuer les opérations exigeant une authentification récente, comme l’ajout d’une clé d’accès ou la modification des règles réseau.
+
+Pour désactiver ce secours, revenir dans **Mon compte** dans les cinq minutes suivant une connexion par mot de passe et application. La désactivation ferme les sessions ouvertes avec ce mode et invalide les codes en cours. Une réinitialisation du mot de passe désactive aussi cette option.
+
+**Sécurité.** Une personne disposant à la fois du mot de passe et de la messagerie peut se connecter si le secours est activé. Protéger la boîte par un second facteur indépendant. Privilégier les passkeys et les codes de secours hors ligne pour les comptes à privilèges. Si le secours par e-mail n’a pas été activé à l’avance, utiliser une clé d’accès ou l’un des codes déjà enregistrés.
+
 ## Récupérer son accès
 
 ### Mot de passe oublié

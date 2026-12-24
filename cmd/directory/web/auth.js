@@ -54,6 +54,7 @@ export function authentication(signedIn,refresh,devices,logout){
       $(id).hidden=mode!==id;
       if(mode!==id) $(id).reset?.();
     }
+    $('emailCode').hidden=true;
     $('passkeyLogin').hidden=mode!=='signin';
     $('forgotLink').hidden=mode!=='signin'||!options.mail;
     setLabel($('authTitle'),titles[mode]);
@@ -75,17 +76,17 @@ export function authentication(signedIn,refresh,devices,logout){
       try {await fn();}
       catch(err){
         if(err.message==='challenge')return;
-        if(['resetPasswordForm','verify','factorForm','confirmMigration'].includes(id))stage('signin');
+        if(['resetPasswordForm','verify','factorForm','emailCode','confirmMigration'].includes(id))stage('signin');
         if(id==='signup' && window.turnstile)window.turnstile.reset();
         message(err.message==='license'?'Licence nécessaire pour ce compte. Contactez le propriétaire de votre organisation.':err.message==='network'?denied:err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
           err.message==='422'?'Les adresses e-mail jetables ne sont pas acceptées. Utilisez une adresse durable.':
           err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
-          id==='signin'||id==='factorForm'||id==='migrate'?invalid:
+          id==='signin'||id==='factorForm'||id==='emailCode'||id==='migrate'?invalid:
           id==='resetPasswordForm'||id==='verify'||id==='confirmMigration'?linkError:
           id==='signup'||id==='bootstrap'?'Inscription refusée. Vérifiez les informations saisies.':
           id==='passkeyLogin'||id==='registerKey'?'Clé d’accès indisponible ou opération annulée.':
           ['orgInviteForm','inviteForm'].includes(id)&&err.message==='409'?'Cette invitation ne peut pas être envoyée.':fresh);
-      }finally{button.disabled=['orgInviteForm','inviteForm'].includes(id) && !account?.recent;}
+      }finally{button.disabled=id==='toggleFallback'?!account?.canSetEmailFallback:['orgInviteForm','inviteForm'].includes(id) && !account?.recent;}
     };
   }
   async function enter(){
@@ -120,23 +121,42 @@ export function authentication(signedIn,refresh,devices,logout){
     const res=await submit('login',{captcha:proof,email:$('loginName').value,password,force:$('forceMFA').checked,factor:$('useBackup').checked?'backup':''});
     if(!res)return enter();
     if(v!==version)return;
+    showFactor(res);
+  });
+  function showFactor(res){
     stage('factorForm');
     pending=res.flow;
-    const backup=res.data.factor==='backup';
-    $('trustLabel').hidden=backup||!options.trust;
+    const backup=res.data.factor==='backup', fallback=res.data.factor==='email_fallback';
+    $('emailCode').hidden=!res.data.emailFallback;
+    $('trustLabel').hidden=backup||fallback||!options.trust;
+    $('trustBrowser').checked=false;
+    $('loginCode').value='';
     setLabel($('factorLabel'),backup?'Code de secours':'Code à six chiffres');
     const field=$('loginCode');
     field.inputMode=backup?'text':'numeric';field.maxLength=backup?40:6;
     field.pattern=backup?'[A-Za-z2-7\\-]{26,40}':'[0-9]{6}';
     field.placeholder=backup?'XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX':'000 000';
     field.spellcheck=false;
-    setLabel($('factorText'),backup?'Saisissez un code de secours inutilisé.':res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
+    setLabel($('factorText'),backup?'Saisissez un code de secours inutilisé.':fallback||res.data.factor==='email'?'Saisissez le code envoyé par e-mail. Il expire dans 5 minutes.':'Saisissez le code de votre application d’authentification.');
     $('loginCode').focus();
     timeout=setTimeout(()=>{stage('signin');message(invalid);},300000);
+  }
+  action('emailCode',async()=>{
+    const v=version,verify=$('factorForm').querySelector('button');
+    verify.disabled=true;
+    try{
+      const res=await submit('factor/email',{},pending);
+      if(v===version)showFactor(res);
+    }catch(error){
+      if(v===version)throw error;
+    }finally{verify.disabled=false;}
   });
   action('factorForm',async()=>{
-    await submit('factor',{code:$('loginCode').value,trust:$('trustBrowser').checked},pending);
-    await enter();
+    $('emailCode').disabled=true;
+    try{
+      await submit('factor',{code:$('loginCode').value,trust:$('trustBrowser').checked},pending);
+      await enter();
+    }finally{$('emailCode').disabled=false;}
   });
   action('signup',async()=>{
     await submit('request',{email:$('newLogin').value,tenant:$('newOrg').value,captcha});
@@ -204,6 +224,14 @@ export function authentication(signedIn,refresh,devices,logout){
   action('removeKeys',async()=>{
     if(!confirm(t('Supprimer vos clés d’accès et fermer vos autres sessions ?')))return;
     await submit('remove');await refresh();message('Clés retirées.');
+  });
+  action('toggleFallback',async()=>{
+    if(!account?.canSetEmailFallback)return;
+    const enable=!account.emailFallback;
+    if(!enable && !confirm(t('Désactiver ce secours et fermer les sessions ouvertes avec ce mode ?')))return;
+    await submit('email-fallback/'+(enable?'enable':'disable'));
+    await refresh();
+    message(enable?'Secours par e-mail activé.':'Secours par e-mail désactivé.');
   });
   action('forget',async()=>{
     await submit('forget');
@@ -316,6 +344,8 @@ export function authentication(signedIn,refresh,devices,logout){
     phone_invite:'Invitation Android à l’inscription',phone_registered:'Téléphone Android inscrit',
     android_notify:'Notification Android transmise',android_invite:'Invitation Android créée',android_view:'Partage Android en lecture seule',
     android_touch:'Assistance Android avec gestes',android_end:'Assistance Android terminée',
+    email_fallback_enabled:'Secours par e-mail activé.',email_fallback_disabled:'Secours par e-mail désactivé.',
+    email_fallback_sent:'Code de secours envoyé par e-mail',signin_email_fallback:'Connexion de secours par e-mail',
     signin_totp:'Connexion par application',signin_email:'Connexion par e-mail',signin_backup:'Connexion par code de secours',
     signin_trusted:'Connexion depuis un navigateur de confiance',signin_passkey:'Connexion par clé d’accès',
     signin_failed:'Connexion refusée',mfa_failed:'Second facteur refusé',backup_failed:'Code de secours refusé',
@@ -493,6 +523,10 @@ export function authentication(signedIn,refresh,devices,logout){
       setLabel($('account'),'Mon compte');
       $('profileName').textContent=tenant+' / '+data.login;
       $('keyCount').textContent=data.passkeys;
+      $('fallbackPanel').hidden=data.factor!=='totp'||(!options.mail && !data.emailFallback);
+      $('fallbackFresh').hidden=data.canSetEmailFallback;
+      $('toggleFallback').disabled=!data.canSetEmailFallback;
+      setLabel($('toggleFallback'),data.emailFallback?'Désactiver le secours par e-mail':'Activer le secours par e-mail');
       $('resetTeam').hidden=!data.owner;
       $('orgInvitation').hidden=!data.canInviteOrg;
       $('sendOrgInvite').disabled=!data.recent;
