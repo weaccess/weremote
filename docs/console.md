@@ -18,6 +18,16 @@ Dans **Administration → Paramètres → Accès réseau**, le propriétaire ou 
 - **Sessions actives** liste les demandes et accords en cours. **Historique** montre les 100 dernières ouvertures du relais pour l’organisation, ou pour le poste depuis **Dernières interventions**. Chaque ligne commence à l’ouverture du relais, avant la première image. Une interruption brutale du contrôleur peut laisser une fin inconnue. Cet historique débute avec cette version. Les heures de début et de fin sont conservées en base sans purge automatique. Aucun contenu du bureau ni du presse-papiers n’est archivé.
 - Chaque nouvelle intervention indique l’identifiant du compte utilisé. Les anciennes lignes restent sans identifiant. Ouvrir une intervention par onglet. **Administration → Paramètres → [Licences](licences.md)** indique les places utilisées par le compte et l’organisation.
 
+### Actualisation du parc
+
+Lorsqu’un poste Windows ou un téléphone Android signale sa présence, le parc se met à jour sans intervention. Une inscription seule ne suffit pas à afficher **En ligne**. La console suit aussi les changements de disponibilité, le verrouillage, les interventions, les déplacements entre sites ou groupes et les révocations. Plusieurs changements rapprochés sont regroupés.
+
+Une déconnexion annoncée par le client Windows est visible dès sa prise en compte. En cas de coupure brutale, la présence expire après 45 secondes sous Windows. Sur Android, le délai habituel est de 20 secondes. Une vérification toutes les 10 secondes au repos détecte ces expirations et sert de secours si le navigateur perd le canal de notification. La console se reconnecte automatiquement et relit le parc.
+
+Chaque onglet connecté utilise le WebSocket `/inventory/watch` sur l’origine de la console, avec WSS sur HTTPS. Le navigateur reçoit uniquement le signal `refresh`. Le serveur filtre les notifications selon l’organisation, le site et le groupe autorisés, puis contrôle de nouveau les droits lors de la lecture du parc. Il vérifie aussi la session et les restrictions IP avant chaque signal et toutes les 20 secondes au repos.
+
+Le contrôleur accepte jusqu’à 8 abonnements par utilisateur, 64 par organisation et 256 au total. Ces limites ne consomment aucune place d’intervention. Au-delà, la vérification périodique continue de fonctionner. Le déploiement Compose habituel ne nécessite aucun paramètre supplémentaire. Pour une base externe, réserver une connexion PostgreSQL supplémentaire par contrôleur avec prise en charge de `LISTEN/NOTIFY` en mode session.
+
 ## Révoquer et supprimer un poste
 
 **Révoquer le poste** interrompt son accès et conserve sa fiche. Depuis **Inactifs**, sélectionner la fiche révoquée, choisir **Supprimer définitivement** et confirmer pour effacer aussi ses interventions. L’action est irréversible et réservée aux administrateurs de l’organisation. Le journal de sécurité enregistre l’auteur et la date de la suppression, sans les données de la fiche.

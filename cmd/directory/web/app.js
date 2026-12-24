@@ -258,8 +258,17 @@ function abandon() {
     method:'POST', headers:{'X-WeRemote':'1'}, keepalive:true, redirect:'error'
   }).catch(() => {});
 }
-window.addEventListener('pagehide', abandon);
+window.addEventListener('pagehide', () => {
+  leaving=true;
+  stopWatch();
+  abandon();
+});
+window.addEventListener('pageshow', event => {
+  leaving=false;
+  if (event.persisted) inventoryChanged();
+});
 function logout() {
+  stopWatch();
   abandon();
   clearRequest();
   generation++;
@@ -353,9 +362,14 @@ for(const button of document.querySelectorAll('.download,#installer,#apk')) butt
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
+let reads=0, dirty=false;
 async function refresh() {
   const n = ++version;
-  const data = await api('devices');
+  // A change arriving during this read still needs a subsequent snapshot.
+  dirty=false;
+  reads++;
+  let data;
+  try { data=await api('devices'); } finally { reads--; }
   if (!data || n !== version) return;
   error();
   devices = data.devices;
@@ -389,6 +403,7 @@ async function refresh() {
   settings.show(data);
   $('login').hidden = true;
   $('directory').hidden = $('logout').hidden = false;
+  startWatch();
   if (data.account.role==='technician' || (!data.android && ($('androidViewer').open || !$('androidPanel').hidden))) android.close();
   $('deployTabs').hidden=!data.android;
   android.presence(devices);
@@ -544,12 +559,70 @@ $('invitation').onclose = () => {
   $('newSites').replaceChildren();
   $('newGroups').replaceChildren();
 };
-let ticks = 0, polling = false;
-setInterval(async () => {
-  ticks++;
-  if ($('directory').hidden || polling || requesting || $('access').open) return;
-  if (tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) : ticks%(pendingPhone || android.waiting()?4:20)===0) {
-    polling = true;
-    try { await refresh(); } finally { polling = false; }
+// One socket per signed-in tab. It carries no list, token or device ID.
+// Re-read through the same authenticated endpoint after every (re)connect.
+let watch, retry, backoff=1000, leaving=false;
+function stopWatch() {
+  clearTimeout(retry);
+  retry=null;
+  backoff=1000;
+  dirty=false;
+  const old=watch;
+  watch=null;
+  old?.close();
+}
+function retryWatch() {
+  retry=setTimeout(()=>{
+    retry=null;
+    startWatch();
+  },backoff*(1+Math.random()*0.25));
+  backoff=Math.min(30000,backoff*2);
+}
+function startWatch() {
+  if (leaving || watch || retry || $('directory').hidden || !window.WebSocket) return;
+  let ws;
+  try {
+    ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/inventory/watch');
+  } catch {
+    retryWatch();
+    return;
   }
+  watch=ws;
+  ws.onopen=()=>{
+    if (watch!==ws) return;
+    backoff=1000;
+    inventoryChanged();
+  };
+  ws.onmessage=event=>{
+    if (watch===ws && event.data==='refresh') inventoryChanged();
+  };
+  ws.onclose=()=>{
+    if (watch!==ws) return;
+    watch=null;
+    retryWatch();
+  };
+}
+
+function canRefresh() {
+  return !leaving && !$('directory').hidden && !reads && !requesting && !$('access').open;
+}
+function inventoryChanged() {
+  if (leaving || $('directory').hidden) return;
+  dirty=true;
+  if (canRefresh()) refresh();
+}
+window.addEventListener('online', inventoryChanged);
+document.addEventListener('visibilitychange',()=>{
+  if (!document.hidden) inventoryChanged();
+});
+
+// Silent lease expirations, lost notifications and proxies without WebSocket
+// support still converge via polling. Keep the existing faster session checks.
+let ticks=0;
+setInterval(() => {
+  ticks++;
+  if (!canRefresh()) return;
+  const due=tracked ? (tracked.active && (!tracked.viewer || tracked.phase==='screen') || ticks%4===0) :
+    ticks%(pendingPhone || android.waiting()?4:20)===0;
+  if (dirty || due) refresh();
 }, 500);
