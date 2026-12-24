@@ -54,7 +54,7 @@ func (d directory) startClosure(w http.ResponseWriter, r *http.Request, tenant s
 		}
 		code := fmt.Sprintf("%06d", n)
 		c.codeHash = digest([]byte(code))
-		if d.accounts.mail.send(p.Login, tenant, "closure", code, s.Language == "en") != nil {
+		if d.accounts.mail.deliver(p.Login, closureContent(tenant, code, s.Language == "en")) != nil {
 			w.WriteHeader(503)
 			return
 		}

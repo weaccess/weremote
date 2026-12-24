@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"time"
 )
@@ -45,15 +44,8 @@ func (d directory) nextRemovalNotice() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var subject, body string
-	if kind == "closed" {
-		subject = "WeRemote · Organisation clôturée"
-		body = fmt.Sprintf("L’organisation a été clôturée définitivement.\r\n\r\nOrganisation : %s\r\nDate : %s",
-			tenant, created.UTC().Format("2006-01-02 15:04:05 UTC"))
-	} else {
-		subject, body = deviceNoticeText(kind, tenant, label, android, created)
-	}
-	if err = d.accounts.mail.deliver(recipient, subject, body); err != nil {
+	m := d.accounts.mail
+	if err = m.deliver(recipient, opsContent(kind, tenant, label, android, created, m.opsEnglish)); err != nil {
 		log.Printf("removal notice=%s status=smtp_failed attempt=%d reason=%s", kind, attempts, smtpReason(err))
 		return true, nil
 	}

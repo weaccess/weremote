@@ -38,7 +38,7 @@ func (d directory) sendReset(ctx context.Context, tx *sql.Tx, l emailLink, engli
 		return 503
 	}
 	url := d.accounts.origin.String() + "/#reset=" + token
-	if d.accounts.mail.send(l.Email, "", "reset", url, english) != nil {
+	if d.accounts.mail.deliver(l.Email, linkContent(l, url, english)) != nil {
 		_, _ = d.db.ExecContext(ctx, "DELETE FROM password_resets WHERE token_hash=$1", hash)
 		d.audit(id, "reset_mail_failed", l.IP)
 		return 503
