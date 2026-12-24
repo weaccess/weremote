@@ -868,9 +868,12 @@ def check(folder, compose, env, offline):
     env.update(DIRECTORY_GUESTS='true',DIRECTORY_GUEST_TECHNICIANS='true',OPS_ALERT_EMAIL=ops_address)
     env.update(DIRECTORY_LICENSE_PUBLIC_KEY=public_key,DIRECTORY_LICENSE_REQUIRED='false',
                DIRECTORY_MAX_SESSIONS='50',DIRECTORY_MAX_USER_SESSIONS='3',DIRECTORY_MAX_ORG_SESSIONS='10')
-    def issue(tenant,revision=1):
+    def issue(tenant,revision=1,users=None,devices=None):
+        extra=[]
+        if users is not None: extra.extend(['-users',str(users)])
+        if devices is not None: extra.extend(['-devices',str(devices)])
         return subprocess.check_output([issuer,'issue','-key',key,'-origin',origin,'-tenant',tenant,
-            '-revision',str(revision),'-sessions','1','-per-user','1','-until','2099-12-31'],text=True).strip()
+            '-revision',str(revision),'-sessions','1','-per-user','1','-until','2099-12-31',*extra],text=True).strip()
     def activate(account,token):
         return call('POST','/api/license',account,body=json.dumps({'token':token}).encode(),
                     extra={'Content-Type':'application/json'})[0]
@@ -968,10 +971,46 @@ def check(folder, compose, env, offline):
         assert capacity()['devices']==9
         assert claim(waiting.pop())[0] in (200,201)
         full(claim(waiting[0]))
-        assert activate(owner,issue('charlie'))==204
-        assert not capacity().get('deviceLimit')
-        for params in waiting:
-            assert claim(params)[0] in (200,201)
+        # The two unspent codes now compete for the single extra licensed place.
+        assert activate(owner,issue('charlie',devices=11))==204
+        assert capacity()['deviceLimit']==11 and not capacity().get('userLimit')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(claim,waiting))
+        assert sum(r[0] in (200,201) for r in outcomes)==1
+        pending=next(params for params,result in zip(waiting,outcomes) if result[0]==409)
+        full(claim(pending))
+        for route in ['invitations','android-invitations']:
+            full(call('POST','/api/'+route,owner))
+        assert activate(owner,issue('charlie',2,devices=10))==409
+        assert capacity()['revision']==1 and capacity()['devices']==11
+        assert activate(owner,issue('charlie',2,users=2))==204
+        assert not capacity().get('deviceLimit') and capacity()['userLimit']==2
+        assert claim(pending)[0] in (200,201)
+
+        # Both invitations are valid until a concurrent activation fills the last slot.
+        offers=[join_token(owner,'charlie',login) for login in ('first','second')]
+        flows=[auth('setup',token_value=token)[1]['flow'] for token in offers]
+        assert capacity()['users']==1
+        def register(flow):
+            return auth('signup',flow=flow,name='New User',password=secret_login,factor='email')
+        def user_limit(result):
+            status,headers=result
+            assert status==409 and headers.get('X-WeRemote-Limit')=='quota_users',status
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(register,flows))
+        assert sorted(r[0] for r in outcomes)==[204,409]
+        user_limit(next(r for r in outcomes if r[0]==409))
+        user_limit(auth('team/invite',owner,email=address('charlie','extra'),role='admin'))
+        assert capacity()['users']==2
+        assert activate(owner,issue('charlie',3,users=1))==409
+        assert capacity()['revision']==2
+        member=next(m for m in call('GET','/api/team',owner)[1] if not m['pending'])
+        assert auth('team/disable',owner,id=member['id'])[0]==204
+        assert capacity()['users']==1
+        assert activate(owner,issue('charlie',3,users=1,devices=12))==204
+        assert capacity()['userLimit']==1 and capacity()['deviceLimit']==12
+        user_limit(auth('team/invite',owner,email=address('charlie','extra'),role='admin'))
+        print('PASS: signed account and device limits, concurrent activation, deactivation and undersized renewal')
         assert capacity()['devices']==12 and presence(7)==204
         sql("UPDATE tenants SET session_license='',license_revision=0 WHERE slug='charlie'")
         full(call('POST','/api/invitations',owner))
@@ -1721,7 +1760,10 @@ def check(folder, compose, env, offline):
         page.select_option('#language','auto')
         assert page.get_attribute('html','lang')=='fr' and page.get_attribute('#theme','title')=='Mode sombre'
         print('PASS: icon-only theme controls and live language selection')
-        signed=issue('alpha',2)
+        users=call('GET','/api/devices',a)[1]['capacity']['users']
+        assert users>=2
+        signed=issue('alpha',2,users=users,devices=1)
+        assert signed.startswith('wr2.')
         assert activate(a,issue('bravo'))==400
         assert any(e['event']=='license_rejected' for e in call('GET','/api/security',a)[1])
         page.click('#settings')
@@ -1775,10 +1817,21 @@ def check(folder, compose, env, offline):
         if os.getenv('WEREMOTE_SCREENSHOTS'):
             page.screenshot(path='.build/license.png')
         page.click('#licenseDialog [data-close]')
+        assert page.inner_text('#userUsage')==f'{users} / {users}'
+        assert page.inner_text('#deviceUsage')=='1 / 1'
+        page.click('#activateLicense')
+        page.fill('#licenseToken',issue('alpha',3,users=1))
+        page.click('#licenseSubmit')
+        page.wait_for_selector('#licenseResult:has-text("nombre d’utilisateurs")')
+        page.click('#licenseDialog [data-close]')
+        page.click('#users')
+        assert page.is_visible('#userQuota') and page.is_disabled('#inviteUser')
+        page.click('#licenseButton')
+        print('PASS: signed limits and renewal feedback in the console')
         assert activate(a,signed)==409
         assert activate(a,issue('alpha',3))==204 and activate(a,signed)==409
         listing=call('GET','/api/devices',a)[1]
-        assert listing['capacity']['revision']==3 and 'wr1.' not in json.dumps(listing)
+        assert listing['capacity']['revision']==3 and 'wr1.' not in json.dumps(listing) and 'wr2.' not in json.dumps(listing)
         assert call('GET','/api/devices',new_b)[1]['capacity']['status']=='default'
         free_page=browser.new_page(locale='fr-FR')
         free_page.context.add_cookies([dict(name='__Host-weremote',value=new_b,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
@@ -1788,7 +1841,7 @@ def check(folder, compose, env, offline):
         assert not free_page.is_visible('#inviteUser')
         free_page.click('#licenseButton')
         assert free_page.inner_text('#licenseState')=='Licence gratuite' and free_page.is_visible('#freeLimits')
-        assert free_page.inner_text('#deviceUsage')=='1 / 10'
+        assert free_page.inner_text('#deviceUsage')=='1 / 10' and free_page.inner_text('#userUsage')=='1 / 1'
         free_page.close()
         assert any(e['event']=='license_activated' for e in call('GET','/api/security',a)[1])
         print('PASS: offline license, account permissions, organization isolation, UI import, renewal and rollback rejection')
@@ -2355,7 +2408,7 @@ def check(folder, compose, env, offline):
             operator_mail.append((msg['Subject'],body))
         if 'compte activé' in msg['Subject'] or 'account activated' in msg['Subject']:
             body=msg.get_content()
-            assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org']
+            assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org','admin@charlie.example']
             notices.append(body)
     assert sum('Organisation : bravo' in body and 'Appareil : WIN10-TEST' in body for body in registered_mail)==1
     assert sum('Organisation : alpha' in body and 'Appareil : Accueil Nord' in body and 'Plateforme : Windows' in body for body in registered_mail)==1

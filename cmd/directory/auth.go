@@ -413,6 +413,10 @@ func (d directory) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, err := d.consumeSignup(tx, &c)
+	if errors.Is(err, errUserLimit) {
+		rejectLimit(w, "quota_users")
+		return
+	}
 	if err == nil && c.purpose != "create" && !d.networkCheck(w, r, tx, c.tenant, "") {
 		return
 	}

@@ -11,6 +11,7 @@ async function submit(path,body={},flow=''){
     location.replace('/verification');
     throw new Error('challenge');
   }
+  if(res.headers.get('X-WeRemote-Limit')==='quota_users') throw new Error('quota_users');
   if(res.headers.get('X-WeRemote-Denied')==='license'||res.headers.get('X-WeRemote-Limit')==='quota_members') throw new Error('license');
   if(!res.ok) throw new Error(res.headers.get('X-WeRemote-Denied')==='network'?'network':String(res.status));
   return res.status===204?null:res.json();
@@ -78,6 +79,11 @@ export function authentication(signedIn,refresh,devices,logout){
         if(err.message==='challenge')return;
         if(['resetPasswordForm','verify','factorForm','emailCode','confirmMigration'].includes(id))stage('signin');
         if(id==='signup' && window.turnstile)window.turnstile.reset();
+        if(err.message==='quota_users'){
+          message(id==='inviteForm'?'Limite d’utilisateurs atteinte. Désactivez un compte inutilisé ou augmentez le plafond de la licence.':
+            'Limite d’utilisateurs atteinte. Contactez le propriétaire de votre organisation.');
+          return;
+        }
         message(err.message==='license'?'Licence nécessaire pour ce compte. Contactez le propriétaire de votre organisation.':err.message==='network'?denied:err.message==='429'?'Trop de tentatives. Réessayez plus tard.':
           err.message==='422'?'Les adresses e-mail jetables ne sont pas acceptées. Utilisez une adresse durable.':
           err.message==='503'?'Service indisponible. Demandez à l’exploitant de vérifier l’envoi des e-mails.':
@@ -285,7 +291,7 @@ export function authentication(signedIn,refresh,devices,logout){
       else await submit('team/disable',{id:member.id});
       if(n!==teamVersion) return;
       $('team').close();
-      await members();
+      await Promise.all([members(),refresh()]);
     }catch{if(n===teamVersion) message(fresh);}
     finally{saving=false;}
   }

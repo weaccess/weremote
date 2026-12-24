@@ -23,8 +23,14 @@ const en = {
   "Invitation à créer une organisation": "Organization invitation",
   "Seul le propriétaire peut se connecter. Activez une licence pour inviter ou réactiver des utilisateurs.": "Only the owner can sign in. Activate a license to invite or restore access for other users.",
   "Offre gratuite · 1 utilisateur, 10 appareils et 1 intervention simultanée par organisation.": "Free plan · 1 user, 10 devices and 1 concurrent session per organization.",
+  "Utilisateurs enregistrés": "Registered users",
+  "Sans limite": "Unlimited",
+  "Licence refusée. Le nombre d’utilisateurs dépasse le plafond proposé.": "License rejected. The number of users exceeds the proposed limit.",
+  "Licence refusée. Le nombre d’appareils dépasse le plafond proposé.": "License rejected. The number of devices exceeds the proposed limit.",
+  "Limite d’utilisateurs atteinte. Désactivez un compte inutilisé ou augmentez le plafond de la licence.": "User limit reached. Disable an unused account or increase the license limit.",
+  "Limite d’utilisateurs atteinte. Contactez le propriétaire de votre organisation.": "User limit reached. Contact your organization owner.",
   "Appareils enregistrés": "Registered devices",
-  "Limite d’appareils atteinte. Révoquez les appareils inutilisés ou activez une licence pour en ajouter.": "Device limit reached. Revoke unused devices or activate a license to add more.",
+  "Limite d’appareils atteinte. Révoquez les appareils inutilisés ou augmentez le plafond de la licence.": "Device limit reached. Revoke unused devices or increase the license limit.",
   "Accès suspendu": "Access suspended",
   "Licence nécessaire pour ce compte. Contactez le propriétaire de votre organisation.": "This account needs a license. Contact your organization owner.",
   "Vérification de sécurité": "Security check",
@@ -623,7 +629,7 @@ window.addEventListener('languagechange',()=>{if(preference==='auto') applyLangu
 applyLanguage();
 
 const limits={
-  "quota_devices": "Limite d’appareils atteinte. Révoquez les appareils inutilisés ou activez une licence pour en ajouter.",
+  "quota_devices": "Limite d’appareils atteinte. Révoquez les appareils inutilisés ou augmentez le plafond de la licence.",
   "quota_server": "Le serveur a atteint sa limite de sessions. Réessayez plus tard.",
   "quota_user": "Vous avez atteint votre limite de sessions simultanées.",
   "quota_tenant": "Toutes les places de votre organisation sont occupées.",

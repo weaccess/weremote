@@ -165,7 +165,7 @@ func TestLicensePolicy(t *testing.T) {
 	p := principal{ID: "me", Role: "admin", Tenant: "alpha"}
 	free := cfg
 	free.required = false
-	if u := free.entitlement(p, now); u.Status != "default" || u.DeviceLimit != 10 {
+	if u := free.entitlement(p, now); u.Status != "default" || u.UserLimit != 1 || u.DeviceLimit != 10 {
 		t.Fatal(u)
 	}
 	if u := cfg.entitlement(p, now); u.DeviceLimit != 10 || u.Status != "required" || u.Reason != "quota_license" || !u.CanImport {
@@ -180,7 +180,7 @@ func TestLicensePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := cfg.entitlement(p, now); u.Status != "licensed" || u.DeviceLimit != 0 || u.Limit != 10 || u.PerUser != 2 {
+	if u := cfg.entitlement(p, now); u.Status != "licensed" || u.UserLimit != 0 || u.DeviceLimit != 0 || u.Limit != 10 || u.PerUser != 2 {
 		t.Fatal(u)
 	}
 	if _, reason := s.reserve(cfg, p, "r", nil, false); reason != "" {
@@ -231,5 +231,27 @@ func TestConcurrentRelayScope(t *testing.T) {
 	r.remove(first)
 	if s.permits(outside) || r.find(first.id) != nil || r.find(managed.id) != managed {
 		t.Fatal("removal affected another channel")
+	}
+}
+
+func TestSignedInventoryLimits(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := sessionLimits{server: 15, tenant: 10, user: 2, public: public, origin: "https://console.test"}
+	now := time.Now()
+	for _, devices := range []int{4, 10, 20} {
+		p := principal{Tenant: "alpha", ID: "one", LicenseRevision: 3}
+		p.License, err = license.Sign(private, license.Terms{Origin: cfg.origin, Tenant: p.Tenant, Revision: 3, Sessions: 5, PerUser: 1, Users: 2, Devices: devices, Expires: now.Unix() + 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u := cfg.entitlement(p, now); u.Status != "licensed" || u.UserLimit != 2 || u.DeviceLimit != devices || u.Limit != 5 || u.PerUser != 1 {
+			t.Fatal(u)
+		}
+		if u := cfg.entitlement(p, now.Add(time.Minute)); u.Status != "expired" || u.UserLimit != 1 || u.DeviceLimit != min(devices, 10) || u.Limit != 0 {
+			t.Fatal(u)
+		}
 	}
 }

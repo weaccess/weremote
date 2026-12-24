@@ -115,7 +115,7 @@ func (d directory) phoneInvitation(w http.ResponseWriter, r *http.Request, tenan
 		w.WriteHeader(403)
 		return
 	}
-	if !d.deviceSlot(w, r, tx, p) {
+	if !d.inviteDeviceSlot(w, r, tx, tenant) {
 		return
 	}
 	var expires time.Time

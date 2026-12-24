@@ -53,11 +53,41 @@ func TestBoundLicense(t *testing.T) {
 		func(x *Terms) { x.Revision = 0 }, func(x *Terms) { x.Sessions = MaxSessions + 1 },
 		func(x *Terms) { x.Origin = "http://console.test" }, func(x *Terms) { x.Origin += "/" },
 		func(x *Terms) { x.Tenant = "*" },
+		func(x *Terms) { x.Users = -1 }, func(x *Terms) { x.Devices = -1 },
 	} {
 		bad := terms
 		invalidate(&bad)
 		if _, err = Sign(private, bad); err == nil {
 			t.Fatalf("signed invalid terms %+v", bad)
+		}
+	}
+}
+
+func TestInventoryTerms(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for _, tc := range []struct {
+		users, devices int
+		prefix         string
+	}{{0, 0, "wr1."}, {1, 0, "wr2."}, {0, 100, "wr2."}, {5, 100, "wr2."}, {MaxCount, MaxCount, "wr2."}} {
+		terms := Terms{Tenant: "alpha", Origin: "https://console.test", Revision: 1, Sessions: 4, PerUser: 2, Expires: now.Unix() + 60, Users: tc.users, Devices: tc.devices}
+		token, err := Sign(private, terms)
+		if err != nil || !strings.HasPrefix(token, tc.prefix) {
+			t.Fatalf("sign %+v: %v", tc, err)
+		}
+		got, err := Verify(public, token, terms.Tenant, terms.Origin, now)
+		if err != nil || got != terms {
+			t.Fatalf("verify %+v: %+v %v", tc, got, err)
+		}
+		other := "wr2."
+		if tc.prefix == other {
+			other = "wr1."
+		}
+		if _, err = Verify(public, other+strings.TrimPrefix(token, tc.prefix), terms.Tenant, terms.Origin, now); !errors.Is(err, ErrInvalid) {
+			t.Fatal("accepted a changed license prefix")
 		}
 	}
 }

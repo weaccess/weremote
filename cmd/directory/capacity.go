@@ -57,6 +57,8 @@ func loadLimits(origin string) (sessionLimits, error) {
 const freeDeviceLimit = 10
 
 type usage struct {
+	UserLimit   int    `json:"userLimit,omitempty"`
+	Users       int    `json:"users,omitempty"`
 	DeviceLimit int    `json:"deviceLimit,omitempty"`
 	Devices     int    `json:"devices"`
 	Used        int    `json:"used"`
@@ -71,7 +73,7 @@ type usage struct {
 }
 
 func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
-	u := usage{DeviceLimit: freeDeviceLimit, Limit: min(cfg.tenant, cfg.server), Status: "default", Revision: p.LicenseRevision, CanImport: len(cfg.public) > 0 && p.Role == "admin"}
+	u := usage{UserLimit: 1, DeviceLimit: freeDeviceLimit, Limit: min(cfg.tenant, cfg.server), Status: "default", Revision: p.LicenseRevision, CanImport: len(cfg.public) > 0 && p.Role == "admin"}
 	u.PerUser = min(cfg.user, u.Limit)
 	if p.License == "" && p.LicenseRevision == 0 && !cfg.required {
 		// One shared free seat, irrespective of operator, site or platform.
@@ -81,7 +83,7 @@ func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
 	t, err := license.Verify(cfg.public, p.License, p.Tenant, cfg.origin, now)
 	if err == nil && t.Revision == p.LicenseRevision {
 		u.Status = "licensed"
-		u.DeviceLimit = 0
+		u.UserLimit, u.DeviceLimit = t.Users, t.Devices
 		u.Limit = min(t.Sessions, u.Limit)
 		u.PerUser = min(t.PerUser, u.PerUser, u.Limit)
 		u.Expires = t.Expires
@@ -93,6 +95,9 @@ func (cfg sessionLimits) entitlement(p principal, now time.Time) usage {
 	}
 	if errors.Is(err, license.ErrExpired) && t.Revision == p.LicenseRevision {
 		u.Status = "expired"
+		if t.Devices > 0 {
+			u.DeviceLimit = min(t.Devices, freeDeviceLimit)
+		}
 		u.Expires = t.Expires
 	}
 	u.Reason = "quota_license"
@@ -106,29 +111,59 @@ func (cfg sessionLimits) teamEnabled(p principal) bool {
 	return cfg.entitlement(p, time.Now()).Status == "licensed"
 }
 
-func (d directory) teamInTransaction(tx *sql.Tx, tenant string) error {
+const countUsers = "SELECT count(*) FROM admins WHERE tenant=$1 AND NOT disabled"
+const countDevices = `SELECT count(*) FROM devices
+ WHERE tenant=$1 AND NOT locked_access AND revoked IS NULL AND expires>statement_timestamp()`
+
+var errUserLimit = errors.New("user limit reached")
+
+// Take the same tenant lock as license import and read the terms again.
+// Under READ COMMITTED, a subsequent count sees the last successful signup.
+func (d directory) lockedEntitlement(tx *sql.Tx, tenant string) (usage, error) {
 	var p principal
 	err := tx.QueryRow("SELECT slug,session_license,license_revision FROM tenants WHERE slug=$1 FOR UPDATE", tenant).Scan(&p.Tenant, &p.License, &p.LicenseRevision)
 	if err != nil {
+		return usage{}, err
+	}
+	return d.limits.entitlement(p, time.Now()), nil
+}
+
+// Invitations don't reserve accounts. Check here both before sending the
+// invitation and before consuming the link and inserting the new account.
+func (d directory) teamInTransaction(tx *sql.Tx, tenant string) error {
+	u, err := d.lockedEntitlement(tx, tenant)
+	if err != nil {
 		return err
 	}
-	if !d.limits.teamEnabled(p) {
+	if u.Status != "licensed" {
 		return sql.ErrNoRows
 	}
+	if u.UserLimit != 0 {
+		var count int
+		if err := tx.QueryRow(countUsers, tenant).Scan(&count); err != nil {
+			return err
+		}
+		if count >= u.UserLimit {
+			return errUserLimit
+		}
+	}
 	return nil
+}
+
+func (d directory) inviteDeviceSlot(w http.ResponseWriter, r *http.Request, tx *sql.Tx, tenant string) bool {
+	u, err := d.lockedEntitlement(tx, tenant)
+	return !internal(w, err) && deviceSlot(w, r, tx, tenant, u.DeviceLimit)
 }
 
 // A pending code never reserves a device. Check both at issuance and again
 // at redemption, always under the tenant lock. Counting in a separate
 // statement after FOR UPDATE sees the preceding winner at READ COMMITTED.
-func (d directory) deviceSlot(w http.ResponseWriter, r *http.Request, tx *sql.Tx, p principal) bool {
-	limit := d.limits.entitlement(p, time.Now()).DeviceLimit
+func deviceSlot(w http.ResponseWriter, r *http.Request, tx *sql.Tx, tenant string, limit int) bool {
 	if limit == 0 {
 		return true
 	}
 	var count int
-	err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM devices
- WHERE tenant=$1 AND NOT locked_access AND revoked IS NULL AND expires>statement_timestamp()`, p.Tenant).Scan(&count)
+	err := tx.QueryRowContext(r.Context(), countDevices, tenant).Scan(&count)
 	if internal(w, err) {
 		return false
 	}
@@ -157,7 +192,7 @@ func (d directory) claimDeviceSlot(w http.ResponseWriter, r *http.Request, tx *s
 	if internal(w, err) {
 		return false
 	}
-	return d.deviceSlot(w, r, tx, p)
+	return deviceSlot(w, r, tx, p.Tenant, d.limits.entitlement(p, time.Now()).DeviceLimit)
 }
 
 // All channels share a single atomic admission decision. No IP, organization
@@ -307,6 +342,28 @@ func (d directory) activateLicense(w http.ResponseWriter, r *http.Request, tenan
 	}
 	if internal(w, err) {
 		return
+	}
+	// The UPDATE above is provisional. Refuse an undersized contract without
+	// replacing the current revision, disabling accounts or revoking devices.
+	for _, check := range []struct {
+		limit         int
+		query, reason string
+	}{
+		{terms.Users, countUsers, "quota_users"}, {terms.Devices, countDevices, "quota_devices"},
+	} {
+		if check.limit == 0 {
+			continue
+		}
+		var n int
+		if internal(w, tx.QueryRowContext(r.Context(), check.query, tenant).Scan(&n)) {
+			return
+		}
+		if n > check.limit {
+			tx.Rollback()
+			d.audit(p.ID, "license_rejected", peerIP(r))
+			rejectLimit(w, check.reason)
+			return
+		}
 	}
 	_, err = tx.ExecContext(r.Context(), "INSERT INTO security_events(admin_id,event,ip) VALUES($1,'license_activated',NULLIF($2,'')::inet)", p.ID, peerIP(r))
 	if internal(w, err) || internal(w, tx.Commit()) {
