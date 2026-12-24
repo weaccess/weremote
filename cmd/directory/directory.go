@@ -42,6 +42,7 @@ type directory struct {
 	updates         *inventoryHub
 	accounts        *authService
 	feed            *androidFeed
+	windows         *windowsFeed
 	alerts          *cloudAlerts
 	androidAPK      []byte
 	androidManifest json.RawMessage
@@ -168,7 +169,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		}
 		reply(w, map[string]any{
 			"capacity": capacity, "tenant": tenant,
-			"devices": devices, "android": android, "windows": windowsBuild,
+			"devices": devices, "android": android, "windows": d.windowsMetadata(),
 			"account": map[string]any{
 				"login": user.Login, "name": user.Name, "factor": user.Factor,
 				"owner": user.Owner, "canInviteOrg": d.canInviteOrg(user),
@@ -229,16 +230,8 @@ func (d directory) admin() http.Handler {
 	mux.HandleFunc("GET /android/assist", auth(d.androidOperator))
 	mux.HandleFunc("GET /api/android-package", auth(d.androidPackage))
 	mux.HandleFunc("POST /api/android-package/qr", auth(d.androidDownloadQR))
-	mux.HandleFunc("GET /api/installer", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", `attachment; filename="WeRemote-x64.msi"`)
-		http.ServeFileFS(w, r, assets, "web/WeRemote-x64.msi")
-	}))
-	mux.HandleFunc("GET /api/windows", auth(func(w http.ResponseWriter, r *http.Request, _ string) {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", `attachment; filename="TailRemote.exe"`)
-		http.ServeFileFS(w, r, assets, "web/TailRemote.exe")
-	}))
+	mux.HandleFunc("GET /api/installer", auth(d.windowsPackage(windowsMSI)))
+	mux.HandleFunc("GET /api/windows", auth(d.windowsPackage(windowsEXE)))
 	mux.HandleFunc("POST /api/devices/{id}/requests", auth(d.request))
 	mux.HandleFunc("POST /api/devices/{id}/password", auth(func(w http.ResponseWriter, r *http.Request, tenant string) {
 		r.SetPathValue("kind", "password")

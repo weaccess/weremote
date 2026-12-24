@@ -9,9 +9,28 @@ Pour chaque version, ajouter au [journal des modifications](../CHANGELOG.md) une
 - Avant publication, le workflow vérifie l’exécution Windows, l’archive de compilation, la révision des sources, les empreintes et l’identité des deux fichiers de la console. Une différence bloque la publication. Un numéro déjà publié ne peut pas être remplacé.
 - Le tag `windows-vX.Y.N` reste en préversion. Les fichiers `TailRemote.exe` et `WeRemote-x64.msi` ne sont pas signés. L’empreinte SHA-256 permet de comparer un téléchargement, sans certifier l’identité de l’éditeur. Le générateur de licences n’est pas publié avec les clients.
 
+## Synchronisation Windows sur le VPS
+
+Par défaut, la console sert la version intégrée à son image. Pour recevoir les **préversions Windows non signées** publiées par WeAccess, exécuter une fois ces commandes hors intervention. La première activation reconstruit la console et peut interrompre les sessions en cours.
+
+```bash
+cd /srv/weremote
+git pull --ff-only
+./directory.sh windows-enable
+./directory.sh windows-status
+```
+
+Le premier contrôle précède l’ajout de `DIRECTORY_WINDOWS_AUTO=preview` à `.env.directory`. En cas d’échec avant activation, vérifier la sortie de la commande et réessayer. Les démarrages suivants utilisent `./directory.sh start`. Aucun jeton GitHub, port entrant ou paramètre Android n’est nécessaire.
+
+Le service isolé `windows-sync` vérifie toutes les 15 minutes le [manifeste de la branche protégée main](https://github.com/weaccess/weremote/blob/main/cmd/directory/web/windows.json). Il récupère les deux fichiers de la publication `windows-v<packageVersion>` et compare leurs empreintes au manifeste et à `SHA256SUMS`. La révision incluse dans l’EXE et le numéro du MSI sont également contrôlés. Une version antérieure ou un changement de fichiers sous le même numéro est refusé. Cette vérification repose sur la sécurité du dépôt GitHub et de HTTPS. Elle ne fournit pas de signature Authenticode.
+
+Autoriser les sorties HTTPS vers `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com` et `objects.githubusercontent.com`. Le service ne reçoit aucun secret de la console. L’EXE et le MSI sont publiés ensemble dans un volume persistant, monté en lecture seule par le contrôleur. La console les recharge sous 15 secondes, sans redémarrage. Vérifier la version dans **Déploiement → Windows**. Les postes déjà installés restent inchangés.
+
+Si une publication manque, si GitHub est indisponible ou si un contrôle échoue, la dernière paire validée reste disponible. Le service réessaie après deux minutes. En l’absence de cache valide au démarrage, la console utilise la paire intégrée à son image. Pour revenir aux fichiers intégrés, exécuter `./directory.sh windows-disable` hors intervention. Cette commande redéploie le contrôleur et conserve le volume. Elle peut rétablir une version plus ancienne dans les téléchargements.
+
 ## Pilote actuel
 
-Dans **Déploiement → Windows**, relever la version de TailRemote et les huit premiers caractères de la révision WeRemote proposée par le contrôleur. Deux versions de WeRemote peuvent avoir la même version de TailRemote.
+Dans **Déploiement → Windows**, relever le numéro du paquet WeRemote, la version de TailRemote et les huit premiers caractères de la révision. Deux versions de WeRemote peuvent avoir la même version de TailRemote.
 
 Dans l’annuaire, ouvrir **Filtres → Client Windows** ou consulter la fiche du poste. La comparaison porte sur la révision complète du dernier client qui a contacté le contrôleur.
 

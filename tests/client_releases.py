@@ -65,6 +65,8 @@ class Releases(unittest.TestCase):
         with self.assertRaises(ValueError):
             windows.verify(data, dict(meta, installerSha256="a"*64), run)
         with self.assertRaises(ValueError):
+            windows.verify(data, dict(meta, packageVersion="2.4.0"), run)
+        with self.assertRaises(ValueError):
             windows.verify(data + b"x", meta, run)
 
 

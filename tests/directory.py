@@ -1914,7 +1914,7 @@ def check(folder, compose, env, offline):
         assert page.is_visible('#installerDigest') and page.is_visible('#digest')
         package=json.loads((ROOT/'cmd/directory/web/windows.json').read_text())
         assert package['revision']==(ROOT/'integrations/tailremote/windows-revision').read_text().strip()
-        assert page.inner_text('#clientVersion')=='TailRemote '+package['version']+' · WeRemote '+package['revision'][:8]
+        assert page.inner_text('#clientVersion')=='WeRemote '+package['packageVersion']+' · TailRemote '+package['version']+' · '+package['revision'][:8]
         page.route('**/api/windows',lambda route: route.fulfill(body='invalid'),times=1)
         page.click('#deployment .download')
         page.wait_for_selector('#windowsPanel .downloadError:has-text("Version modifiée")')

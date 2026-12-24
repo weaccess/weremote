@@ -395,7 +395,7 @@ async function refresh() {
   for (const d of devices) {
     d.clientStatus = d.android?'android':!d.clientRevision ? 'unknown' : d.clientRevision===data.windows.revision ? 'same' : 'different';
   }
-  $('clientVersion').textContent='TailRemote '+data.windows.version+' · WeRemote '+data.windows.revision.slice(0,8);
+  $('clientVersion').textContent='WeRemote '+data.windows.packageVersion+' · TailRemote '+data.windows.version+' · '+data.windows.revision.slice(0,8);
   displayRequest();
   $('org').textContent = $('tenant').textContent = data.tenant;
   updateDeviceQuota(data.capacity);

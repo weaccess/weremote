@@ -17,6 +17,10 @@ func server(addr string, h http.Handler) *http.Server {
 }
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "windows-sync" || os.Args[1] == "windows-fetch") {
+		runWindowsSync(os.Args[1] == "windows-fetch")
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "metrics" {
 		readMetrics()
 		return
@@ -138,6 +142,9 @@ func main() {
 	d.updates = &inventoryHub{}
 	go d.updates.listen(os.Getenv("DIRECTORY_DATABASE"))
 	go d.cleanupSecurity()
+	if os.Getenv("DIRECTORY_WINDOWS_AUTO") == "preview" {
+		d.configureWindowsFeed(windowsFolder)
+	}
 	if pin := os.Getenv("DIRECTORY_ANDROID_AUTO_CERT"); pin != "" {
 		err = d.configureAndroidFeed("/published", pin)
 	} else {

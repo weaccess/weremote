@@ -213,7 +213,7 @@ const en = {
   "Écran verrouillé": "Locked screen",
   "Identifiants Windows requis après connexion.": "Windows credentials required after connecting.",
   "Le service Windows permet le déverrouillage à distance. Cette option est désactivée par défaut.": "The Windows service supports remote unlock. This option is off by default.",
-  "Les mises à jour sont manuelles pendant le pilote.": "Updates are manual during the pilot.",
+  "La mise à jour des postes Windows reste manuelle.": "Windows devices still require manual updates.",
   "Télécharger WeRemote-x64.msi": "Download WeRemote-x64.msi",
   "Première image": "First frame",
   "Utiliser un code de secours": "Use a backup code",

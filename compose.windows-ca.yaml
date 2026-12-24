@@ -1,0 +1,5 @@
+services:
+  windows-sync:
+    build:
+      secrets:
+        - build_ca

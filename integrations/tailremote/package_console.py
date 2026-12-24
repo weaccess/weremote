@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import io
 import json
+import re
 from pathlib import Path, PurePosixPath
 import zipfile
 
@@ -22,6 +23,8 @@ def extract(data, digest):
         msi = artifact.read(str(PurePosixPath(manifest).with_name('WeRemote-x64.msi')))
         if not msi.startswith(bytes.fromhex('d0cf11e0a1b11ae1')):
             raise ValueError('Invalid Windows installer')
+        # WiX stores the product version separately from TailRemote's version.
+        version, = re.findall(rb'ProductVersion([0-9]+\.[0-9]+\.[0-9]+)UpgradeCode', msi)
         raw = artifact.read(str(PurePosixPath(manifest).with_name(info['package'])))
     if hashlib.sha256(raw).hexdigest() != info['sha256']:
         raise ValueError('Invalid package digest')
@@ -40,7 +43,7 @@ def extract(data, digest):
     (WEB / 'WeRemote-x64.msi').write_bytes(msi)
     (WEB / 'TailRemote.exe').write_bytes(exe)
     (WEB / 'THIRD_PARTY_LICENSES.md').write_bytes(notices.replace(b'\r\n',b'\n'))
-    meta = dict(revision=info['revision'], version=info['version'],
+    meta = dict(revision=info['revision'], version=info['version'], packageVersion=version.decode('ascii'),
                 installerSha256=hashlib.sha256(msi).hexdigest(),
                 sha256=hashlib.sha256(exe).hexdigest(), artifact=digest)
     (WEB / 'windows.json').write_text(json.dumps(meta, indent=2) + '\n')
