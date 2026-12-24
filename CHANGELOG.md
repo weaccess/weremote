@@ -2,6 +2,11 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.4.39
+
+- Le bouton de disponibilité WeRemote reste bleu et utilisable pendant les vérifications périodiques de l’annuaire. Lorsque rien ne change, le client évite de redessiner le panneau.
+- Désactiver la disponibilité pendant une vérification coupe immédiatement la prise en main à distance. Le client ignore toute nouvelle demande dans la réponse en cours, puis signale son arrêt à l’annuaire.
+
 ## windows-v2.4.37
 
 - L’adresse HTTPS du serveur est fournie par le code d’invitation WR2. Le champ reste en lecture seule, y compris pour un déploiement sur site.
