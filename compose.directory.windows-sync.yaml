@@ -1,0 +1,22 @@
+services:
+  windows-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile.directory
+    command: ["windows-sync"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [windows-outbound]
+    volumes:
+      - windows-publications:/windows
+  weremote:
+    environment:
+      DIRECTORY_WINDOWS_AUTO: preview
+    volumes:
+      - windows-publications:/windows:ro
+networks:
+  windows-outbound:
+volumes:
+  windows-publications:

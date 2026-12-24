@@ -20,6 +20,10 @@ fi
 [ -f .env.directory ] || { echo "Lancer ./directory.sh init au préalable." >&2; exit 1; }
 compose(){
   # Apply overrides after the base file.
+  if [ "${DIRECTORY_WINDOWS_AUTO:-}" = preview ] || grep -qx 'DIRECTORY_WINDOWS_AUTO=preview' .env.directory; then
+    if [ -n "${WEREMOTE_BUILD_CA:-}" ]; then set -- -f compose.windows-ca.yaml "$@"; fi
+    set -- -f compose.directory.windows-sync.yaml "$@"
+  fi
   if [ -n "${DIRECTORY_FIREBASE_DIR:-}" ] || grep -q '^DIRECTORY_FIREBASE_DIR=.' .env.directory; then
     set -- -f compose.directory.firebase.yaml "$@"
   fi
@@ -33,6 +37,27 @@ compose(){
   if [ -n "${WEREMOTE_BUILD_CA:-}" ]; then set -- -f compose.ca.yaml "$@"; fi
   docker compose --env-file .env.directory -f compose.directory.yaml "$@"
 }
+if [ "${1:-}" = windows-enable ]; then
+  if grep -qx 'DIRECTORY_WINDOWS_AUTO=preview' .env.directory; then
+    echo "Synchronisation Windows déjà configurée. Vérifier avec ./directory.sh windows-status."
+    exit 0
+  fi
+  echo "Activation des préversions Windows non signées. Vérification des deux fichiers GitHub…"
+  export DIRECTORY_WINDOWS_AUTO=preview
+  if ! compose run --rm --no-deps --build windows-sync windows-fetch; then
+    echo "Activation interrompue, configuration et contrôleur inchangés." >&2
+    exit 1
+  fi
+  printf '\nDIRECTORY_WINDOWS_AUTO=preview\n' >>.env.directory
+  set -- start
+fi
+if [ "${1:-}" = windows-disable ]; then
+  if ! grep -qx 'DIRECTORY_WINDOWS_AUTO=preview' .env.directory; then exit 0; fi
+  compose rm --stop --force windows-sync
+  sed -i '/^DIRECTORY_WINDOWS_AUTO=preview$/d' .env.directory
+  unset DIRECTORY_WINDOWS_AUTO
+  set -- start
+fi
 if [ "${1:-}" = android-enable ]; then
   pin="${2:-}"
   if [ "${#pin}" -ne 64 ] || ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{64}$'; then
@@ -89,6 +114,13 @@ case "${1:-}" in
   audit|monitor|dashboard|watch|alert-test|backup|restore-test)
     compose config --format json | python3 infrastructure/operations.py "$@" ;;
   android-status) compose logs --tail 20 android-sync ;;
+  windows-status)
+    if grep -qx 'DIRECTORY_WINDOWS_AUTO=preview' .env.directory; then
+      compose ps windows-sync
+      compose logs --tail 10 windows-sync
+    else
+      echo "Windows · fichiers intégrés à la console, synchronisation désactivée."
+    fi ;;
   firebase-check) compose run --rm --no-deps --build weremote firebase-check ;;
-  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | signup-status | stop | android-enable sha256 | android-status | firebase-check | audit | monitor | dashboard | watch | alert-test | backup | restore-test" >&2; exit 1 ;;
+  *) echo "Usage: ./directory.sh init nom.dns|pem | start | status | signup-status | stop | android-enable sha256 | android-status | windows-enable | windows-status | windows-disable | firebase-check | audit | monitor | dashboard | watch | alert-test | backup | restore-test" >&2; exit 1 ;;
 esac

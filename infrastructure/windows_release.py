@@ -41,7 +41,7 @@ def verify(data, manifest, run):
         exe = portable.read("TailRemote/TailRemote.exe")
     # installer.ps1 uses the workflow run number for the third MSI component.
     version = "2.4." + str(run["run_number"])
-    if version.encode() not in msi:
+    if manifest["packageVersion"] != version or b"ProductVersion" + version.encode() + b"UpgradeCode" not in msi:
         raise ValueError("Unexpected MSI version")
     files = {"TailRemote.exe": exe, "WeRemote-x64.msi": msi}
     sums = ""
