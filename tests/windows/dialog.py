@@ -177,8 +177,20 @@ def dialog(register):
         else:
             assert not visible(6102)
             wait(lambda: visible(6113), 'automatic availability after restart')
-            activate(35)
+            marker = Path(sys.argv[3] + '.poll')
+            wait(marker.exists, 'delayed background renewal')
+            try:
+                # Repaint while HTTPS is pending. A greyed-out WrToggle
+                # ignores activation, even when the previous frame was blue.
+                user.SendMessageW(root, 0x0113, 1, 0)  # WM_TIMER, panel refresh
+                activate(35)
+                status = c.create_unicode_buffer(128)
+                user.SendMessageW(item(6105), 0x0D, len(status), c.addressof(status))
+                assert status.value == 'Arrêt en cours…', 'toggle disabled during renewal'
+            finally:
+                marker.unlink(missing_ok=True)
             wait(lambda: visible(6126), 'saved password after restart')
+            assert not visible(6107) and not visible(6129), 'late request survived stop'
             click(6126)
             wait(lambda: not visible(6126), 'password removed')
             activate(35)

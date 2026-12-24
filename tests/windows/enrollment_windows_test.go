@@ -135,13 +135,42 @@ func TestNativeEnrollment(t *testing.T) {
 			case r.URL.Path == "/v1/password" && gui == "configure" && string(body) == "Disposable-test-719!":
 				w.Header().Set("X-WeRemote-Grant", strings.Repeat("c", 32))
 				gui = "enabled"
-			case r.URL.Path == "/v1/availability" && (gui == "enabled" || gui == "restart"):
+			case r.URL.Path == "/v1/availability" && (gui == "enabled" || gui == "restart" || gui == "resumed" || gui == "stable"):
 				if r.Header.Get("X-WeRemote-Grant") != strings.Repeat("c", 32) {
 					t.Error("missing saved password grant")
 				}
+				switch gui {
+				case "restart":
+					gui = "resumed"
+				case "resumed":
+					gui = "stable" // One unchanged renewal before the delayed one.
+				case "stable":
+					// Hold this renewal until the GUI has toggled availability off.
+					// A pending request in the late reply must not undo the stop.
+					marker := proofFile + ".poll"
+					if err := os.WriteFile(marker, nil, 0600); err != nil {
+						t.Error(err)
+						return
+					}
+					deadline := time.Now().Add(4 * time.Second)
+					for {
+						if _, err := os.Stat(marker); os.IsNotExist(err) {
+							break
+						}
+						if time.Now().After(deadline) {
+							t.Error("no toggle during delayed renewal")
+							return
+						}
+						time.Sleep(20 * time.Millisecond)
+					}
+					w.Header().Set("X-WeRemote-Mode", "control")
+					w.Header().Set("X-WeRemote-Request", requestID)
+					w.Header().Set("X-WeRemote-State", "pending")
+					gui = "stopping"
+				}
 			case r.URL.Path == "/v1/unavailable" && gui == "enabled":
 				gui = "restart"
-			case r.URL.Path == "/v1/unavailable" && gui == "restart":
+			case r.URL.Path == "/v1/unavailable" && gui == "stopping":
 				gui = "remove"
 			case r.URL.Path == "/v1/password" && gui == "remove" && len(body) == 0:
 				gui = "waiting"
