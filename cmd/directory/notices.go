@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"time"
 )
@@ -36,8 +35,8 @@ func (d directory) nextNotice() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	subject, body := noticeText(tenant, member, role, activated, english)
-	if err = d.accounts.mail.deliver(owner, subject, body); err != nil {
+	content := memberContent(tenant, member, role, activated, english)
+	if err = d.accounts.mail.deliver(owner, content); err != nil {
 		log.Printf("security event=member_notice_failed attempt=%d", attempts)
 		return true, nil
 	}
@@ -60,20 +59,4 @@ func sendNotices(kind string, next func() (bool, error)) {
 			}
 		}
 	}
-}
-
-func noticeText(tenant, member, role string, activated time.Time, english bool) (string, string) {
-	stamp := activated.UTC().Format("2006-01-02 15:04 UTC")
-	if english {
-		label := "Administrator"
-		if role == "technician" {
-			label = "Technician"
-		}
-		return "WeRemote · New account activated", fmt.Sprintf("The account %s was activated in %s on %s.\r\nRole: %s.\r\n\r\nIf this was unexpected, disable the account in Users and review recent sessions.", member, tenant, stamp, label)
-	}
-	label := "Administrateur"
-	if role == "technician" {
-		label = "Technicien"
-	}
-	return "WeRemote · Nouveau compte activé", fmt.Sprintf("Le compte %s a été activé dans l’organisation %s le %s.\r\nRôle attribué : %s.\r\n\r\nSi cette activation est inattendue, désactivez le compte dans Utilisateurs et vérifiez les sessions récentes.", member, tenant, stamp, label)
 }

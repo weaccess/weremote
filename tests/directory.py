@@ -27,6 +27,28 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = 'directory-test-' + secrets.token_hex(6)
 
 
+def mail_text(msg):
+    # The sink never forwards mail. Exercise both alternatives on the wire.
+    assert msg.get_content_type() == 'multipart/alternative'
+    plain, related = msg.iter_parts()
+    assert plain.get_content_type() == 'text/plain'
+    assert related.get_content_type() == 'multipart/related'
+    html, *images = related.iter_parts()
+    assert html.get_content_type() == 'text/html'
+    text, markup = plain.get_content(), html.get_content()
+    assert 2 <= len(images) <= 4 and 'ZgotmplZ' not in markup
+    for image in images:
+        assert image.get_content_type() == 'image/png'
+        assert image.get_content_disposition() == 'inline'
+        assert 'src="cid:' + image['Content-ID'][1:-1] + '"' in markup
+    assert markup.count('src=') == len(images)
+    links = re.findall(r'https?://\S+/#(?:activate|reset)=[a-f0-9]{64}', text)
+    assert re.findall(r'href="([^"]+)"', markup) == links
+    if 'class="otp"' in markup:
+        assert re.search(r'\b[0-9]{6}\b', text).group() in markup
+    return text
+
+
 def otp(seed, offset=0):
     step = int(time.time()) // 30 + offset
     code = hmac.digest(base64.b32decode(seed), struct.pack('>Q', step), 'sha1')
@@ -1063,7 +1085,7 @@ def check(folder, compose, env, offline):
                 if file in seen:continue
                 msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
                 if msg['To']!=address:continue
-                content=msg.get_content()
+                content=mail_text(msg)
                 if not content:continue
                 if subject:
                     if msg['Subject']!=subject:continue
@@ -2392,22 +2414,22 @@ def check(folder, compose, env, offline):
     for file in (folder/'mail').iterdir():
         msg=BytesParser(policy=policy.default).parsebytes(file.read_bytes())
         if msg['To']==ops_address and msg['Subject']==device_subject:
-            body=msg.get_content()
+            body=mail_text(msg)
             assert 'UTC' in body and 'Organisation : ' in body
             assert not any(x in body for x in ('#activate=', 'WR2-', 'WR-', 'Android-replay', 'Android-Pixel', secret_login))
             registered_mail.append(body)
         elif msg['Subject'] in (revoked_subject,deleted_subject,closed_subject):
-            body=msg.get_content()
+            body=mail_text(msg)
             assert msg['To']==ops_address and 'UTC' in body and 'Organisation : ' in body
             assert not any(x in body for x in ('#activate=', 'WR2-', 'WR-', '@', 'Android-Pixel', secret_login))
             removal_mail.append((msg['Subject'],body))
         elif msg['To']==ops_address:
-            body=msg.get_content()
+            body=mail_text(msg)
             assert msg['Subject'] in (requested,activated) and '#activate=' not in body
             assert not any(x in body for x in ('@alpha.example','other@test.example','sophie@example.org','yopmail.fr'))
             operator_mail.append((msg['Subject'],body))
         if 'compte activé' in msg['Subject'] or 'account activated' in msg['Subject']:
-            body=msg.get_content()
+            body=mail_text(msg)
             assert 'cancelled@' not in body and msg['To'] in ['admin@alpha.example','alex@example.org','admin@charlie.example']
             notices.append(body)
     assert sum('Organisation : bravo' in body and 'Appareil : WIN10-TEST' in body for body in registered_mail)==1

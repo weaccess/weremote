@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"strings"
@@ -61,15 +60,8 @@ func (d directory) nextSignupNotice() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	subject := "WeRemote · Demande d’inscription"
-	action := "Une demande de création d’organisation a été reçue. L’adresse indiquée reste à vérifier."
-	if kind == "activated" {
-		subject = "WeRemote · Inscription validée"
-		action = "Le propriétaire a confirmé son adresse et terminé la création de son organisation."
-	}
-	body := fmt.Sprintf("%s\r\n\r\nOrganisation : %s\r\nAdresse e-mail : %s\r\nDate : %s",
-		action, tenant, email, created.UTC().Format("2006-01-02 15:04:05 UTC"))
-	if err = d.accounts.mail.deliver(recipient, subject, body); err != nil {
+	m := d.accounts.mail
+	if err = m.deliver(recipient, opsContent(kind, tenant, email, false, created, m.opsEnglish)); err != nil {
 		log.Printf("signup notice=%s status=smtp_failed attempt=%d reason=%s", kind, attempts, smtpReason(err))
 		return true, nil
 	}

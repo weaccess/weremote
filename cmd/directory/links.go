@@ -202,7 +202,7 @@ func (d directory) deliver(ctx context.Context, r *http.Request, header http.Hea
 	if err != nil || tx.Commit() != nil {
 		return 503
 	}
-	if err = d.accounts.mail.send(l.Email, l.Tenant, l.Purpose, d.accounts.origin.String()+"/#activate="+token, english); err != nil {
+	if err = d.accounts.mail.deliver(l.Email, linkContent(l, d.accounts.origin.String()+"/#activate="+token, english)); err != nil {
 		clean, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_, _ = d.db.ExecContext(clean, "DELETE FROM email_links WHERE token_hash=$1", hash)

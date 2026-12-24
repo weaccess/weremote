@@ -19,6 +19,7 @@ import tarfile
 import tempfile
 import time
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from urllib.parse import urlsplit
 
 
@@ -634,6 +635,82 @@ def collect():
     return data
 
 
+# The host must still be able to send mail if the controller is offline.
+# Keep the original issue strings in the dashboard and in deduplication state.
+ENGLISH_ISSUES = {
+    "Contrôleur, supervision ou base indisponible": "Controller, monitoring service or database unavailable",
+    "Organisation sans propriétaire unique actif": "An organization does not have exactly one active owner",
+    "Certificat public à renouveler sous 14 jours": "Public certificate expires within 14 days",
+    "Vérification TLS publique impossible depuis cet hôte": "Cannot verify public TLS from this host",
+    "Occupation disque supérieure ou égale à 85 %": "Disk usage is at least 85%",
+    "Mémoire utilisée à 90 % ou plus": "Memory usage is at least 90%",
+    "Charge élevée du serveur": "High server load",
+    "Limite de sessions du serveur atteinte": "Server session limit reached",
+    "Sauvegarde absente ou vieille de plus de 26 h": "Backup missing or more than 26 hours old",
+    "Copie hors site à vérifier": "Check the off-site backup",
+    "Échecs de connexion répétés": "Repeated sign-in failures",
+    "Nombreux refus de la protection anti-abus": "High number of requests blocked by abuse protection",
+    "Erreur de messagerie SMTP": "SMTP delivery error",
+    "Échecs des notifications Firebase": "Firebase notification failures",
+}
+
+
+def monitoring_message(subject, details, address):
+    en = env.get("OPS_ALERT_LANGUAGE") == "en"
+    host = urlsplit(env["DIRECTORY_ORIGIN"]).netloc
+    art, tint = "shield", "#efeeff"
+    issues = []
+    if subject == "Alerte exploitation":
+        title = "Monitoring alert" if en else "Alerte de supervision"
+        intro = ("Check the following issues." if en else
+                 "La supervision a détecté les anomalies suivantes.")
+        issues = [ENGLISH_ISSUES.get(s, s) if en else s for s in details]
+        art, tint = "alert", "#fff6e9"
+    elif subject == "Retour à la normale":
+        title = "Back to normal" if en else "Retour à la normale"
+        intro = ("All monitoring checks are passing again. There are no active alerts."
+                 if en else "Tous les contrôles de supervision sont de nouveau satisfaisants. Il n’y a plus d’alerte en cours.")
+    elif subject == "Test de supervision":
+        title = "Monitoring test successful" if en else "Test de supervision réussi"
+        intro = ("This address receives WeRemote monitoring alerts. No action is needed."
+                 if en else "Cette adresse reçoit les alertes de supervision WeRemote. Aucune action n’est nécessaire.")
+    else:
+        raise OpsError("Type de notification inconnu")
+
+    root = Path(__file__).resolve().parents[1] / "cmd/directory/emails"
+    cid = make_msgid()[1:-1]
+    fields = {
+        "Lang": "en" if en else "fr", "CID": cid, "Tint": tint, "Host": host,
+        "Title": title, "Footer": "WeRemote monitoring" if en else "Supervision WeRemote",
+    }
+    # Reuse the controller's static outer table. Only insert escaped values,
+    # never evaluate templates or interpolate into already-rendered data.
+    body = '<p style="margin:0">' + html.escape(intro) + '</p>'
+    if issues:
+        body += '<ul style="padding:16px 18px 16px 36px;background:#fff6e8;color:#68441f;border-radius:12px">'
+        body += "".join('<li style="padding:5px 0">' + html.escape(s) + '</li>' for s in issues)
+        body += "</ul>"
+    frame = (root / "frame.html").read_text(encoding="utf-8")
+    markup = re.sub(
+        r'{{(?:\.(\w+)|template "content" \.)}}',
+        lambda m: html.escape(fields[m[1]]) if m[1] else body, frame,
+    )
+    msg = EmailMessage()
+    msg["From"] = "WeRemote <" + env["DIRECTORY_SMTP_FROM"] + ">"
+    msg["To"] = address
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = "<" + cid + ">"
+    msg["Subject"] = "WeRemote · " + title
+    msg.set_content("\n\n".join([title, intro, *issues]), cte="quoted-printable")
+    msg.add_alternative(markup, subtype="html", cte="quoted-printable")
+    related = msg.get_payload()[-1]
+    for key, name in (("logo", "logo"), ("art", art)):
+        related.add_related((root / (name + ".png")).read_bytes(), maintype="image",
+                            subtype="png", disposition="inline", cid=f"<{key}-{cid}>")
+    related.set_param("type", "text/html")
+    return msg
+
+
 def notify(subject, details):
     address = ops.get("OPS_ALERT_EMAIL", "")
     if not re.fullmatch(r"[^@\s,<>]+@[^@\s,<>]+", address):
@@ -641,11 +718,7 @@ def notify(subject, details):
     host, port = env["DIRECTORY_SMTP_ADDR"].rsplit(":", 1)
     ctx = ssl.create_default_context()
     implicit = env["DIRECTORY_SMTP_TLS"] == "implicit"
-    msg = EmailMessage()
-    msg["From"] = env["DIRECTORY_SMTP_FROM"]
-    msg["To"] = address
-    msg["Subject"] = "WeRemote · " + subject
-    msg.set_content("\n".join(details))
+    msg = monitoring_message(subject, details, address)
     cls = smtplib.SMTP_SSL if implicit else smtplib.SMTP
     with cls(
         host.strip("[]"), int(port), timeout=15, **({"context": ctx} if implicit else {})

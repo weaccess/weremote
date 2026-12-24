@@ -14,8 +14,9 @@ func TestDeviceNotice(t *testing.T) {
 		"deleted":    "WeRemote · Appareil supprimé",
 	} {
 		for _, platform := range []string{"Windows", "Android"} {
-			subject, body := deviceNoticeText(kind, "atelier", "Téléphone\r\n\u202eNord", platform == "Android", created)
-			if subject != want || strings.Contains(body, "\u202e") || strings.Count(body, "\n") != 5 {
+			content := opsContent(kind, "atelier", "Téléphone\r\n\u202eNord", platform == "Android", created, false)
+			subject, body := content.Subject, content.plain()
+			if subject != want || strings.Contains(body, "\u202e") || strings.Count(body, "\n") != 7 {
 				t.Fatal("untrusted device label altered message structure")
 			}
 			for _, value := range []string{"Organisation : atelier", "Appareil : Téléphone   Nord", "Plateforme : " + platform, "2026-01-01 09:30:00 UTC"} {

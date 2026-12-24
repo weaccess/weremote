@@ -588,7 +588,7 @@ func (d directory) sendLoginCode(w http.ResponseWriter, r *http.Request, c cerem
 	}
 	code := fmt.Sprintf("%06d", n)
 	c.codeHash = digest([]byte(code))
-	if d.accounts.mail.send(c.login, "", "factor", code, language == "en") != nil {
+	if d.accounts.mail.deliver(c.login, factorContent(code, language == "en")) != nil {
 		w.WriteHeader(503)
 		return
 	}

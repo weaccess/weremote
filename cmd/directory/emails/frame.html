@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{.Title}}</title>
+<style>
+@media only screen and (max-width:520px) {
+  .outer {padding:14px 10px!important}
+  .body {padding:26px 22px!important}
+  .brand {padding-left:20px!important;font-size:21px!important}
+  .logo {width:31px!important;height:31px!important}
+  .art {width:125px!important;height:auto!important}
+  .hero {height:87px!important}
+  h1 {font-size:24px!important;line-height:30px!important}
+  .cta,.cta a {display:block!important;text-align:center!important}
+  .otp {font-size:31px!important;letter-spacing:7px!important}
+  .field {display:block!important;width:auto!important;text-align:left!important;padding:3px 14px 10px!important}
+  .label {padding:10px 14px 0!important}
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background:#f3f5fa;color:#172038;font-family:'Segoe UI',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f5fa">
+<tr><td align="center" class="outer" style="padding:32px 12px">
+<!--[if mso]><table role="presentation" width="620" align="center"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:620px;border:1px solid #e0e4ef;border-radius:18px;border-spacing:0">
+<tr><td bgcolor="{{.Tint}}" style="border-radius:17px 17px 0 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="brand hero" height="124" valign="middle" style="padding-left:40px;color:#181e32;white-space:nowrap;font:bold 26px 'Segoe UI',Arial,sans-serif;letter-spacing:-1px"><img class="logo" src="cid:logo-{{.CID}}" width="40" height="40" alt="" style="border:0;vertical-align:middle">&nbsp;WeRemote</td>
+<td align="right" valign="middle"><img class="art" src="cid:art-{{.CID}}" alt="" width="256" height="124" style="border:0;display:block"></td></tr>
+</table></td></tr>
+<tr><td class="body" align="left" style="padding:34px 42px 32px;font:16px/1.6 'Segoe UI',Arial,sans-serif;color:#4c5870;overflow-wrap:anywhere">
+<h1 style="font:bold 28px/35px 'Segoe UI',Arial,sans-serif;color:#161b34;letter-spacing:-.7px;margin:0 0 14px">{{.Title}}</h1>
+{{template "content" .}}
+</td></tr></table>
+<p style="margin:18px 0 0;color:#606d85;font:12px/18px 'Segoe UI',Arial,sans-serif">{{.Footer}} &nbsp;·&nbsp; <strong>{{.Host}}</strong></p>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
+</body></html>

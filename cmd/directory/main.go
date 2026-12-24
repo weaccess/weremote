@@ -77,6 +77,8 @@ func main() {
 	if d.accounts.mail == nil {
 		log.Print("SMTP non configuré, inscriptions et invitations indisponibles")
 	} else {
+		d.accounts.mail.consoleHost = d.accounts.origin.Host
+		d.accounts.mail.opsEnglish = os.Getenv("OPS_ALERT_LANGUAGE") == "en"
 		d.accounts.opsEmail = signupRecipient()
 	}
 	if _, err := db.Exec(schema); err != nil {

@@ -22,6 +22,17 @@ Remplacer le serveur fictif et les identifiants par les valeurs données par le 
 - Sans SMTP, la vérification des adresses et la connexion avec code par mail sont indisponibles. L’origine publique HTTPS exige la configuration du relais. Le démarrage ne teste pas sa délivrabilité.
 - Après modification, exécuter `./directory.sh start`, puis `./directory.sh status`. Les migrations SQL se font au démarrage. Contrôler l’envoi à une boîte de test autorisée et la réception du code avant de migrer le parc. Les erreurs d’envoi sont visibles dans les journaux du contrôleur sans mot de passe ni contenu de message.
 
+## E-mails de WeRemote
+
+Chaque envoi regroupe une version texte brut et une version HTML dans un seul e-mail (`multipart/alternative`). Le client de messagerie choisit la version à afficher. Les liens personnels, les codes et leur durée de validité sont aussi lisibles en texte brut. Les illustrations PNG sont intégrées au message, sans chargement distant ni pixel de suivi. Aucun PDF n’est nécessaire.
+
+- La langue des invitations, confirmations, réinitialisations et codes suit celle de la demande dans la console. L’invitation précise le rôle d’administrateur ou de technicien. Une invitation à créer une organisation est distincte d’une invitation à rejoindre une équipe.
+- Le propriétaire reçoit les avis d’activation des membres dans la langue enregistrée sur son compte.
+- Les avis d’exploitation et de supervision destinés à `OPS_ALERT_EMAIL` utilisent `OPS_ALERT_LANGUAGE` dans `.env.directory`. Voir le [guide d’exploitation](exploitation.md).
+- Le domaine affiché et les destinations des boutons proviennent de `DIRECTORY_ORIGIN`. Les déploiements sur site utilisent leur propre domaine.
+
+Les 17 modèles couvrent l’invitation d’équipe, la réinitialisation du mot de passe, le code de connexion, l’inscription, l’invitation à créer une organisation, le rattachement d’adresse, le code de clôture, le compte activé, la demande d’inscription, l’inscription validée, l’ajout, la révocation et la suppression d’un appareil, la clôture définitive, l’alerte, le retour à la normale et le test de supervision.
+
 ## Migration du pilote
 
 Conserver le [tunnel privé](controle.md) et ouvrir les liens sur l’ordinateur qui dispose du tunnel. Les liens privés pointent vers `localhost`. Un autre appareil ne peut pas les utiliser sans accès au même service. Les codes d’invitation d’administrateur de l’ancienne version sont invalidés. Envoyer de nouvelles invitations avec la console.
