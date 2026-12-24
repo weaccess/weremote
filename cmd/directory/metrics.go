@@ -42,7 +42,7 @@ func (d directory) metrics(w http.ResponseWriter, r *http.Request) {
  (SELECT count(*) FROM tenants t WHERE (SELECT count(*) FROM admins a WHERE a.tenant=t.slug AND NOT a.disabled AND a.owner)<>1),
  (SELECT count(*) FROM admins WHERE NOT disabled),
  (SELECT count(DISTINCT admin_id) FROM console_sessions WHERE expires>now()),
- count(*) FILTER(WHERE CASE WHEN android THEN ready_until>now() ELSE last_seen>now()-interval '45 seconds' END),
+ count(*) FILTER(WHERE CASE WHEN android THEN ready_until>now() ELSE NOT disconnected AND last_seen>now()-interval '45 seconds' END),
  count(*) FROM devices WHERE revoked IS NULL AND expires>now() AND NOT locked_access`).Scan(&tenants, &lackingOwner, &users, &logged, &online, &devices)
 	if err != nil {
 		w.WriteHeader(503)

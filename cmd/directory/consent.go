@@ -135,7 +135,7 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
  password_ready=p.opted,screen_locked=$8,
  service_fp=CASE WHEN p.opted THEN $5 END,lock_logon=$6,lock_instance=$7,
  lock_until=CASE WHEN $8 AND p.opted AND p.same_panel AND ready_until>now() THEN lock_until END,
- client_revision=$4,last_seen=now(),control_capable=$2,ready_until=now()+interval '20 seconds',
+ client_revision=$4,last_seen=now(),disconnected=false,control_capable=$2,ready_until=now()+interval '20 seconds',
  decision=CASE WHEN decision IN ('pending','confirming','approved') AND
  (ready_until<=now() OR decision_until<=now() OR
     (password_session AND NOT p.opted) OR
@@ -185,7 +185,7 @@ func deviceReply(w http.ResponseWriter, org, id, state string, control bool) {
 }
 
 func (d directory) unavailable(w http.ResponseWriter, r *http.Request) {
-	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,lock_until=NULL,service_fp=NULL,password_ready=false,last_seen=NULL,pin_hash=NULL,
+	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET ready_until=NULL,lock_until=NULL,service_fp=NULL,password_ready=false,disconnected=true,pin_hash=NULL,
  decision=CASE WHEN decision IN ('pending','confirming','approved') THEN 'cancelled' ELSE decision END
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw))
 	if internal(w, err) {

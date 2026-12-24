@@ -442,7 +442,7 @@ const en = {
   "Demande en cours": "Request pending",
   "Accord uniquement": "Approval only",
   "Indisponible": "Unavailable",
-  "Fin de validité": "Expires",
+  "Enrôlement valable jusqu’au": "Enrollment expires",
   "Dernières interventions": "Recent sessions",
   "Modifier la fiche": "Edit details",
   "Test d’accord": "Test consent",

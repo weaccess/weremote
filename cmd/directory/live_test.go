@@ -142,6 +142,11 @@ func TestInventorySession(t *testing.T) {
 		const lyon = `["alpha","Lyon","Accueil"]`
 		const lille = `["alpha","Lille","Support"]`
 		check("INSERT INTO devices(tenant,id,fingerprint,hostname,site,team,expires) VALUES ('alpha','1','fp','PC','Lyon','Accueil',now()+interval '1 day')", lyon)
+		// Presence-only clients have no ready_until transition to trigger a refresh.
+		check("UPDATE devices SET last_seen=now()", lyon)
+		check("UPDATE devices SET disconnected=true", lyon)
+		check("UPDATE devices SET disconnected=true")
+		check("UPDATE devices SET last_seen=now(),disconnected=false", lyon)
 		const heartbeat = "UPDATE devices SET last_seen=now(),ready_until=now()+interval '20 seconds'"
 		check(heartbeat, lyon)
 		check(heartbeat)

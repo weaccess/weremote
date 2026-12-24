@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 CREATE INDEX IF NOT EXISTS devices_tenant_hostname ON devices(tenant,hostname);
 
+-- A graceful disconnect ends the Windows presence lease immediately, while
+-- last_seen remains the timestamp of the last authenticated heartbeat.
+ALTER TABLE devices
+  ADD COLUMN IF NOT EXISTS disconnected boolean NOT NULL DEFAULT false;
+
 -- One current decision per device. Existing CLI-only profiles stay offline
 -- for consent until a user explicitly opens the Windows dialog.
 ALTER TABLE devices
@@ -309,13 +314,13 @@ BEGIN
         OLD.client_revision,OLD.control_capable,OLD.password_ready,OLD.screen_locked,OLD.service_fp IS NOT NULL,
         OLD.lock_phase,OLD.request_id,OLD.decision,OLD.android_key,
         coalesce(OLD.lock_until>now(),false),coalesce(OLD.ready_until>now(),false),
-        coalesce(OLD.last_seen>now()-interval '45 seconds',false))
+        coalesce(NOT OLD.disconnected AND OLD.last_seen>now()-interval '45 seconds',false))
     IS NOT DISTINCT FROM
     ROW(NEW.tenant,NEW.site,NEW.team,NEW.locked_access,NEW.alias,NEW.favorite,NEW.revoked,NEW.expires,
         NEW.client_revision,NEW.control_capable,NEW.password_ready,NEW.screen_locked,NEW.service_fp IS NOT NULL,
         NEW.lock_phase,NEW.request_id,NEW.decision,NEW.android_key,
         coalesce(NEW.lock_until>now(),false),coalesce(NEW.ready_until>now(),false),
-        coalesce(NEW.last_seen>now()-interval '45 seconds',false))
+        coalesce(NOT NEW.disconnected AND NEW.last_seen>now()-interval '45 seconds',false))
   THEN RETURN NULL;
   END IF;
   -- A move must also remove the device from its previous site or group.

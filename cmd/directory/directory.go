@@ -124,7 +124,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
       WHEN android THEN CASE WHEN ready_until>now() THEN 'online' ELSE 'offline' END
-      WHEN last_seen > now()-interval '45 seconds' THEN 'online'
+      WHEN NOT disconnected AND last_seen > now()-interval '45 seconds' THEN 'online'
       ELSE 'offline' END, last_seen,expires,
  coalesce(ready_until>now() AND (NOT android OR android_key IS NOT NULL)
     AND (NOT screen_locked OR ($5 AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
@@ -422,7 +422,7 @@ func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d directory) presence(w http.ResponseWriter, r *http.Request) {
-	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET last_seen=now(),client_revision=$2
+	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET last_seen=now(),disconnected=false,client_revision=$2
  WHERE fingerprint=$1 AND revoked IS NULL AND expires>now()`, digest(r.TLS.PeerCertificates[0].Raw), clientRevision(r))
 	if internal(w, err) {
 		return
