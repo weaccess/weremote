@@ -34,7 +34,7 @@ export function licensePanel(refresh){
       if(selected.size>input.maxLength+2) throw Error();
       const token=(await selected.text()).trim();
       if(request!==generation || !panel.open || input.disabled) return;
-      if(token.length>input.maxLength || !/^wr1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw Error();
+      if(token.length>input.maxLength || !/^wr[12]\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw Error();
       input.value=token;
       result.textContent=t('Fichier chargé. Vérifiez le jeton avant de confirmer.');
     }catch{
@@ -58,7 +58,10 @@ export function licensePanel(refresh){
       });
       if(request!==generation || !panel.open) return;
       if(res.ok) form.reset();
-      result.textContent=t(res.ok?'Licence activée.':res.status===409?'Utilisez une révision plus récente.':
+      const limit=res.headers.get('X-WeRemote-Limit');
+      result.textContent=t(limit==='quota_users'?'Licence refusée. Le nombre d’utilisateurs dépasse le plafond proposé.':
+        limit==='quota_devices'?'Licence refusée. Le nombre d’appareils dépasse le plafond proposé.':
+        res.ok?'Licence activée.':res.status===409?'Utilisez une révision plus récente.':
         res.status===400?'Licence refusée. Vérifiez la signature, le domaine, l’organisation et la date.':
         [401,403].includes(res.status)?'Action refusée. Reconnectez-vous avec un code temporaire.':'Service indisponible.');
       await refresh();
@@ -70,7 +73,7 @@ export function licensePanel(refresh){
     reset(){
       this.close();
       $('licenseButton').hidden=add.hidden=setup.hidden=form.hidden=true;
-      for(const id of ['licenseState','licenseTenant','licenseTotal','licenseMine','licenseExpires','licenseReason','licensePerUser','licenseRevision','totalRemaining','myRemaining']) $(id).textContent='';
+      for(const id of ['licenseState','licenseTenant','licenseTotal','licenseMine','licenseExpires','licenseReason','licensePerUser','licenseRevision','userUsage','deviceUsage','totalRemaining','myRemaining']) $(id).textContent='';
     },
     show(usage,account,tenant){
       $('licenseButton').hidden=!usage;
@@ -80,8 +83,11 @@ export function licensePanel(refresh){
       if(add.hidden) this.close();
       if(!usage) return;
       $('freeLimits').hidden=usage.status!=='default';
-      $('deviceUsageRow').hidden=!usage.deviceLimit;
-      $('deviceUsage').textContent=usage.deviceLimit?usage.devices+' / '+usage.deviceLimit:'';
+      for(const key of ['user','device']){
+        const admin=account.role==='admin';
+        $(key+'UsageRow').hidden=!admin;
+        $(key+'Usage').textContent=admin?usage[key+'s']+' / '+(usage[key+'Limit']||t('Sans limite')):'';
+      }
       const total=usage.used+' / '+usage.limit;
       for(const [id,n,max] of [['total',usage.used,usage.limit],['my',usage.mine,usage.perUser]]){
         const free=Math.max(0,max-n);

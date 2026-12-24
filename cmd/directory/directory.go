@@ -163,6 +163,9 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		user := current(r)
 		capacity := d.pilot.seats.status(d.limits, user)
 		capacity.Devices = registered
+		if user.Role == "admin" && internal(w, d.db.QueryRowContext(r.Context(), countUsers, tenant).Scan(&capacity.Users)) {
+			return
+		}
 		reply(w, map[string]any{
 			"capacity": capacity, "tenant": tenant,
 			"devices": devices, "android": android, "windows": windowsBuild,
@@ -279,7 +282,7 @@ func (d directory) admin() http.Handler {
 		if internal(w, err) {
 			return
 		}
-		if !d.deviceSlot(w, r, tx, current(r)) {
+		if !d.inviteDeviceSlot(w, r, tx, tenant) {
 			return
 		}
 		_, err = tx.ExecContext(ctx, "DELETE FROM invitations WHERE tenant=$1 AND expires<=now()", tenant)

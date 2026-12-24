@@ -9,7 +9,7 @@ export function settingsPage(account,refresh){
   const page=$('settingsPage'),tabs=[...$('settingsTabs').querySelectorAll('[role=tab]')];
   const networks=networkAccess(),licenses=licensePanel(refresh);
   const available=()=>tabs.filter(b=>!b.hidden);
-  let current,last,teamEnabled=false;
+  let current,last,teamEnabled=false,userLimitReached=false;
   function leave(){
     if(current===$('users')) account.clearTeam();
     if(current===$('networkAccess')) networks.reset();
@@ -29,6 +29,8 @@ export function settingsPage(account,refresh){
   function actions(){
     $('inviteUser').hidden=current!==$('users') || !teamEnabled;
     $('memberLimit').hidden=teamEnabled;
+    $('userQuota').hidden=!userLimitReached;
+    if(userLimitReached) $('inviteUser').disabled=true;
   }
   function open(tab){
     if(!tab || tab.hidden) return;
@@ -69,6 +71,7 @@ export function settingsPage(account,refresh){
     show(data){
       const user=data.account;
       teamEnabled=data.capacity?.status==='licensed';
+      userLimitReached=teamEnabled && !!data.capacity.userLimit && data.capacity.users>=data.capacity.userLimit;
       networks.show(user);
       licenses.show(data.capacity,user,data.tenant);
       $('users').hidden=!user.owner;

@@ -102,7 +102,7 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 			defer func() { <-a.deliveries }()
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
-			status := d.deliver(ctx, nil, l, english)
+			status := d.deliver(ctx, nil, nil, l, english)
 			if l.Purpose == "create" && status == 429 {
 				log.Print("signup link=rate_limited")
 			} else if status >= 500 {
@@ -112,7 +112,7 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 		w.WriteHeader(204)
 		return
 	}
-	status := d.deliver(r.Context(), r, l, english)
+	status := d.deliver(r.Context(), r, w.Header(), l, english)
 	if l.Purpose == "create" && status == 204 {
 		d.audit(current(r).ID, "organization_invite", peerIP(r))
 	} else if l.Purpose == "invite" || l.Purpose == "create" {
@@ -125,7 +125,7 @@ func (d directory) issueLink(w http.ResponseWriter, r *http.Request, l emailLink
 	w.WriteHeader(status)
 }
 
-func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, english bool) int {
+func (d directory) deliver(ctx context.Context, r *http.Request, header http.Header, l emailLink, english bool) int {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 503
@@ -141,7 +141,12 @@ func (d directory) deliver(ctx context.Context, r *http.Request, l emailLink, en
 		if authorizeTx(tx, r, l.Tenant) != nil {
 			return 401
 		}
-		if d.teamInTransaction(tx, l.Tenant) != nil {
+		if err := d.teamInTransaction(tx, l.Tenant); err != nil {
+			if errors.Is(err, errUserLimit) {
+				header.Set("X-WeRemote-Limit", "quota_users")
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return 503
+			}
 			return 409
 		}
 	}

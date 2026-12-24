@@ -356,6 +356,7 @@
    </select>
   </div>
   <p id="memberLimit" class="note" hidden>Seul le propriétaire peut se connecter. Activez une licence pour inviter ou réactiver des utilisateurs.</p>
+  <p id="userQuota" class="note" role="status" hidden>Limite d’utilisateurs atteinte. Désactivez un compte inutilisé ou augmentez le plafond de la licence.</p>
   <p id="memberStatus" role="status"></p>
   <div class="memberGrid">
    <div class="urow ulabel"><span>Utilisateur</span><span>Rôle</span><span class="userScope">Site et groupe</span><span class="mfa">Double authentification</span><span>Statut</span></div>
@@ -419,6 +420,7 @@
     <div class="spread attribute"><span>Révision</span><strong id="licenseRevision"></strong></div>
     <div class="spread attribute"><span>Valable jusqu’au</span><strong id="licenseExpires"></strong></div>
     <div class="spread attribute"><span>Sessions par utilisateur</span><strong id="licensePerUser"></strong></div>
+    <div class="spread attribute" id="userUsageRow" hidden><span>Utilisateurs enregistrés</span><strong id="userUsage"></strong></div>
     <div class="spread attribute" id="deviceUsageRow" hidden><span>Appareils enregistrés</span><strong id="deviceUsage"></strong></div>
     <button class="btn primary wide" id="activateLicense" aria-haspopup="dialog" hidden><span data-i="plus"></span>Ajouter une licence</button>
    </div>

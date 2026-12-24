@@ -40,4 +40,18 @@ func TestIssuerKeySafety(t *testing.T) {
 	if err := run(append(issue, "2099-12-31")); err != nil {
 		t.Fatal(err)
 	}
+
+	for _, flag := range []string{"-users", "-devices"} {
+		for _, bad := range []string{"", "0", "-1", "1.5", "2147483648"} {
+			if err := run(append(issue, "2099-12-31", flag, bad)); err == nil {
+				t.Fatalf("accepted %s %q", flag, bad)
+			}
+		}
+		if err := run(append(issue, "2099-12-31", flag, "1")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(append(issue, "2099-12-31", "-users", "5", "-devices", "100")); err != nil {
+		t.Fatal(err)
+	}
 }
