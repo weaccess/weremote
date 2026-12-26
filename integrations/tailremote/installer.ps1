@@ -29,10 +29,13 @@ Get-FileHash $Client,$msi
 if (!$TestInstallation) { return }
 if (Get-Service WeRemoteLock -ErrorAction SilentlyContinue) { throw 'Use an isolated test machine' }
 function Invoke-MsiTest($action, $package = $msi) {
-    $log = "$dir\msi-$action.log"
+    $package = (Resolve-Path -LiteralPath $package).Path
+    Write-Host "MSI $action $package"
+    $log = "$dir\msi-$action-$([IO.Path]::GetFileNameWithoutExtension($package)).log"
     $process = Start-Process msiexec.exe -ArgumentList "/$action `"$package`" /qn /norestart /L*v `"$log`"" -Wait -PassThru
     if ($process.ExitCode) {
-        Select-String -Path $log -Pattern 'Return value 3' -Context 6,1
+        Select-String -Path $log -Pattern 'Return value 3' -Context 6,1 | Out-Host
+        Get-Content -Path $log -Tail 10 | Out-Host
         throw "MSI $action failed ($($process.ExitCode))"
     }
 }
@@ -42,12 +45,14 @@ $shortcuts = @(
 )
 # On the disposable CI runner, exercise the actual upgrade from the previous
 # console package as well as validating the executable used by the service.
-$web = Join-Path $PSScriptRoot '../../cmd/directory/web'
+$web = (Resolve-Path (Join-Path $PSScriptRoot '../../cmd/directory/web')).Path
 $previous = Get-Content -Raw (Join-Path $web 'windows.json') | ConvertFrom-Json
 $oldMsi = Join-Path $web 'WeRemote-x64.msi'
 if ($env:GITHUB_ACTIONS -eq 'true' -and [version]$previous.packageVersion -lt [version]"2.4.$Build") {
     if ((Get-FileHash $oldMsi).Hash -ne $previous.installerSha256) { throw 'Incorrect previous installer' }
-    Invoke-MsiTest i $oldMsi
+    $baseline = Join-Path $dir 'previous.msi'
+    Copy-Item -LiteralPath $oldMsi -Destination $baseline
+    Invoke-MsiTest i $baseline
     if ((Get-Service WeRemoteLock).Status -ne 'Running') { throw 'Previous installer failed' }
 }
 Invoke-MsiTest i
