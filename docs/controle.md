@@ -29,7 +29,7 @@ Si le tunnel 28788 est déjà actif, ajouter uniquement la redirection 28789 dan
 
 ## Poste Windows
 
-1. Dans la [console](console.md), ouvrir **Déploiement**, puis télécharger **TailRemote.exe**. Quitter les deux anciennes icônes de notification si elles sont encore présentes. Conserver l’exécutable dans un dossier réservé au profil Windows.
+1. Dans la [console](console.md), ouvrir **Déploiement**, puis télécharger **WeRemote.exe**. Quitter les deux anciennes icônes de notification si elles sont encore présentes. Conserver l’exécutable dans un dossier réservé au profil Windows.
 2. Depuis le même profil Windows, lancer le nouvel exécutable. Conserver l’identité existante. Activer l’interrupteur **WeRemote** si nécessaire. Attendre **Prêt** et vérifier l’organisation. Un nouveau poste doit d’abord [s’inscrire](consentement.md).
 3. Dans Chrome ou Edge, actualiser la console (HTTPS ou [tunnel local](http://localhost:28788/)) avec Ctrl+F5. Vérifier l’organisation et le poste, choisir **Qualité vidéo** puis **Se connecter** ou **Code unique**. Si seul **Test d’accord** apparaît, vérifier la disponibilité et la mise à jour des deux côtés.
 4. Sur Windows, vérifier qui demande la prise en main. **Partager** donne accès à tous les écrans, au clavier et à la souris. Si besoin, cocher séparément **Partager le son du PC** et **Partager le presse-papiers (texte)** avant de cliquer. Les deux options sont désactivées par défaut. Refuser toute demande inattendue.
@@ -50,7 +50,7 @@ Ce mode facultatif s’adresse aux postes dont le propriétaire autorise à l’
 
 Seul le poste inscrit peut configurer ce mode via son certificat client. Le contrôleur traite le mot de passe à travers les canaux protégés (HTTPS mutuel pour le poste et HTTPS ou tunnel SSH pour la console). PostgreSQL conserve une empreinte bcrypt de coût 12 et un identifiant de configuration. Le profil Windows conserve cet identifiant et vérifie sa concordance avant de partager. Une fois la disponibilité activée avec ce mot de passe, le programme la rétablit à la prochaine ouverture. L’interrupteur désactivé suspend cette reprise. Le mot de passe reste configuré jusqu’à sa suppression ou son remplacement. Le contrôleur espace les tentatives de cinq secondes par poste. Une révocation efface la configuration côté contrôleur.
 
-Cocher **Lancer au démarrage** pour ouvrir TailRemote à la connexion de l’utilisateur Windows, ou le relancer manuellement avec le même compte. En mode code unique seul, réactiver la disponibilité manuellement. Cette version fonctionne dans une session Windows interactive. Elle ne permet pas de se connecter avant l’ouverture de session Windows.
+Cocher **Lancer au démarrage** pour ouvrir WeRemote à la connexion de l’utilisateur Windows, ou le relancer manuellement avec le même compte. Le dernier choix de disponibilité est conservé même sans mot de passe permanent. Chaque nouvelle prise en main par code exige toujours un accord sur le poste. Cette version fonctionne dans une session Windows interactive. Elle ne permet pas de se connecter avant l’ouverture de session Windows.
 
 ## Qualité et commandes du lecteur
 

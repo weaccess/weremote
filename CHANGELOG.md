@@ -2,6 +2,12 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.4.45
+
+- WeRemote retrouve à la réouverture le dernier état de l’interrupteur, y compris en mode avec accord local. Si aucun choix n’était enregistré, activer la disponibilité une première fois. Les demandes par code nécessitent toujours votre accord.
+- Si le réseau tarde au démarrage, le client réessaie automatiquement. Un arrêt volontaire reste mémorisé.
+- Le client portable et celui du MSI s’appellent désormais `WeRemote.exe`. Après une mise à niveau du MSI, ouvrir une fois le raccourci WeRemote avec le même profil Windows pour reprendre le lancement automatique s’il était activé.
+
 ## windows-v2.4.41
 
 - Les nouvelles inscriptions Windows et le service de déverrouillage utilisent une identité sans échéance programmée. Mettre à jour le contrôleur pour lever la limite annuelle de l’annuaire.

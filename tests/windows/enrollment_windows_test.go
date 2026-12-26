@@ -178,6 +178,19 @@ func TestNativeEnrollment(t *testing.T) {
 			case r.URL.Path == "/v1/password" && gui == "remove" && len(body) == 0:
 				gui = "waiting"
 			case r.URL.Path == "/v1/availability":
+				if r.Header.Get("X-WeRemote-Grant") != "" {
+					t.Error("passwordless availability sent a password grant")
+				}
+				if gui == "reopen" {
+					gui = "retry"
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				if gui == "retry" {
+					gui = "attended"
+				} else if gui == "closed" {
+					t.Error("explicit stop was not kept across restart")
+				}
 				if gui == "waiting" {
 					gui = "ready"
 				} else if gui == "ready" {
@@ -197,6 +210,8 @@ func TestNativeEnrollment(t *testing.T) {
 			case r.URL.Path == "/v1/decline" && gui == "approved" && idOK:
 				gui = "withdrawn"
 			case r.URL.Path == "/v1/unavailable" && gui == "withdrawn":
+				gui = "reopen"
+			case r.URL.Path == "/v1/unavailable" && gui == "attended":
 				gui = "closed"
 			default:
 				w.WriteHeader(409)
@@ -248,9 +263,18 @@ func TestNativeEnrollment(t *testing.T) {
 	device = nil
 	gui = "configure"
 	mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	// Match the standalone file shipped by the directory and the MSI.
+	portable := filepath.Join(t.TempDir(), "WeRemote.exe")
+	program, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(portable, program, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "python", "dialog.py", exe, authority, proofFile, requestID).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "python", "dialog.py", portable, authority, proofFile, requestID).CombinedOutput(); err != nil {
 		t.Fatalf("Windows dialog: %v %s", err, out)
 	}
 	run(true, "forget")

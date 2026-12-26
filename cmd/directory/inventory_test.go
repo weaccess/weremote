@@ -16,7 +16,7 @@ func TestWindowsDistribution(t *testing.T) {
 	if err := json.Unmarshal(windowsBuild, &build); err != nil {
 		t.Fatal(err)
 	}
-	exe, err := assets.ReadFile("web/TailRemote.exe")
+	exe, err := assets.ReadFile("web/WeRemote.exe")
 	if err != nil {
 		t.Fatal(err)
 	}

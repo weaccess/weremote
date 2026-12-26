@@ -51,10 +51,11 @@ def notes(tag, run_id, revision=None):
     else:
         if not re.fullmatch("[0-9a-f]{40}", revision or ""):
             raise ValueError("Invalid Windows revision")
-        intro = f"""**Préversion Windows x64 non signée.** L’EXE et le MSI ne portent pas de signature Authenticode. Windows peut afficher un avertissement. Vérifiez le fichier choisi avec `Get-FileHash -Algorithm SHA256` et comparez le résultat à `SHA256SUMS`.
+        intro = f"""**Préversion Windows x64 non signée.** L’EXE et le MSI ne portent pas de signature Authenticode. Windows peut afficher un avertissement. Vérifiez le fichier choisi avec `Get-FileHash -Algorithm SHA256` et comparez le résultat à `WeRemote-SHA256SUMS`.
 
-- **TailRemote.exe** est le client WeRemote portable.
+- **WeRemote.exe** est le client portable.
 - **WeRemote-x64.msi** installe le client et le service Windows. Le déverrouillage à distance est désactivé par défaut.
+- Les anciens synchroniseurs utilisent encore `TailRemote.exe` et `SHA256SUMS`. Les deux EXE sont identiques.
 
 [Guide Windows]({REPO}/blob/{tag}/docs/windows-service.md) · [Sources du client et licence AGPL-3.0](https://github.com/weaccess/tailremote/tree/{revision}) · [Licences des dépendances]({REPO}/blob/{tag}/cmd/directory/web/THIRD_PARTY_LICENSES.md)"""
     return f"{intro}\n\n## Nouveautés\n\n{body}\n\n[Compilation et essais]({REPO}/actions/runs/{run_id})\n"

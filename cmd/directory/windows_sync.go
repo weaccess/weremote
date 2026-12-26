@@ -90,7 +90,7 @@ func syncWindows(folder string, fetch func(string, int64) ([]byte, error)) (stri
 		}
 	}
 	base := windowsDownloads + m.PackageVersion + "/"
-	sums, err := fetch(base+"SHA256SUMS", 512)
+	sums, err := fetch(base+"WeRemote-SHA256SUMS", 512)
 	if err != nil {
 		return "", err
 	}

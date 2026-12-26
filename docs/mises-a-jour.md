@@ -7,7 +7,9 @@ Pour chaque version, ajouter au [journal des modifications](../CHANGELOG.md) une
 - Android conserve la [publication signée](signature-android.md). Seuls les APK stables entrent dans le circuit de mise à jour de la console.
 - Windows utilise le numéro du MSI. La compilation seule ne déclenche pas la publication. Importer l’artefact avec `integrations/tailremote/package_console.py` et intégrer les fichiers et le manifeste dans `main` pendant les sept jours de conservation de l’artefact. Le workflow **Publish Windows preview** peut aussi être lancé manuellement depuis `main`.
 - Avant publication, le workflow vérifie l’exécution Windows, l’archive de compilation, la révision des sources, les empreintes et l’identité des deux fichiers de la console. Une différence bloque la publication. Un numéro déjà publié ne peut pas être remplacé.
-- Le tag `windows-vX.Y.N` reste en préversion. Les fichiers `TailRemote.exe` et `WeRemote-x64.msi` ne sont pas signés. L’empreinte SHA-256 permet de comparer un téléchargement, sans certifier l’identité de l’éditeur. Le générateur de licences n’est pas publié avec les clients.
+- Le tag `windows-vX.Y.N` reste en préversion. Les fichiers `WeRemote.exe` et `WeRemote-x64.msi` ne sont pas signés. L’empreinte SHA-256 permet de comparer un téléchargement, sans certifier l’identité de l’éditeur. Le générateur de licences n’est pas publié avec les clients.
+
+À partir du MSI 2.4.45, le client installé et le fichier fourni par la console à jour se nomment `WeRemote.exe`. Sur GitHub, `TailRemote.exe` et `SHA256SUMS` restent disponibles pour les anciens synchroniseurs. Les deux EXE ont le même contenu. Une ancienne console conserve le nom de téléchargement historique jusqu’au prochain déploiement. Le MSI installe toujours le nouveau nom.
 
 ## Synchronisation des clients
 
@@ -47,7 +49,7 @@ git pull --ff-only
 
 Le premier contrôle précède l’ajout de `DIRECTORY_WINDOWS_AUTO=preview` à `.env.directory`. En cas d’échec avant activation, vérifier la sortie de la commande et réessayer. Les démarrages suivants utilisent `./directory.sh start`. Aucun jeton GitHub, port entrant ou paramètre Android n’est nécessaire.
 
-Le service isolé `sync` vérifie toutes les 15 minutes le [manifeste de la branche protégée main](https://github.com/weaccess/weremote/blob/main/cmd/directory/web/windows.json). Il récupère les deux fichiers de la publication `windows-v<packageVersion>` et compare leurs empreintes au manifeste et à `SHA256SUMS`. La révision incluse dans l’EXE et le numéro du MSI sont également contrôlés. Une version antérieure ou un changement de fichiers sous le même numéro est refusé. Cette vérification repose sur la sécurité du dépôt GitHub et de HTTPS. Elle ne fournit pas de signature Authenticode.
+Le service isolé `sync` vérifie toutes les 15 minutes le [manifeste de la branche protégée main](https://github.com/weaccess/weremote/blob/main/cmd/directory/web/windows.json). Il récupère les deux fichiers de la publication `windows-v<packageVersion>` et compare leurs empreintes au manifeste et à `WeRemote-SHA256SUMS`. La révision incluse dans l’EXE et le numéro du MSI sont également contrôlés. Une version antérieure ou un changement de fichiers sous le même numéro est refusé. Cette vérification repose sur la sécurité du dépôt GitHub et de HTTPS. Elle ne fournit pas de signature Authenticode.
 
 Autoriser les sorties HTTPS vers `raw.githubusercontent.com`, `github.com`, `release-assets.githubusercontent.com` et `objects.githubusercontent.com`. Le service ne reçoit aucun secret de la console. L’EXE et le MSI sont publiés ensemble dans un volume persistant, monté en lecture seule par le contrôleur. La console les recharge sous 15 secondes, sans redémarrage. Vérifier la version dans **Déploiement → Windows**. Les postes déjà installés restent inchangés.
 
@@ -69,9 +71,9 @@ Cette déclaration est informative. Elle ne prouve ni l’intégrité du fichier
 
 ### Remplacer le client portable
 
-1. Depuis le poste Windows, télécharger **TailRemote.exe** dans **Déploiement → Windows**. La console vérifie le SHA-256 du téléchargement. Pour un transfert séparé, comparer aussi le résultat de `Get-FileHash .\TailRemote.exe -Algorithm SHA256` à l’empreinte affichée sous **Empreintes et mise à jour**. Le pilote reste non signé.
+1. Depuis le poste Windows, télécharger **WeRemote.exe** dans **Déploiement → Windows**. La console vérifie le SHA-256 du téléchargement. Pour un transfert séparé, comparer aussi le résultat de `Get-FileHash .\WeRemote.exe -Algorithm SHA256` à l’empreinte affichée sous **Empreintes et mise à jour**. Le pilote reste non signé.
 2. Prévoir un accès local. Terminer l’intervention et quitter WeRemote par son icône de notification. Fermer la fenêtre seule peut laisser le programme actif.
-3. Conserver une copie de la version précédente. Remplacer le fichier au même emplacement et sous le même nom, puis le relancer avec le même profil Windows. Le certificat, l’autorisation par mot de passe et la préférence de démarrage sont conservés.
+3. Conserver une copie de la version précédente. Quitter le client portable avant de remplacer le fichier. Si son nom change, décocher **Lancer au démarrage** sur l’ancienne copie avant de quitter, puis recocher la case sur la nouvelle si souhaité. Utiliser le même profil Windows pour conserver le certificat et l’autorisation par mot de passe.
 4. Si nécessaire, réactiver la disponibilité. Vérifier la révision dans la fiche après la prochaine présence. Si le nouveau client ne se connecte pas, le quitter et remettre la copie précédente.
 
 ### Installer le MSI et préparer la signature
@@ -94,12 +96,12 @@ $empreinteCertificat = (Read-Host 'Empreinte du certificat choisi').Replace(' ',
 $numeroPublication = [int](Read-Host 'Nouveau numéro de build MSI, supérieur au dernier distribué')
 $web = '.\cmd\directory\web'
 $manifest = Get-Content "$web\windows.json" -Raw | ConvertFrom-Json
-if ((Get-FileHash "$web\TailRemote.exe" -Algorithm SHA256).Hash -ne $manifest.sha256) {
+if ((Get-FileHash "$web\WeRemote.exe" -Algorithm SHA256).Hash -ne $manifest.sha256) {
     throw 'Empreinte du client incorrecte'
 }
 $sortie = New-Item -ItemType Directory -Path ".\release-$numeroPublication" -ErrorAction Stop
-Copy-Item "$web\TailRemote.exe" -Destination $sortie.FullName
-.\integrations\tailremote\installer.ps1 -Client "$sortie\TailRemote.exe" -OutputDirectory $sortie.FullName -Build $numeroPublication -SignThumbprint $empreinteCertificat
+Copy-Item "$web\WeRemote.exe" -Destination $sortie.FullName
+.\integrations\tailremote\installer.ps1 -Client "$sortie\WeRemote.exe" -OutputDirectory $sortie.FullName -Build $numeroPublication -SignThumbprint $empreinteCertificat
 Get-ChildItem $sortie.FullName -File -Include *.exe,*.msi -Recurse |
     Get-AuthenticodeSignature | Format-Table Path, Status, SignerCertificate, TimeStamperCertificate
 ```

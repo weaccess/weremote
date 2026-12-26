@@ -45,7 +45,7 @@ func windowsFiles(p windowsPair) map[string][]byte {
 	base := windowsDownloads + m.PackageVersion + "/"
 	return map[string][]byte{
 		windowsIndex: index, base + windowsEXE: p.EXE, base + windowsMSI: p.MSI,
-		base + "SHA256SUMS": []byte(m.SHA256 + "  " + windowsEXE + "\n" + m.InstallerSHA256 + "  " + windowsMSI + "\n"),
+		base + "WeRemote-SHA256SUMS": []byte(m.SHA256 + "  " + windowsEXE + "\n" + m.InstallerSHA256 + "  " + windowsMSI + "\n"),
 	}
 }
 
@@ -100,7 +100,7 @@ func TestWindowsSyncAndReload(t *testing.T) {
 	}
 	newer := nextWindows(installed)
 	base := windowsDownloads + newer.Manifest.PackageVersion + "/"
-	for _, name := range []string{"SHA256SUMS", windowsEXE, windowsMSI} {
+	for _, name := range []string{"WeRemote-SHA256SUMS", windowsEXE, windowsMSI} {
 		files = windowsFiles(newer)
 		delete(files, base+name)
 		sync(false)

@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - cmd/directory/web/windows.json
-      - cmd/directory/web/TailRemote.exe
+      - cmd/directory/web/WeRemote.exe
       - cmd/directory/web/WeRemote-x64.msi
 
 permissions:

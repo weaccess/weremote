@@ -19,7 +19,7 @@ WeRemote permet de gérer un parc de PC Windows x64 et de prendre la main depuis
 
 [Versions sur GitHub](https://github.com/weaccess/weremote/releases) · [Historique des clients](CHANGELOG.md)
 
-Le client Windows x64 est proposé en **préversion non signée**. Le fichier `TailRemote.exe` est portable et `WeRemote-x64.msi` installe le service Windows. Vérifier les empreintes avec `SHA256SUMS`. Les APK Android sont signés.
+Le client Windows x64 est proposé en **préversion non signée**. Le fichier `WeRemote.exe` est portable et `WeRemote-x64.msi` installe le service Windows. Vérifier les empreintes avec `WeRemote-SHA256SUMS`. Les APK Android sont signés.
 
 Un seul service Docker [`sync`](docs/mises-a-jour.md#synchronisation-des-clients) actualise les téléchargements Android et Windows activés. Utiliser `./directory.sh sync-status` pour voir les deux versions.
 
