@@ -43,14 +43,18 @@ def verify(data, manifest, run):
     version = "2.4." + str(run["run_number"])
     if manifest["packageVersion"] != version or b"ProductVersion" + version.encode() + b"UpgradeCode" not in msi:
         raise ValueError("Unexpected MSI version")
-    files = {"TailRemote.exe": exe, "WeRemote-x64.msi": msi}
+    files = {"WeRemote.exe": exe, "WeRemote-x64.msi": msi}
     sums = ""
-    for name, key in [("TailRemote.exe", "sha256"), ("WeRemote-x64.msi", "installerSha256")]:
+    for name, key in [("WeRemote.exe", "sha256"), ("WeRemote-x64.msi", "installerSha256")]:
         digest = sha256(files[name]).hexdigest()
         if digest != manifest[key] or files[name] != (WEB / name).read_bytes():
             raise ValueError("Refusing to publish files different from the console")
         sums += f"{digest}  {name}\n"
-    files["SHA256SUMS"] = sums.encode()
+    files["WeRemote-SHA256SUMS"] = sums.encode()
+    # Pre-rename synchronizers require these exact names and a two-line
+    # manifest. The compatibility download must be the same verified bytes.
+    files["TailRemote.exe"] = files["WeRemote.exe"]
+    files["SHA256SUMS"] = sums.replace("WeRemote.exe", "TailRemote.exe").encode()
     return version, files
 
 

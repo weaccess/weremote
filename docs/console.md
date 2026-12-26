@@ -69,7 +69,7 @@ L’onglet **Windows** propose [WeRemote-x64.msi avec service Windows](windows-s
 
 **Déploiement → Windows** et **Ajouter un poste** permettent de récupérer le même exécutable autonome Windows x64, compilé depuis la branche `weremote`. Il ne contient aucun secret d’inscription. La console affiche et vérifie son SHA-256 avant téléchargement. Ce pilote n’est pas signé Authenticode. Vérifier la provenance du fichier avant de l’exécuter et respecter les politiques de sécurité du poste.
 
-Quitter les anciennes instances par le menu de chaque icône avant de lancer le nouveau fichier. Le bouton **×** masque la fenêtre pendant un partage. Le menu de l’icône unique permet de rouvrir le panneau, d’arrêter le partage ou de quitter. Une sortie complète met le poste hors ligne jusqu’au lancement suivant. Le profil Windows conserve la clé d’inscription et l’identifiant du mot de passe autorisé. Le client ne démarre aucun service local Tailscale ou LAN/VPN.
+Quitter les anciennes instances par le menu de chaque icône avant de lancer le nouveau fichier. Le bouton **×** masque la fenêtre pendant un partage. Le menu de l’icône unique permet de rouvrir le panneau, d’arrêter le partage ou de quitter. Une sortie complète met le poste hors ligne. À la réouverture, WeRemote reprend le dernier état de l’interrupteur, avec ou sans mot de passe permanent. Sur un ancien profil sans choix enregistré, activer la disponibilité une première fois. Le profil Windows conserve la clé d’inscription et l’identifiant du mot de passe autorisé. Le client ne démarre aucun service local Tailscale ou LAN/VPN.
 
 **Lancer au démarrage** ouvre ce fichier à la prochaine ouverture de session de l’utilisateur. Placer l’exécutable dans un dossier stable avant de cocher la case. La décocher avant de déplacer le fichier. **Déverr. à distance** reste grisé dans le client portable, qui ne dispose pas du service Windows requis.
 
@@ -84,4 +84,4 @@ python3 integrations/tailremote/package_console.py "$ARTIFACT_ZIP" "$ARTIFACT_DI
 make test
 ```
 
-Le script vérifie l’empreinte de l’artefact, la source, la révision épinglée, le ZIP interne et la licence. Versionner ensemble `TailRemote.exe`, `WeRemote-x64.msi`, `windows.json` et les notices dans `cmd/directory/web`. Le serveur intègre ces fichiers à la compilation pour les déploiements sur site sans accès à GitHub. Les deux paquets sont servis par la console authentifiée, jamais par le port public des agents.
+Le script vérifie l’empreinte de l’artefact, la source, la révision épinglée, le ZIP interne et la licence. Versionner ensemble `WeRemote.exe`, `WeRemote-x64.msi`, `windows.json` et les notices dans `cmd/directory/web`. Le serveur intègre ces fichiers à la compilation pour les déploiements sur site sans accès à GitHub. Les deux paquets sont servis par la console authentifiée, jamais par le port public des agents.

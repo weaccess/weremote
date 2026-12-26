@@ -387,7 +387,7 @@ const en = {
   "Version portable · Sans installation": "Portable version · No installation required",
   "Empreintes et mise à jour": "Checksums and updates",
   "Inscrire un poste": "Register a computer",
-  "Télécharger TailRemote.exe": "Download TailRemote.exe",
+  "Télécharger WeRemote.exe": "Download WeRemote.exe",
   "Pour mettre à jour, terminez la session distante, quittez le client depuis son icône, remplacez le fichier au même emplacement et relancez-le. Le profil Windows conserve l’inscription.": "To update, end the remote session, quit the client from its tray icon, replace the file in the same location and restart it. Enrollment is saved in the Windows profile.",
   "Champs facultatifs. Choisissez un site et un groupe existants ou saisissez de nouveaux noms.": "All fields are optional. Select an existing site and group or enter new names.",
   "Générer le code": "Generate code",

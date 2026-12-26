@@ -18,8 +18,8 @@ class Releases(unittest.TestCase):
         android = notes.notes("android-v0.9.0", "100")
         self.assertIn("Firebase", android)
         self.assertNotIn("EXE", android)
-        pilot = notes.notes("windows-v2.4.37", "101", "b"*40)
-        for word in ("non signée", "TailRemote.exe", "WeRemote-x64.msi", "SHA256SUMS", "WR2"):
+        pilot = notes.notes("windows-v2.4.45", "101", "b"*40)
+        for word in ("non signée", "WeRemote.exe", "WeRemote-x64.msi", "WeRemote-SHA256SUMS", "interrupteur"):
             self.assertIn(word, pilot)
         self.assertNotIn("Firebase", pilot)
         with self.assertRaises(ValueError):
@@ -43,7 +43,7 @@ class Releases(unittest.TestCase):
 
         web = windows.WEB
         meta = json.loads((web / "windows.json").read_text())
-        exe = (web / "TailRemote.exe").read_bytes()
+        exe = (web / "WeRemote.exe").read_bytes()
         msi = (web / "WeRemote-x64.msi").read_bytes()
         package = archive({"TailRemote/TailRemote.exe": exe})
         info = dict(repository="https://github.com/weaccess/tailremote.git", revision=meta["revision"],
@@ -55,10 +55,12 @@ class Releases(unittest.TestCase):
         run = dict(run_number=int(version), conclusion="success", head_branch="main",
                    head_repository=dict(full_name=windows.REPOSITORY), path=".github/workflows/tailremote-windows.yml")
         version, files = windows.verify(data, meta, run)
-        self.assertEqual(set(files), {"TailRemote.exe", "WeRemote-x64.msi", "SHA256SUMS"})
+        self.assertEqual(set(files), {"TailRemote.exe", "WeRemote.exe", "WeRemote-x64.msi", "SHA256SUMS", "WeRemote-SHA256SUMS"})
         self.assertIn(version.encode(), msi)
-        for name in ("TailRemote.exe", "WeRemote-x64.msi"):
-            self.assertIn(sha256(files[name]).hexdigest(), files["SHA256SUMS"].decode())
+        self.assertEqual(files["TailRemote.exe"], files["WeRemote.exe"])
+        for name, sums in (("TailRemote.exe", "SHA256SUMS"), ("WeRemote.exe", "WeRemote-SHA256SUMS")):
+            expected = f"{meta['sha256']}  {name}\n{meta['installerSha256']}  WeRemote-x64.msi\n"
+            self.assertEqual(expected, files[sums].decode())
         for bad in (dict(conclusion="failure"),dict(head_branch="dev"),dict(run_number=9876543)):
             with self.assertRaises(ValueError):
                 windows.verify(data, meta, dict(run, **bad))

@@ -1967,11 +1967,11 @@ def check(folder, compose, env, offline):
         page.route('**/api/windows',lambda route: route.fulfill(body='invalid'),times=1)
         page.click('#deployment .download')
         page.wait_for_selector('#windowsPanel .downloadError:has-text("Version modifiée")')
-        assert page.inner_text('#deployment .download strong')=='TailRemote.exe'
+        assert page.inner_text('#deployment .download strong')=='WeRemote.exe'
         with page.expect_download() as download:
             page.click('#deployment .download')
         assert page.is_hidden('#windowsPanel .downloadError')
-        assert download.value.suggested_filename=='TailRemote.exe'
+        assert download.value.suggested_filename=='WeRemote.exe'
         binary=download.value.path().read_bytes()
         assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')==package['sha256']
         with page.expect_download() as download:

@@ -26,13 +26,13 @@ Sur Windows, arrêter l’ancienne commande `weremote online` avec Ctrl+C et qui
 Lancer le fichier téléchargé avec le même compte Windows. La fenêtre affiche directement WeRemote. La commande historique reste compatible.
 
 ```powershell
-.\TailRemote.exe --weremote
+.\WeRemote.exe --weremote
 ```
 
 - **Profil déjà inscrit** — Le serveur enregistré est affiché sous la carte WeRemote. Utiliser le même compte Windows qu’à l’inscription. Si la fenêtre affiche les champs d’inscription de façon inattendue, vérifier le profil Windows et la version du client avant toute autre action.
 - **Nouveau profil** — Dans la console d’administration de la bonne organisation, cliquer sur **Ajouter un poste**, renseigner si nécessaire l’alias, le site et le groupe, puis choisir **Générer le code**. [Copier le code d’enrôlement WR2](port-partage.md#clients-communs-au-cloud-et-aux-installations-sur-site) dans le champ **Invitation**. L’adresse **Serveur HTTPS** se remplit en lecture seule. La comparer avec celle communiquée par l’administrateur avant de cliquer sur **Inscrire ce poste** et de confirmer. Le code est à usage unique et valable dix minutes.
 
-Activer l’interrupteur dans la carte **WeRemote** et attendre **Prêt**. L’organisation est renvoyée par le contrôleur après vérification du certificat. Vérifier son nom. La commande historique `weremote online` signale uniquement la présence. La confirmation locale nécessite la fenêtre graphique.
+Si nécessaire, activer l’interrupteur dans la carte **WeRemote** et attendre **Prêt**. Le client mémorise ce choix pour les prochaines ouvertures. L’organisation est renvoyée par le contrôleur après vérification du certificat. Vérifier son nom. La commande historique `weremote online` signale uniquement la présence. La confirmation locale nécessite la fenêtre graphique.
 
 ## Recevoir une demande fenêtres fermées
 
@@ -43,7 +43,7 @@ La fenêtre WeRemote suit le thème du système. Le client portable ne nécessit
 3. Pour retrouver la fenêtre, cliquer sur l’icône WeRemote ou relancer le fichier.
 4. La croix refuse une demande encore en attente. Un partage de bureau déjà autorisé continue. Pour l’arrêter, utiliser **Retirer** ou le menu de l’icône. **Arrêter et quitter WeRemote** coupe la disponibilité et ferme le programme.
 
-Après une nouvelle ouverture de session Windows, lancer le programme. Avec un mot de passe permanent et la disponibilité précédemment activée, attendre **Prêt**. Sinon, réactiver la disponibilité manuellement.
+Après une nouvelle ouverture de session Windows, lancer le programme. Si l’interrupteur était activé, attendre **Prêt**. Le client reprend aussi la disponibilité en mode avec accord local. Pour rester hors ligne à la prochaine ouverture, désactiver l’interrupteur avant de quitter.
 
 ## Tester la demande
 
