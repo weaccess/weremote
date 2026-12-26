@@ -35,7 +35,9 @@ def wait(test, label):
 
 
 def dialog(register):
-    proc = subprocess.Popen([sys.argv[1]])
+    # The runner can expose its temp directory under an 8.3 alias.
+    exe = Path(sys.argv[1]).resolve(strict=True)
+    proc = subprocess.Popen([str(exe)])
     root = hwnd = None
 
     @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -139,7 +141,8 @@ def dialog(register):
 
                 assert startup() is None
                 activate(13)
-                assert startup() == f'"{Path(sys.argv[1]).resolve()}" --tray'
+                launch = re.fullmatch(r'"([^"]+)" --tray', startup() or '')
+                assert launch and Path(launch[1]).samefile(exe), 'wrong executable or flags at login'
                 activate(13)
                 assert startup() is None
             assert visible(6102) and user.SendMessageW(item(6102), 0xD2, 0, 0)  # EM_GETPASSWORDCHAR
