@@ -2023,6 +2023,9 @@ def check(folder, compose, env, offline):
         assert page.locator('#lockedAccess').count()==0
         page.click('#deviceForm [data-close]')
         print('PASS: client revision filter and site-specific invitation form')
+        # The preceding browser checks may outlast the 20-second availability
+        # window. Renew it as the running Windows client would before access.
+        assert heartbeat(winner,opted)[0]==204
         page.click('.password')
         page.fill('#password',secret.decode())
         page.click('#passwordForm button:last-child')
