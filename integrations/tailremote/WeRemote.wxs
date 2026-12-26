@@ -7,8 +7,9 @@
     <StandardDirectory Id="DesktopFolder" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="WeRemote">
-        <Component Id="Client" Guid="E4DCA830-9A5A-4923-9A40-B5502C20834D" Bitness="always64">
-          <File Id="ClientExe" Source="$(var.Client)" KeyPath="yes">
+        <!-- New key path since 2.4.43. Keep the product UpgradeCode for earlier installations. -->
+        <Component Id="Client" Guid="F3D0C6DB-B16E-4EB3-9096-38C762024F37" Bitness="always64">
+          <File Id="ClientExe" Name="WeRemote.exe" Source="$(var.Client)" KeyPath="yes">
             <Shortcut Id="LaunchClient" Directory="ProgramMenuFolder" Name="WeRemote"
                       WorkingDirectory="INSTALLFOLDER" Arguments="--weremote" Advertise="no"/>
             <Shortcut Id="DesktopClient" Directory="DesktopFolder" Name="WeRemote"

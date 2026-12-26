@@ -68,6 +68,11 @@ def dialog(register):
     def visible(control):
         return user.IsWindowVisible(item(control))
 
+    def status():
+        label = c.create_unicode_buffer(160)
+        user.SendMessageW(item(6105), 0x0D, len(label), c.addressof(label))
+        return label.value
+
     def click(control):
         wait(lambda: visible(control) and user.IsWindowEnabled(item(control)), f"button {control}")
         user.SendMessageW(item(control), 0xF5, 0, 0)  # BM_CLICK
@@ -85,7 +90,19 @@ def dialog(register):
         assert user.IsWindowVisible(hwnd)
         activate(20)
         assert user.IsWindowVisible(hwnd)
+        if register == 'attended':
+            # Quit left the switch on. A transient failure at startup must
+            # retry without giving this passwordless client any control grant.
+            wait(lambda: 'Nouvelle tentative' in status(), 'temporary startup failure')
+            wait(lambda: status().startswith('En ligne'), 'attended automatic reconnect')
+            assert visible(6113) and not visible(6107) and not visible(6118)
+            activate(35)
+            wait(lambda: visible(6127) and user.IsWindowEnabled(item(6127)), 'explicit stop')
+            user.SendMessageW(root, 0x10, 0, 0)
+            assert proc.wait(timeout=8) == 0
+            return
         if register is None:
+            assert visible(6127) and not visible(6113), 'switch off lost on restart'
             # Refusing the reset preserves the identity. Confirming returns
             # to the enrollment form, even when the directory is offline.
             def confirmation():
@@ -172,7 +189,7 @@ def dialog(register):
             click(6125)
             wait(lambda: visible(6126), 'password configured')
             activate(35)
-            wait(lambda: visible(6113), 'password availability')
+            wait(lambda: visible(6113) and status().startswith('En ligne'), 'password availability')
             check_directory_only()
         else:
             assert not visible(6102)
@@ -184,9 +201,7 @@ def dialog(register):
                 # ignores activation, even when the previous frame was blue.
                 user.SendMessageW(root, 0x0113, 1, 0)  # WM_TIMER, panel refresh
                 activate(35)
-                status = c.create_unicode_buffer(128)
-                user.SendMessageW(item(6105), 0x0D, len(status), c.addressof(status))
-                assert status.value == 'Arrêt en cours…', 'toggle disabled during renewal'
+                assert status() == 'Arrêt en cours…', 'toggle disabled during renewal'
             finally:
                 marker.unlink(missing_ok=True)
             wait(lambda: visible(6126), 'saved password after restart')
@@ -194,7 +209,7 @@ def dialog(register):
             click(6126)
             wait(lambda: not visible(6126), 'password removed')
             activate(35)
-            wait(lambda: visible(6113), 'available')
+            wait(lambda: visible(6113) and status().startswith('En ligne'), 'available')
             user.SendMessageW(root, 0x10, 0, 0)  # close to tray
             wait(lambda: not user.IsWindowVisible(hwnd) or user.IsIconic(root), 'background')
             wait(lambda: visible(6107) and not user.IsIconic(root), 'incoming request')
@@ -233,7 +248,7 @@ def dialog(register):
             wait(lambda: visible(6108) and not user.IsIconic(root), 'restore after closing')
             title = c.create_unicode_buffer(96)
             user.SendMessageW(root, 0x0D, len(title), c.addressof(title))
-            assert "Partage WeRemote" in title.value
+            assert title.value == "WeRemote · Partage en cours"
             assert visible(6129) and technician() == 'Technicien : support@example.org'
             click(6108)
             wait(lambda: not visible(6108), 'withdrawal')
@@ -252,4 +267,5 @@ def dialog(register):
 
 dialog(True)
 dialog(False)
+dialog('attended')
 dialog(None)
