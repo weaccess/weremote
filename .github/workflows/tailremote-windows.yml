@@ -8,6 +8,14 @@ on:
         description: Check the latest stable TailRemote release and integrate eligible patches
         type: boolean
         default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - integrations/tailremote/revision
+      - integrations/tailremote/windows-revision
+      - infrastructure/tailremote_sync.py
+      - tests/tailremote_sync.py
+      - .github/workflows/tailremote-windows.yml
   push:
     branches: [main, ci/tailremote-windows]
     paths:
@@ -56,7 +64,9 @@ jobs:
 
   native:
     needs: discover
-    if: (github.event_name != 'schedule' && !inputs.follow) || needs.discover.outputs.merged != ''
+    if: >-
+      github.event_name != 'pull_request' &&
+      ((github.event_name != 'schedule' && !inputs.follow) || needs.discover.outputs.merged != '')
     permissions:
       contents: read
       actions: read
@@ -139,7 +149,11 @@ jobs:
 
   validate:
     needs: [discover, native]
-    if: needs.discover.outputs.merged != ''
+    # Manual integrations bring their tested Windows artifact with them.
+    if: >-
+      !cancelled() && needs.discover.result == 'success' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (needs.discover.outputs.merged != '' && needs.native.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -153,6 +167,7 @@ jobs:
           persist-credentials: false
       - name: Verify the artifact and update the trial console
         id: stage
+        if: github.event_name != 'pull_request'
         env:
           EXPECTED_MERGE: ${{ needs.discover.outputs.merged }}
           EXPECTED_ELIGIBILITY: ${{ needs.discover.outputs.eligible }}
@@ -168,10 +183,12 @@ jobs:
           make check TAILREMOTE_REPO=https://github.com/LewisOrton/tailremote.git
           # Include the fork-specific loopback socket and live DTLS checks.
           rev=$(cat integrations/tailremote/windows-revision)
-          make e2e REV="$rev" TAILREMOTE_REPO="$PWD/.build/tailremote-sync.git" BUILD=.build/fork
+          fork=https://github.com/weaccess/tailremote.git
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then fork="$PWD/.build/tailremote-sync.git"; fi
+          make e2e REV="$rev" TAILREMOTE_REPO="$fork" BUILD=.build/fork
           ctest --test-dir ".build/fork/rtc-$rev" --output-on-failure
       - name: Require review for sensitive or non-patch releases
-        if: needs.discover.outputs.eligible != 'true'
+        if: github.event_name != 'pull_request' && needs.discover.outputs.eligible != 'true'
         run: |
           echo '::error::Manual integration required. See the tested tailremote-candidate bundle and the upstream changes.'
           exit 1
