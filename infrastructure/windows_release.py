@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 
 from release_notes import ROOT, git, notes
 
@@ -69,6 +70,12 @@ def publish():
     if not artifact:
         raise ValueError("Verified Windows build missing or expired")
     run = api("actions/runs/" + str(artifact["workflow_run"]["id"]))
+    # An automated PR can land just before its originating job exits.
+    for _ in range(12):
+        if run["status"] == "completed":
+            break
+        time.sleep(5)
+        run = api("actions/runs/" + str(run["id"]))
     data = subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}/actions/artifacts/{artifact['id']}/zip"])
     version, files = verify(data, meta, run)
     tag = "windows-v" + version

@@ -1,12 +1,21 @@
 name: TailRemote Windows x64
 on:
+  schedule:
+    - cron: '17 5 * * *'
   workflow_dispatch:
+    inputs:
+      follow:
+        description: Check the latest stable TailRemote release and integrate eligible patches
+        type: boolean
+        default: false
   push:
     branches: [main, ci/tailremote-windows]
     paths:
       - integrations/tailremote/revision
       - integrations/tailremote/windows-revision
       - tests/windows/**
+      - infrastructure/tailremote_sync.py
+      - tests/tailremote_sync.py
       - integrations/tailremote/windows.py
       - integrations/tailremote/installer.ps1
       - integrations/tailremote/WeRemote.wxs
@@ -16,7 +25,41 @@ permissions:
   contents: read
 
 jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      merged: ${{ steps.plan.outputs.merged }}
+      upstream: ${{ steps.plan.outputs.upstream }}
+      eligible: ${{ steps.plan.outputs.eligible }}
+      tag: ${{ steps.plan.outputs.tag }}
+      bundle: ${{ steps.plan.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -E tests/tailremote_sync.py
+      - name: Check release, ancestry, conflicts and sensitive changes
+        id: plan
+        if: github.repository == 'weaccess/weremote' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.follow)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -E infrastructure/tailremote_sync.py plan
+      - if: steps.plan.outputs.merged
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tailremote-candidate
+          path: .build/tailremote.bundle
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
   native:
+    needs: discover
+    if: (github.event_name != 'schedule' && !inputs.follow) || needs.discover.outputs.merged != ''
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -27,10 +70,28 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Select the exact upstream and trial merge for the scheduled build
+        if: needs.discover.outputs.merged
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_SHA: ${{ needs.discover.outputs.bundle }}
+          UPSTREAM: ${{ needs.discover.outputs.upstream }}
+          MERGED: ${{ needs.discover.outputs.merged }}
+        run: |
+          Set-Content integrations/tailremote/revision $env:UPSTREAM -Encoding ascii
+          Set-Content integrations/tailremote/windows-revision $env:MERGED -Encoding ascii
+          if ("${{ matrix.edition }}" -eq "weremote") {
+            gh run download $env:GITHUB_RUN_ID --name tailremote-candidate
+            if ($LASTEXITCODE -or (Get-FileHash tailremote.bundle).Hash -ne $env:BUNDLE_SHA) {
+              throw "Unexpected candidate bundle"
+            }
+          }
       - name: Build native host, run CTest and HTTP tests, verify portable ZIP
         shell: pwsh
         env:
           ESBUILD_VERSION: '0.28.2'
+          MERGED: ${{ needs.discover.outputs.merged }}
         run: |
           npm install --ignore-scripts --prefix "$env:RUNNER_TEMP" "@esbuild/win32-x64@$env:ESBUILD_VERSION"
           if ($LASTEXITCODE) { throw 'esbuild installation failed' }
@@ -40,7 +101,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'zopfli installation failed' }
           $env:ESBUILD_PATH = "$env:RUNNER_TEMP\node_modules\@esbuild\win32-x64\esbuild.exe"
           if ("${{ matrix.edition }}" -eq "weremote") {
-            python integrations/tailremote/windows.py --weremote
+            $extra = @()
+            if ($env:MERGED) { $extra = @('--bundle', 'tailremote.bundle') }
+            python integrations/tailremote/windows.py --weremote @extra
           } else {
             python integrations/tailremote/windows.py
           }
@@ -73,3 +136,73 @@ jobs:
             .build/win-*/WeRemote-x64.msi
           if-no-files-found: error
           retention-days: 7
+
+  validate:
+    needs: [discover, native]
+    if: needs.discover.outputs.merged != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.stage.outputs.tree }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify the artifact and update the trial console
+        id: stage
+        env:
+          EXPECTED_MERGE: ${{ needs.discover.outputs.merged }}
+          EXPECTED_ELIGIBILITY: ${{ needs.discover.outputs.eligible }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -E infrastructure/tailremote_sync.py stage
+      - name: Test release, Go, TailRTC and Chromium via TURN
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg libssl-dev
+          python3 -m pip install 'playwright==1.62.0'
+          python3 -E tests/client_releases.py
+          export CHROMIUM="$(command -v google-chrome)"
+          make check TAILREMOTE_REPO=https://github.com/LewisOrton/tailremote.git
+          # Include the fork-specific loopback socket and live DTLS checks.
+          rev=$(cat integrations/tailremote/windows-revision)
+          make e2e REV="$rev" TAILREMOTE_REPO="$PWD/.build/tailremote-sync.git" BUILD=.build/fork
+          ctest --test-dir ".build/fork/rtc-$rev" --output-on-failure
+      - name: Require review for sensitive or non-patch releases
+        if: needs.discover.outputs.eligible != 'true'
+        run: |
+          echo '::error::Manual integration required. See the tested tailremote-candidate bundle and the upstream changes.'
+          exit 1
+
+  promote:
+    needs: [discover, validate]
+    if: github.ref == 'refs/heads/main' && needs.discover.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    environment: tailremote-sync
+    concurrency: tailremote-sync
+    env:
+      EXPECTED_MERGE: ${{ needs.discover.outputs.merged }}
+      EXPECTED_ELIGIBILITY: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reproduce the tested tree without running candidate code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -E infrastructure/tailremote_sync.py stage
+      - name: Fast-forward the fork and merge through a protected PR
+        env:
+          GH_TOKEN: ${{ secrets.TAILREMOTE_SYNC_TOKEN }}
+          TAG: ${{ needs.discover.outputs.tag }}
+          TESTED_TREE: ${{ needs.validate.outputs.tree }}
+        run: |
+          test -n "$GH_TOKEN" || { echo '::error::Set TAILREMOTE_SYNC_TOKEN in the tailremote-sync environment'; exit 1; }
+          gh auth setup-git
+          python3 -E infrastructure/tailremote_sync.py promote
