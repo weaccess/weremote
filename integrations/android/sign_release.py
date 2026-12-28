@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from release import ROOT, check_update, dex_hashes, has_endpoints, manifest, replace_file, sha256
+from release import MAX_APK, bytecode, ROOT, check_update, dex_hashes, has_endpoints, manifest, replace_file, sha256
 
 
 def unsigned_apk(build):
@@ -22,8 +22,8 @@ def unsigned_apk(build):
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         apk = files.read("app-release-unsigned.apk")
     with zipfile.ZipFile(io.BytesIO(apk)) as files:
-        dex = files.read("classes.dex")
-        if dex_hashes(files) != build["releaseDex"] or not has_endpoints(dex, build["host"], build["versionCode"]):
+        dex = bytecode(files)
+        if dex_hashes(files, code=build["versionCode"]) != build["releaseDex"] or not has_endpoints(dex, build["host"], build["versionCode"]):
             raise ValueError("code ou serveur Android incorrect")
     return apk
 
@@ -103,7 +103,7 @@ def sign(args):
                             "-dname", "CN=WeAccess", "-keystore", str(key)], check=True)
             print(f"Sauvegarder {key} et son mot de passe séparément.", flush=True)
         if args.signed_apk:
-            if not 0 < args.signed_apk.stat().st_size <= 16_000_000:
+            if not 0 < args.signed_apk.stat().st_size <= MAX_APK:
                 raise ValueError("taille de l’APK incorrecte")
             signed.write_bytes(args.signed_apk.read_bytes())
         else:

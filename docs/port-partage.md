@@ -7,7 +7,7 @@ Le contrôleur Go utilise le nom présenté au début de la connexion TLS (SNI) 
 | Entrée DNS de type A | Client | Accès |
 | --- | --- | --- |
 | `remote.weaccess.pro` | Navigateur, console et API Web | Réseaux autorisés, puis authentification Web |
-| `relay.remote.weaccess.pro` | Navigateur, TURN sur TLS | Mêmes réseaux, identifiants éphémères pendant une intervention |
+| `relay.remote.weaccess.pro` | Navigateur et téléphone pour la voix, TURN sur TLS | Mêmes réseaux, identifiants éphémères pendant une intervention |
 | `directory.remote.weaccess.pro` | Agent Windows, HTTPS et WebSocket sécurisé | Certificat du poste et code unique à l’inscription, puis certificat enregistré |
 | `directory.remote.weaccess.pro` | [Téléchargement de l’APK](android.md#installer-lapplication-par-qr-code) par HTTPS | Lien temporaire réservé au fichier, accessible au téléphone sans certificat client pendant cinq minutes au maximum |
 | `directory.remote.weaccess.pro` | [Assistance Android](android.md), HTTPS et WSS sur `/v1/android/*` | Certificat du téléphone inscrit ou code unique pour une assistance ponctuelle. Accord local avant toute image |
@@ -17,7 +17,7 @@ Dans la zone OVH `weaccess.pro`, saisir les sous-domaines relatifs `remote`, `di
 
 ## Clients communs au cloud et aux installations sur site
 
-**Un seul APK Android 0.9.1 et un seul MSI Windows x64** suffisent pour toutes les installations. Configurer les trois noms DNS de chaque installation dans `.env.directory`. Par exemple, pour une entreprise dont le domaine est `exemple.fr`, adapter les lignes existantes sans changer les secrets, les paramètres SMTP et les réseaux autorisés.
+**Un seul APK Android 0.10.0 et un seul MSI Windows x64** suffisent pour toutes les installations. Configurer les trois noms DNS de chaque installation dans `.env.directory`. Par exemple, pour une entreprise dont le domaine est `exemple.fr`, adapter les lignes existantes sans changer les secrets, les paramètres SMTP et les réseaux autorisés.
 
 ```dotenv
 DIRECTORY_ORIGIN=https://remote.exemple.fr

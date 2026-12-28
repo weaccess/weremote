@@ -12,7 +12,7 @@ Depuis Android 0.9.0, les alertes sont facultatives. La même version signée fo
 | Alerte acceptée par Google | Le téléphone reste hors ligne jusqu’à sa réponse. Une acceptation par Google ne prouve ni la livraison ni l’accord du client. L’action **Arrêter** annule l’attente dans la console. Une alerte déjà transmise peut encore apparaître. |
 | Téléphone sans les services Google Play, APK pilote, serveur sur site ou option refusée | Le même mécanisme HTTPS et la même confirmation locale s’appliquent. |
 
-Seuls les administrateurs autorisés de l’organisation, avec adresse vérifiée, peuvent demander l’assistance Android. Les restrictions réseau et les plafonds de sessions continuent de s’appliquer. La notification ne réserve aucune session. Aucun partage d’écran ou de gestes ne commence automatiquement.
+Seuls les administrateurs autorisés de l’organisation, avec adresse vérifiée, peuvent demander l’assistance Android. Les restrictions réseau et les plafonds de sessions continuent de s’appliquer. La notification ne réserve aucune session. Aucune capture d’écran ou du microphone ne commence automatiquement.
 
 ## 1. Configurer Firebase
 

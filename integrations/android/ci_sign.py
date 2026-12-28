@@ -8,18 +8,18 @@ import sys
 import tempfile
 import zipfile
 
-from release import has_endpoints, manifest, sha256
+from release import MAX_APK, bytecode, has_endpoints, manifest, sha256
 from sign_release import certificate, package_version, unsigned_apk
 
 HOST = "directory.remote.weaccess.pro"
 
 
 def check_candidate(path, digest):
-    if path.is_symlink() or not 0 < path.stat().st_size <= 16_000_000 or sha256(path.read_bytes()) != digest:
+    if path.is_symlink() or not 0 < path.stat().st_size <= MAX_APK or sha256(path.read_bytes()) != digest:
         raise ValueError("APK différent du résultat de la compilation")
     code, version = package_version(path)
     with zipfile.ZipFile(path) as apk:
-        if not has_endpoints(apk.read("classes.dex"), HOST, code):
+        if not has_endpoints(bytecode(apk), HOST, code):
             raise ValueError("serveur Android incorrect")
     previous = manifest()
     if code == previous["versionCode"]:

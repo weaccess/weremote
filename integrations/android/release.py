@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 
+MAX_APK = 32_000_000  # Universal APK, compressed native libraries for four ABIs.
+MAX_CODE = 72_000_000
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -44,18 +46,32 @@ def has_endpoints(dex, host, code):
             and (code < 9 or b"WR1|android|" in dex))
 
 
-def dex_hashes(archive, prefix=""):
-    """Match every DEX in the release APK and its Play bundle, including multidex."""
+def bytecode(archive):
+    """The application can land in a secondary DEX after adding a library."""
+    files = [entry for entry in archive.infolist() if entry.filename.endswith(".dex")]
+    if sum(f.file_size for f in files) > 16_000_000:
+        raise ValueError("archive DEX trop grande")
+    return b"\x00".join(archive.read(f) for f in files)
+
+
+def dex_hashes(archive, prefix="", *, code):
+    """Include native code from v17. Earlier stored manifests only cover DEX."""
     result = {}
-    remaining = 16_000_000
+    remaining = MAX_CODE
     for entry in archive.infolist():
-        if not entry.filename.endswith(".dex"):
+        if entry.filename.endswith(".dex"):
+            name = entry.filename.removeprefix(prefix)
+            if not entry.filename.startswith(prefix) or "/" in name:
+                raise ValueError("archive DEX non conforme")
+        elif code >= 17 and entry.filename.endswith(".so"):
+            name = entry.filename.removeprefix("base/" if prefix else "")
+            if not name.startswith("lib/") or ".." in name:
+                raise ValueError("bibliothèque Android non conforme")
+        else:
             continue
-        name = entry.filename.removeprefix(prefix)
         remaining -= entry.file_size
-        if (not entry.filename.startswith(prefix) or "/" in name or name in result
-                or remaining < 0):
-            raise ValueError("archive DEX non conforme")
+        if name in result or remaining < 0:
+            raise ValueError("code Android non conforme")
         result[name] = sha256(archive.read(entry))
     if "classes.dex" not in result:
         raise ValueError("code Android manquant")

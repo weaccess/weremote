@@ -100,6 +100,7 @@ func TestAndroidReleaseDexSet(t *testing.T) {
 		{[]string{"classes.dex", "classes2.dex"}, true},
 		{[]string{"classes.dex"}, false},
 		{[]string{"classes.dex", "classes2.dex", "extra.dex"}, false},
+		{[]string{"classes.dex", "classes2.dex", "lib/x86/extra.so"}, false},
 		{[]string{"classes.dex", "classes2.dex", "classes2.dex"}, false},
 	} {
 		var data bytes.Buffer
@@ -120,10 +121,10 @@ func TestAndroidReleaseDexSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (verifyAndroidCode(reader, expected, 100) == nil) != tc.ok {
+		if (verifyAndroidCode(reader, expected, 100, 17) == nil) != tc.ok {
 			t.Errorf("unexpected result for %v", tc.entries)
 		}
-		if verifyAndroidCode(reader, expected, 13) == nil {
+		if verifyAndroidCode(reader, expected, 13, 17) == nil {
 			t.Error("accepted over-limit bytecode")
 		}
 	}
