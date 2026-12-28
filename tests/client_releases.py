@@ -50,8 +50,7 @@ class Releases(unittest.TestCase):
                     package="client.zip", version=meta["version"], sha256=sha256(package).hexdigest())
         data = archive({"ci/build.json":json.dumps(info), "ci/client.zip":package,"ci/WeRemote-x64.msi":msi})
         meta["artifact"] = "sha256:" + sha256(data).hexdigest()
-        import re
-        version, = set(re.findall(rb"2\.4\.([1-9][0-9]*)", msi))
+        version = meta["packageVersion"].rsplit(".", 1)[1]
         run = dict(run_number=int(version), conclusion="success", head_branch="main",
                    head_repository=dict(full_name=windows.REPOSITORY), path=".github/workflows/tailremote-windows.yml")
         version, files = windows.verify(data, meta, run)
