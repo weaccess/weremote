@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess as sp
 import sys
+import time
 
 from windows_release import ARTIFACT, REPOSITORY, ROOT, WEB, api
 sys.path.insert(0, str(ROOT / "integrations/tailremote"))
@@ -170,6 +171,45 @@ def stage():
     return dict(info, tree=git("write-tree", cwd=ROOT))
 
 
+def pr_runs(commit):
+    # The built-in token has actions:read. The cross-repository token needs
+    # only contents and pull requests, even if the repository becomes private.
+    path = (f"repos/{REPOSITORY}/actions/workflows/tailremote-windows.yml/runs"
+            f"?event=pull_request&head_sha={sha(commit)}")
+    return json.loads(sp.check_output(["gh", "api", path],
+        env=dict(os.environ, GH_TOKEN=os.environ["GITHUB_TOKEN"])))["workflow_runs"]
+
+
+def ready_to_merge(link, commit, base):
+    match = re.fullmatch(rf"https://github.com/{REPOSITORY}/pull/([0-9]+)", link)
+    if not match:
+        raise ValueError("Unexpected pull request URL")
+    number = int(match[1])
+    # The PR workflow may not have been created yet. Empty checks are never
+    # success. Allow the full validation timeout plus queueing on GitHub.
+    for _ in range(100):
+        runs = pr_runs(commit)
+        run = next((r for r in runs if r["head_sha"] == commit and any(
+            pr["number"] == number and pr["base"]["sha"] == base
+            for pr in r["pull_requests"])), None)
+        if run and run["status"] == "completed":
+            if run["conclusion"] != "success":
+                raise ValueError("PR checks failed, manual review required")
+            state = api(f"pulls/{number}")
+            if (state["state"] != "open" or state["head"]["sha"] != commit or
+                    state["base"]["sha"] != base):
+                raise ValueError("PR changed during validation")
+            if state["mergeable_state"] == "clean":
+                return True
+            if state["mergeable_state"] != "unknown":
+                break
+        time.sleep(15)
+    # A reviewer may have opened a discussion, or GitHub may require another
+    # approval. Leave the tested artifact usable after a manual PR merge.
+    print(f"::warning::Automatic merge deferred. Check the PR and its protections at {link}")
+    return False
+
+
 def promote():
     if not os.environ.get("GH_TOKEN"):
         raise ValueError("Configure TAILREMOTE_SYNC_TOKEN to write to both repositories")
@@ -180,9 +220,10 @@ def promote():
     merged = sha(os.environ["EXPECTED_MERGE"])
     tag = os.environ["TAG"]
     version(tag[1:])
+    base = git("rev-parse", "HEAD", cwd=ROOT)
     if (tag[0] != "v" or git("rev-parse", "refs/heads/candidate") != merged or
             (PINS / "windows-revision").read_text().strip() != merged or
-            api("commits/main")["sha"] != git("rev-parse", "HEAD", cwd=ROOT)):
+            api("commits/main")["sha"] != base):
         raise ValueError("Stale candidate or main has advanced")
     if any(pr["head"]["ref"].startswith("sync/tailremote-") and
            (pr["head"]["repo"] or {}).get("full_name") == REPOSITORY
@@ -202,7 +243,8 @@ def promote():
     # No force push, no admin override. A failed PR can be recovered on the
     # next run because the native merge ID is deterministic.
     git("push", url(FORK), merged + ":refs/heads/weremote")
-    sp.run(["gh", "pr", "merge", link, "--squash", "--match-head-commit", commit], check=True)
+    if ready_to_merge(link, commit, base):
+        sp.run(["gh", "pr", "merge", link, "--squash", "--match-head-commit", commit], check=True)
 
 
 if __name__ == "__main__":

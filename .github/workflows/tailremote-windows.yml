@@ -197,7 +197,7 @@ jobs:
     needs: [discover, validate]
     if: github.ref == 'refs/heads/main' && needs.discover.outputs.eligible == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -216,6 +216,7 @@ jobs:
         run: python3 -E infrastructure/tailremote_sync.py stage
       - name: Fast-forward the fork and merge through a protected PR
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.TAILREMOTE_SYNC_TOKEN }}
           TAG: ${{ needs.discover.outputs.tag }}
           TESTED_TREE: ${{ needs.validate.outputs.tree }}

@@ -151,14 +151,41 @@ class Tracking(unittest.TestCase):
                 return run(args, **kw)
             commands.append(args)
             return sp.CompletedProcess(args, 0, stdout="https://example.test/pr")
-        with patch.object(sp, "run", side_effect=cli):
+        with patch.object(sp, "run", side_effect=cli), patch.object(sync, "ready_to_merge") as ready:
             sync.promote()
+            ready.assert_called_once_with("https://example.test/pr", local("rev-parse", "HEAD"), base)
         self.assertEqual(sync.git("rev-parse", "weremote", cwd=client), info["merged"])
         self.assertEqual(sync.git("rev-parse", "main", cwd=controller), base)
         self.assertEqual(sync.git("rev-parse", "sync/tailremote-v2.5.2-42^{tree}", cwd=controller), tree)
         self.assertEqual([cmd[2] for cmd in commands], ["create", "merge"])
         self.assertEqual(commands[1][-2:], ["--match-head-commit", local("rev-parse", "HEAD")])
         self.assertNotIn("--admin", commands[1])
+
+    def test_wait_for_exact_pr_and_respect_protection(self):
+        link = "https://github.com/weaccess/weremote/pull/42"
+        def ready():
+            return sync.ready_to_merge(link, self.fork, self.base)
+        run = dict(head_sha=self.fork, pull_requests=[dict(number=42, base=dict(sha=self.base))],
+                   status="completed", conclusion="success")
+        state = dict(state="open", head=dict(sha=self.fork), base=dict(sha=self.base),
+                     mergeable_state="clean")
+        self.enterContext(patch.object(sync, "api", return_value=state))
+        pause = self.enterContext(patch.object(sync.time, "sleep"))
+        runs = self.enterContext(patch.object(sync, "pr_runs"))
+        runs.side_effect = [[], [dict(run, head_sha=self.base)], [dict(run, status="in_progress")], [run]]
+        self.assertTrue(ready())
+        self.assertEqual(pause.call_count, 3)
+        runs.side_effect = None
+        runs.return_value = [dict(run, conclusion="failure")]
+        with self.assertRaisesRegex(ValueError, "checks failed"):
+            ready()
+        runs.return_value = [run]
+        state["mergeable_state"] = "blocked"
+        with patch("builtins.print"):
+            self.assertFalse(ready())
+        state["base"]["sha"] = self.fork
+        with self.assertRaisesRegex(ValueError, "changed"):
+            ready()
 
     def test_trial_console_reproduces_the_same_tree(self):
         for name in sync.MODULES:
