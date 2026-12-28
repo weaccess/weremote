@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 import zipfile
 
-from release import dex_hashes, has_endpoints, replace_file, sha256
+from release import MAX_APK, bytecode, dex_hashes, has_endpoints, replace_file, sha256
 from sign_release import certificate, package_version
 
 REPO = "weaccess/weremote"
@@ -22,7 +22,6 @@ FEED = Path("/published")
 # must never make an unverified, persistent APK cache ready for the console.
 VERIFIED = Path("/tmp/verified-android.json")
 HOST = "directory.remote.weaccess.pro"
-MAX_APK = 16_000_000
 DIGEST = re.compile("[0-9a-f]{64}")
 TAG = re.compile(r"android-v([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})")
 FAILURES = (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile)
@@ -76,8 +75,8 @@ def inspect(path, pin, version):
     if "sdkVersion:'26'" not in sdk.splitlines() or code <= 0 or actual != version:
         raise ValueError("version Android différente du tag")
     with zipfile.ZipFile(path) as apk:
-        dex = dex_hashes(apk)
-        if not has_endpoints(apk.read("classes.dex"), HOST, code):
+        dex = dex_hashes(apk, code=code)
+        if not has_endpoints(bytecode(apk), HOST, code):
             raise ValueError("serveur Android incorrect")
     return dict(release=True, version=actual, versionCode=code, minSdk=26, host=HOST,
                 certificate=pin, sha256=sha256(path.read_bytes()), releaseDex=dex)

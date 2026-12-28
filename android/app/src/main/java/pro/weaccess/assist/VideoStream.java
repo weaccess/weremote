@@ -213,8 +213,8 @@ final class VideoStream extends MediaCodec.Callback {
                 int extra=key?config.length:0;
                 if (sample.length+extra>520_000) {sync(now);return;}
                 ByteBuffer packet=ByteBuffer.allocate(7+extra+sample.length);
-                int flags=(key?1:0)|(hardware?2:0)|(session.controllable()?4:0)|(fixed?8:0);
-                packet.put((byte)(session.touch?1:0)).put((byte)(hevc?5:4)).put((byte)flags).putInt(applied);
+                int flags=(key?1:0)|(hardware?2:0)|(fixed?8:0);
+                packet.put((byte)0).put((byte)(hevc?5:4)).put((byte)flags).putInt(applied);
                 if (extra!=0) packet.put(config);
                 packet.put(sample);
                 session.send(packet.array(),now);

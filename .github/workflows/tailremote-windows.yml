@@ -34,6 +34,10 @@ jobs:
         run: |
           npm install --ignore-scripts --prefix "$env:RUNNER_TEMP" "@esbuild/win32-x64@$env:ESBUILD_VERSION"
           if ($LASTEXITCODE) { throw 'esbuild installation failed' }
+          npm install -g --ignore-scripts terser@5.44.1
+          if ($LASTEXITCODE) { throw 'terser installation failed' }
+          python -m pip install --disable-pip-version-check zopfli==0.4.3
+          if ($LASTEXITCODE) { throw 'zopfli installation failed' }
           $env:ESBUILD_PATH = "$env:RUNNER_TEMP\node_modules\@esbuild\win32-x64\esbuild.exe"
           if ("${{ matrix.edition }}" -eq "weremote") {
             python integrations/tailremote/windows.py --weremote

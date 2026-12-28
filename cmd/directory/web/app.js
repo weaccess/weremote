@@ -358,7 +358,7 @@ for(const button of document.querySelectorAll('.download,#installer,#apk')) butt
   }
   const link=document.createElement('a');
   link.href=URL.createObjectURL(file);
-  link.download=apk?'WeRemote-Assistance.apk':installer?'WeRemote-x64.msi':'TailRemote.exe';
+  link.download=apk?'WeRemote-Assistance.apk':installer?'WeRemote-x64.msi':'WeRemote.exe';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };

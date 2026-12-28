@@ -25,8 +25,7 @@ jobs:
           echo '20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip' | sha256sum -c
           unzip -q /tmp/gradle.zip -d /tmp
           /tmp/gradle-8.13/bin/gradle :app:testPilotUnitTest :app:assemblePilot :app:assemblePilotAndroidTest :app:bundleRelease --console=plain
-          # Only the console APK opts into the app-specific Android confirmation.
-          /tmp/gradle-8.13/bin/gradle :app:assembleRelease -PconsoleApk=true --console=plain
+          /tmp/gradle-8.13/bin/gradle :app:assembleRelease --console=plain
           cp app/build/outputs/apk/pilot/app-pilot.apk WeRemote-Assistance.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose --print-certs WeRemote-Assistance.apk
@@ -36,16 +35,17 @@ jobs:
           bundle=app/build/outputs/bundle/release/app-release.aab
           unzip -tq "$bundle"
           unzip -Z1 "$bundle" | grep -Fx base/manifest/AndroidManifest.xml
-          permission=android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+          # Validate merged manifests (including transitive libraries), not just sources.
+          deny='BIND_ACCESSIBILITY_SERVICE|android.accessibilityservice.AccessibilityService|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|BIND_NOTIFICATION_LISTENER_SERVICE|READ_SMS|RECEIVE_SMS'
           for apk in WeRemote-Assistance.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
-            "$tools/aapt" dump permissions "$apk" | grep -Fx "uses-permission: name='$permission'"
+            "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+            if grep -E "$deny" "$RUNNER_TEMP/manifest.txt"; then exit 1; fi
+            grep -Fq android.permission.RECORD_AUDIO "$RUNNER_TEMP/manifest.txt"
+            grep -Fq android.permission.FOREGROUND_SERVICE_MICROPHONE "$RUNNER_TEMP/manifest.txt"
           done
           unzip -p "$bundle" base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/play-manifest.pb"
-          grep -aFq android.permission.INTERNET "$RUNNER_TEMP/play-manifest.pb"
-          if grep -aFq "$permission" "$RUNNER_TEMP/play-manifest.pb"; then
-            echo "Unexpected direct battery exemption permission in Play bundle"
-            exit 1
-          fi
+          grep -aFq android.permission.RECORD_AUDIO "$RUNNER_TEMP/play-manifest.pb"
+          if grep -aEq "$deny" "$RUNNER_TEMP/play-manifest.pb"; then exit 1; fi
           sha256sum WeRemote-Assistance.apk "$bundle"
           PATH="$tools:$PATH" python3 ../tests/android_release.py
           python3 ../tests/android_sync.py
@@ -167,7 +167,7 @@ jobs:
           grep -q 'Scanner un QR code' /tmp/screen.xml
           python3 android/tests/camera.py || (adb logcat -d -b crash; exit 1)
           adb shell am instrument -w -e notClass "$upgrade,$boot" "$runner" | tee /tmp/probe.log
-          grep -q 'OK (4 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
+          grep -q 'OK (5 tests)' /tmp/probe.log || (adb logcat -d -s MediaCodec ACodec OMXNodeInstance OMXClient OMXMaster | tail -90; exit 1)
           # Cold boot with persisted consent. Do not start the app again after boot.
           adb shell am instrument -w -e class "$boot" -e prepareBoot true "$runner" | tee /tmp/boot-probe.log
           grep -q 'OK (1 test)' /tmp/boot-probe.log || {

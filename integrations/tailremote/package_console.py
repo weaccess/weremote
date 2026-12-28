@@ -41,7 +41,7 @@ def extract(data, digest):
         if archive.read('TailRemote/LICENSE').replace(b'\r\n', b'\n').strip() != (WEB / 'LICENSE').read_bytes().strip():
             raise ValueError('Check the updated license before distributing')
     (WEB / 'WeRemote-x64.msi').write_bytes(msi)
-    (WEB / 'TailRemote.exe').write_bytes(exe)
+    (WEB / 'WeRemote.exe').write_bytes(exe)
     (WEB / 'THIRD_PARTY_LICENSES.md').write_bytes(notices.replace(b'\r\n',b'\n'))
     meta = dict(revision=info['revision'], version=info['version'], packageVersion=version.decode('ascii'),
                 installerSha256=hashlib.sha256(msi).hexdigest(),

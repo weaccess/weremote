@@ -66,6 +66,7 @@ func TestListenerBoundaries(t *testing.T) {
 		{d.admin(), "GET", "/api/windows", "", "", nil, 401},
 		{d.public(), "GET", "/api/windows", "", "", valid, 404},
 		{d.admin(), "GET", "/TailRemote.exe", "", "", nil, 404},
+		{d.admin(), "GET", "/WeRemote.exe", "", "", nil, 404},
 		{d.admin(), "GET", "/api/history", "", "", nil, 401},
 		{d.admin(), "PATCH", "/api/devices/a", "{}", "", nil, 401},
 		{d.admin(), "GET", "/api/devices?tenant=a", "", "", valid, 401},

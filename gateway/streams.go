@@ -18,6 +18,15 @@ func NewChannel(uri string) (*Relay, ICE) {
 	return &Relay{ice: ice}, ice
 }
 
+// NewVoicePair returns separate one-session TURN credentials. Neither client
+// can reach the host, a desktop bridge, or another call's allocations.
+func NewVoicePair(uri string) (*Relay, ICE, *Relay, ICE) {
+	first, a := NewChannel(uri)
+	second, b := NewChannel(uri)
+	first.partner, second.partner = second, first
+	return first, a, second, b
+}
+
 // Each stream has its own TURN authentication and allocation context. Pion
 // reads a PacketConn serially. Pin the stream only after Pion has validated
 // the Allocate request, before it asks for a local UDP socket.

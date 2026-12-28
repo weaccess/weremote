@@ -8,7 +8,18 @@ Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le p
 
 Mettre à jour le contrôleur, puis le client MSI. Les postes déjà inscrits conservent leur fiche ordinaire et leurs affectations. L’ancienne invitation spéciale et les identités dédiées au verrouillage sont hors service. Ces anciennes fiches sont exclues de la liste sans effacer leur historique ni fusionner des postes sur leur nom Windows. Une ancienne inscription de service seule ne suffit pas pour autoriser le bureau. Inscrire le profil utilisateur dans ce cas.
 
-Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51616155618) est basé sur TailRemote **2.4.0**, révision WeRemote **9219f114**, MSI **2.4.41**. Voir les [empreintes](../cmd/directory/web/windows.json).
+Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51951400236) est basé sur TailRemote **2.4.0**, révision WeRemote **6027ced7**, MSI **2.4.45**. Voir les [empreintes](../cmd/directory/web/windows.json).
+
+### Vérifier les fichiers téléchargés
+
+[Microsoft Defender SmartScreen](https://learn.microsoft.com/fr-fr/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) évalue les fichiers téléchargés, y compris les programmes d’installation. L’EXE et le MSI peuvent déclencher des avertissements différents. Une installation sans avertissement ne garantit ni la signature ni la sécurité du fichier. Garder les protections Windows actives.
+
+Dans le dossier de téléchargement, vérifier la signature et comparer les empreintes avec celles de la console ou du fichier `WeRemote-SHA256SUMS` de la publication correspondante.
+
+```powershell
+Get-AuthenticodeSignature -FilePath .\WeRemote.exe, .\WeRemote-x64.msi | Select-Object Path, Status
+Get-FileHash -Path .\WeRemote.exe, .\WeRemote-x64.msi -Algorithm SHA256
+```
 
 ## Essai sur WIN10-TEST
 
@@ -25,15 +36,26 @@ Get-ItemPropertyValue 'HKLM:\Software\WeRemote\Lock' Enabled
 
 Le service doit être en cours d’exécution et la valeur doit être **0**. Si la politique Windows bloque l’installation, attendre une version signée. Conserver les protections du poste.
 
-4. Ouvrir **WeRemote** depuis le bureau ou le menu Démarrer avec le même profil Windows. Si les raccourcis manquent, vérifier la version du MSI dans les applications installées. La version portable ne crée aucun raccourci. Avec le MSI, **Windows + R** puis `"%ProgramFiles%\WeRemote\TailRemote.exe" --weremote` ouvre aussi le client. Vérifier la fiche habituelle et réactiver le lancement à l’ouverture de session si souhaité.
+4. Ouvrir **WeRemote** depuis le bureau ou le menu Démarrer avec le même profil Windows. Si les raccourcis manquent, vérifier la version du MSI dans les applications installées. La version portable ne crée aucun raccourci. Avec le MSI, **Windows + R** puis `"%ProgramFiles%\WeRemote\WeRemote.exe" --weremote` ouvre aussi le client. Vérifier la fiche habituelle et réactiver le lancement à l’ouverture de session si souhaité.
 5. Pour un PC neuf, utiliser **Ajouter un poste** une seule fois puis l’inscrire dans WeRemote. Pour un poste existant, réutiliser sa fiche. Partage arrêté, configurer le mot de passe permanent du poste si nécessaire. Choisir un secret distinct des identifiants Windows.
 6. Cocher **Déverr. à distance**, valider l’élévation Windows et vérifier l’adresse du contrôleur avant de confirmer l’association. Activer la disponibilité WeRemote. Vérifier la mention **Déverrouillage activé** dans la fiche. Le panneau peut rester réduit dans la zone de notification. Une sortie complète ou le retrait de disponibilité interrompt l’accès.
 7. Terminer tout partage et verrouiller le PC avec **Windows + L**. Depuis un autre appareil, se connecter à la console avec le compte propriétaire, par mot de passe et second facteur. Dans les cinq minutes, ouvrir la fiche habituelle marquée **Écran verrouillé** et choisir **Mot de passe**. Saisir le mot de passe WeRemote.
 8. Utiliser un compte Windows de test. Vérifier que Windows demande toujours ses propres identifiants. Le même lecteur doit afficher le bureau après une courte interruption, sans autre action dans la console, y compris en plein écran. Vérifier le bouton **Retirer** sur le PC et la présence d’une seule intervention dans l’historique.
 
+## Disponibilité à la réouverture
+
+Le MSI et le client portable mémorisent la position de l’interrupteur **WeRemote** pour le profil Windows et l’inscription en cours. Après la première inscription ou une mise à niveau sans choix enregistré, activer l’interrupteur une fois. Le mode avec accord local reste disponible sans mot de passe permanent.
+
+- **Fermer** avec la croix garde le poste disponible dans la zone de notification.
+- **Quitter** met le poste hors ligne. À la réouverture, WeRemote reprend le dernier choix. Si le réseau tarde, le client réessaie toutes les cinq secondes. **Prêt** confirme la réponse de l’annuaire.
+- **Désactiver l’interrupteur** suspend la connexion, y compris au lancement suivant. Une réinitialisation ou un changement de mot de passe efface aussi le choix précédent.
+- **Lancer au démarrage** reste facultatif et indépendant. Après la mise à niveau depuis un ancien MSI, ouvrir WeRemote une fois par le raccourci avec le même compte pour actualiser le chemin de lancement si cette option était cochée.
+
+La reprise concerne la disponibilité du poste. Elle ne relance aucune session terminée. En mode assisté, chaque partage demande toujours un accord local et un nouveau code.
+
 ## Rouvrir le client ou réinscrire un poste révoqué
 
-Pour rouvrir le panneau avec **Windows + R**, saisir `"%ProgramFiles%\WeRemote\TailRemote.exe" --weremote`. Le service Windows assure le déverrouillage. Le panneau s’ouvre dans la session de l’utilisateur.
+Pour rouvrir le panneau avec **Windows + R**, saisir `"%ProgramFiles%\WeRemote\WeRemote.exe" --weremote`. Le service Windows assure le déverrouillage. Le panneau s’ouvre dans la session de l’utilisateur.
 
 Réinstaller le MSI conserve l’inscription du profil Windows. Après une révocation, utiliser le même compte Windows et procéder ainsi.
 

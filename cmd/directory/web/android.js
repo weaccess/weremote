@@ -1,3 +1,4 @@
+import {voiceCall} from './voice.js';
 import {t,limitMessage} from './language.js';
 
 const $=id=>document.getElementById(id);
@@ -63,10 +64,10 @@ function player(show,feedback,fail) {
     } catch { fail(); }
     finally {image.close();}
   }
-  function push(data,mode){
+  function push(data){
     const n=++seq,codec=data[1],flags=data[2],key=!!(flags&1);
-    if(data.length<11 || data[0]!==Number(mode==='touch') ||
-       (codec!==4 && codec!==5) || (flags&~15) || (mode!=='touch' && flags&4)) throw new Error();
+    if(data.length<11 || data[0]!==0 ||
+       (codec!==4 && codec!==5) || (flags&~11)) throw new Error();
     if(codec===5 && avcOnly) return;
     if(codec===4) avcOnly=true;
     const rate=new DataView(data.buffer,data.byteOffset).getUint32(3);
@@ -86,7 +87,7 @@ function player(show,feedback,fail) {
       watchdog=setTimeout(recover,3000);
     }
     if(meta.size>=48) {recover();return;}
-    meta.set(n,{format,rate,hardware:!!(flags&2),allowed:!!(flags&4),fixed:!!(flags&8)});
+    meta.set(n,{format,rate,hardware:!!(flags&2),fixed:!!(flags&8)});
     try {
       decoder.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:n,data:data.subarray(7)}));
     } catch {recover();}
@@ -116,7 +117,7 @@ export function androidAssistance(onEnd){
   const dialog=$('androidViewer'),canvas=$('androidScreen'),copy=$('androidCopy');
   const stage=$('androidStage'),zoom=$('androidZoom'),session=$('androidSession');
   const pan=$('androidPan');
-  let active,video,target,drag,notification;
+  let active,video,target,drag,notification,call;
   function setPan(enabled){
     drag=null;
     pan.hidden=zoom.value==='1';
@@ -159,7 +160,7 @@ export function androidAssistance(onEnd){
     $('androidCode').textContent='';
     copy.textContent=t('Copier le code');
   }
-  $('androidNotice').textContent=t('Le client peut autoriser les gestes dans une application pour la durée de la session, limitée à 20 minutes.');
+  $('androidNotice').textContent=t('Guidage visuel et appel vocal facultatif. Le client garde la main pendant 20 minutes au maximum.');
   function finish(message='Assistance terminée.',notify=true){
     if(!active && !notification) return;
     if(notification){
@@ -172,6 +173,8 @@ export function androidAssistance(onEnd){
     target=null;
     const ws=active;
     active=null;
+    call?.close();
+    call=null;
     video?.close();
     video=null;
     ws?.close();
@@ -184,7 +187,7 @@ export function androidAssistance(onEnd){
     $('androidStats').textContent='';
     canvas.onpointerdown=canvas.onpointerup=canvas.onpointercancel=null;
     canvas.width=canvas.height=0;
-    canvas.classList.remove('touch','guide');
+    canvas.classList.remove('guide');
     dialog.classList.remove('streaming');
     canvas.hidden=true;
     hideCode();
@@ -247,11 +250,11 @@ export function androidAssistance(onEnd){
         const suffix=(device?'.'+device.id+'.'+device.androidKey+'.':'!')+btoa(String.fromCharCode(...pub));
         code=device?await sessionSecret(key,device.androidKey):temporaryCode();
         const hash=await crypto.subtle.digest('SHA-256',bytes((device?label:'WeRemote Android pairing v1 ')+code));
-        if(active===ws) ws.send((hevc?'5':'4')+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')+suffix);
+        if(active===ws) ws.send((hevc?'7':'6')+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')+suffix);
       } catch { fail(); }
     };
 
-    let decrypt,encrypt,report,pointers,mode,frame=0,down,sending=false;
+    let decrypt,voiceOffer,voiceAnswer,report,pointers,mode,frame=0,down,sending=false;
     let reports=Promise.resolve(),previous='';
     function feedback(n,state) {
       reports=reports.then(async()=>{
@@ -281,14 +284,9 @@ export function androidAssistance(onEnd){
         setPan(false);
         fit();
       }
-      const control=mode==='touch' && info.allowed;
-      canvas.classList.toggle('touch',control);
       canvas.classList.toggle('guide',mode==='guide');
-      if(!control && mode!=='guide') down=null;
       const state=mode==='guide'?'Guidage visuel · Cliquez pour indiquer une zone. Le client effectue les gestes.':
-        mode==='view'?'Lecture seule · Le client garde la main.':
-        control?'Contrôle autorisé · Cliquez ou faites glisser dans l’application choisie.':
-        'Gestes suspendus · Le client doit ouvrir l’application autorisée.';
+        'Lecture seule · Le client garde la main.';
       if(state!==previous) {status(state);previous=state;}
       const stats=['H.26'+info.format,info.hardware?t('Matériel'):t('Logiciel'),
         canvas.width+' × '+canvas.height,t('Cible')+' '+Math.round(info.rate/1000)+' kbit/s'];
@@ -311,8 +309,8 @@ export function androidAssistance(onEnd){
         canvas.setPointerCapture(e.pointerId);
         return;
       }
-      if((mode!=='guide' && !canvas.classList.contains('touch')) || !e.isPrimary || e.button!==0 || sending || !point(e)) return;
-      down={id:e.pointerId,frame,start:point(e)};
+      if(mode!=='guide' || !e.isPrimary || e.button!==0 || sending || !point(e)) return;
+      down={id:e.pointerId,frame};
       canvas.setPointerCapture(e.pointerId);
     };
     canvas.onpointercancel=()=>{down=drag=null;};
@@ -322,15 +320,12 @@ export function androidAssistance(onEnd){
       const action=down,end=point(e);
       down=null;
       if(!end || active!==ws || sending || frame-action.frame>60) return;
-      const guide=mode==='guide';
-      if(!guide && !canvas.classList.contains('touch')) return;
-      const packet=new DataView(new ArrayBuffer(guide?12:24));
+      const packet=new DataView(new ArrayBuffer(12));
       packet.setUint32(4,action.frame);
-      if(guide) end.forEach((value,i)=>packet.setUint16(8+2*i,value));
-      else [...action.start,...end].forEach((value,i)=>packet.setInt32(8+4*i,value));
+      end.forEach((value,i)=>packet.setUint16(8+2*i,value));
       sending=true;
       try {
-        const encrypted=await (guide?pointers:encrypt)(packet.buffer);
+        const encrypted=await pointers(packet.buffer);
         if(active===ws) ws.send(encrypted);
       } catch {fail();}
       finally {sending=false;}
@@ -339,7 +334,12 @@ export function androidAssistance(onEnd){
     async function receive(data){
       if(active!==ws) return;
       if(typeof data==='string'){
-        const {state,id,peer}=JSON.parse(data);
+        if(data.startsWith('voice.') && call) return call.receive(data);
+        const {state,id,peer,ice}=JSON.parse(data);
+        if(state==='voice' && mode==='guide' && !call){
+          call=voiceCall(ws,ice,voiceOffer,voiceAnswer);
+          return;
+        }
         if(state==='unavailable') return finish('Téléphone indisponible. Actualisez la fiche et réessayez.');
         if(limitMessage(state)) return finish(limitMessage(state));
         if(state==='busy') return finish('Une assistance est déjà en cours. Réessayez plus tard.');
@@ -361,13 +361,14 @@ export function androidAssistance(onEnd){
           code='';
           const base=await crypto.subtle.importKey('raw',bytes(secret),'HKDF',false,['deriveKey']);
           decrypt=await channel(base,id,'frames','decrypt');
-          encrypt=await channel(base,id,'gestures','encrypt');
+          voiceOffer=await channel(base,id,'voice-offer','encrypt');
+          voiceAnswer=await channel(base,id,'voice-answer','decrypt');
           pointers=await channel(base,id,'pointers','encrypt');
           report=await channel(base,id,'feedback','encrypt');
           if(active!==ws) return;
           return status('Téléphone connecté. Le client dispose de 2 minutes pour autoriser le partage.');
         }
-        if((state==='touch'||state==='view'||state==='guide') && decrypt && !mode){
+        if((state==='view'||state==='guide') && decrypt && !mode){
           mode=state;
           return status('En attente de la première image…');
         }
@@ -375,7 +376,7 @@ export function androidAssistance(onEnd){
       }
       if(!mode || data.byteLength>520023) throw new Error();
       const plain=new Uint8Array(await decrypt(data));
-      if(active===ws) video.push(plain,mode);
+      if(active===ws) video.push(plain);
     }
     let queue=Promise.resolve(),pending=0;
     ws.onmessage=({data})=>{

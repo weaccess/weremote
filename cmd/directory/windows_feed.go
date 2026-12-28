@@ -20,7 +20,7 @@ const (
 	windowsFolder  = "/windows"
 	windowsCache   = "current.json"
 	maxWindowsFile = 8 << 20
-	windowsEXE     = "TailRemote.exe"
+	windowsEXE     = "WeRemote.exe"
 	windowsMSI     = "WeRemote-x64.msi"
 )
 

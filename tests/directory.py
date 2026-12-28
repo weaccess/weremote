@@ -410,7 +410,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.9.1'
+    assert page.text_content('#apkVersion')=='0.10.0'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -419,11 +419,11 @@ def check_android(page, public, tls, call, a):
     first,delta=video[:split],video[split:]
     def nonce(index):
         return index.to_bytes(12,'big')
-    for scenario in ('guide','view','fallback','touch'):
+    for scenario in ('guide','view','fallback','decline','talk'):
         if scenario!='guide':
             page.click('#deploy')
             page.click('#deployAndroid')
-        mode='view' if scenario=='fallback' else scenario
+        mode='view' if scenario=='fallback' else 'talk' if scenario=='decline' else scenario
         if scenario=='fallback':
             # Simulate a browser that advertises HEVC but cannot open the decoder.
             # Only the HEVC failure is mocked. The AVC decoder below is real.
@@ -462,21 +462,29 @@ def check_android(page, public, tls, call, a):
             remote=serialization.load_der_public_key(base64.b64decode(peer['peer']))
             digest=hashlib.sha256(b'WeRemote device session v1 '+private.exchange(ec.ECDH(),remote)).digest()
             code=bytes(b'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b&31] for b in digest[:24])
-            assert peer['guide']
+            assert peer['guide'] and peer['voice']
             assert peer['operator']=='admin@alpha.example' and peer['organization']=='alpha'
             page.wait_for_selector('#androidInvite',state='hidden')
             assert not page.text_content('#androidCode') and page.is_hidden('#androidScreen')
-            rejected(proof,key)
+            # Exercise code reuse during and after visual and voice sessions
+            # without exhausting the shared mobile IP quota with duplicate probes.
+            if scenario in ('view','talk'):
+                rejected(proof,key)
             prk=hmac.digest(peer['id'].encode(),code,'sha256')
             def channel(direction):
                 return AESGCM(hmac.digest(prk,b'WeRemote Android v2 '+direction+b'\x01','sha256'))
             ws.send(mode)
+            if mode=='talk':
+                voice=json.loads(ws.recv(timeout=4))
+                assert voice['state']=='voice'
+                ice=voice['ice']
+                assert ice['urls']==f'turns:relay.remote.test:{public}?transport=tcp'
             if scenario=='view':
                 assert peer['hevc'] is False
             else:
                 assert peer['hevc']==page.evaluate("VideoDecoder.isConfigSupported({codec:'hvc1.1.6.L120.B0',optimizeForLatency:true}).then(c=>c.supported).catch(()=>false)")
             def packet(index,flags,unit,codec=4):
-                header=struct.pack('>BBBI',int(mode=='touch'),codec,flags,1600000)
+                header=struct.pack('>BBBI',0,codec,flags,1600000)
                 return channel(b'frames').encrypt(nonce(index),header+unit,None)
             def gesture_data():
                 while True:
@@ -499,7 +507,9 @@ def check_android(page, public, tls, call, a):
             assert 'H.264' in page.inner_text('#androidStats') and '1600' in page.inner_text('#androidStats')
             ack=channel(b'feedback').decrypt(nonce(start),ws.recv(timeout=3),None)
             assert struct.unpack('>QB',ack)==(start,0)
-            page.click('#androidScreen')
+            if mode!='talk':
+                assert page.is_hidden('#voiceJoin')
+                page.click('#androidScreen')
             if mode=='guide':
                 assert page.is_visible('#androidScreen.guide:not(.touch)')
                 marker=channel(b'pointers').decrypt(nonce(1),gesture_data(),None)
@@ -508,24 +518,60 @@ def check_android(page, public, tls, call, a):
                 page.click('#androidEnd')
                 page.wait_for_selector('#androidViewer',state='hidden')
                 print('PASS: authenticated Android visual guidance, AVC and pointer only')
-            elif mode=='touch':
-                # The consent covers the chosen app only. Pause until it is foreground.
-                assert page.is_visible('#androidScreen:not(.touch)')
-                ws.send(packet(2,6,delta))
-                page.wait_for_selector('#androidScreen.touch')
-                page.click('#androidScreen')
-                gesture=channel(b'gestures').decrypt(nonce(1),gesture_data(),None)
-                n,*points=struct.unpack('>Qiiii',gesture)
-                assert n==2 and all(abs(x-5000)<60 for x in points)
-                box=page.locator('#androidScreen').bounding_box()
-                page.mouse.move(box['x']+50,box['y']+100)
-                page.mouse.down()
-                page.mouse.move(box['x']+150,box['y']+200)
-                page.mouse.up()
-                swipe=channel(b'gestures').decrypt(nonce(2),gesture_data(),None)
-                n,x,y,u,v=struct.unpack('>Qiiii',swipe)
-                assert n==2 and x<u and y<v
-                page.keyboard.press('Escape')
+            elif mode=='talk':
+                assert page.is_visible('#voiceJoin')
+                if scenario=='decline':
+                    page.evaluate("""() => {
+                        window.getMic=navigator.mediaDevices.getUserMedia;
+                        navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError'));
+                    }""")
+                    page.click('#voiceJoin')
+                    assert ws.recv(timeout=4)=='voice.off'
+                    page.evaluate("()=>{ navigator.mediaDevices.getUserMedia=window.getMic; }")
+                    assert 'refusé' in page.inner_text('#voiceState')
+                else:
+                    page.context.grant_permissions(['clipboard-read','clipboard-write','microphone'])
+                    page.click('#voiceJoin')
+                    signal=ws.recv(timeout=20)
+                    assert signal.startswith('voice.offer.'), (signal[:16],page.inner_text('#voiceState'))
+                    offer=channel(b'voice-offer').decrypt(nonce(1),base64.b64decode(signal.split('.')[-1]),None).decode()
+                    assert ' opus/48000/2' in offer and 'm=video' not in offer and ' typ relay' in offer
+                    answer=page.evaluate("""async ([ice,sdp])=>{
+                        const pc=window.phonePC=new RTCPeerConnection({iceServers:[ice],iceTransportPolicy:'relay'});
+                        const stream=window.phoneAudio=await navigator.mediaDevices.getUserMedia({audio:true});
+                        await pc.setRemoteDescription({type:'offer',sdp});
+                        pc.addTrack(stream.getAudioTracks()[0],stream);
+                        await pc.setLocalDescription(await pc.createAnswer());
+                        if(pc.iceGatheringState!=='complete') await new Promise((ok,fail)=>{
+                            const timeout=setTimeout(()=>fail(new Error('ICE timeout')),12000);
+                            pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(timeout);ok();}};
+                        });
+                        return pc.localDescription.sdp;
+                    }""",[ice,offer])
+                    assert ' typ relay' in answer and '127.0.0.1' in answer
+                    box=channel(b'voice-answer').encrypt(nonce(1),answer.encode(),None)
+                    ws.send("voice.answer."+base64.b64encode(box).decode())
+                    page.wait_for_function("""async ()=>{
+                        const stats=Array.from((await phonePC.getStats()).values());
+                        return stats.some(x=>x.type==='inbound-rtp' && x.packetsReceived>5) &&
+                            stats.some(x=>x.type==='outbound-rtp' && x.packetsSent>5) &&
+                            document.querySelector('#voiceRemote').srcObject?.active;
+                    }""",timeout=15000)
+                    page.click('#voiceMute')
+                    assert page.get_attribute('#voiceMute','aria-pressed')=='true'
+                    page.click('#voiceMute')
+                    page.fill('#voiceVolume','0.5')
+                    assert page.eval_on_selector('#voiceRemote','n=>n.volume')==0.5
+                    page.click('#voiceEnd')
+                    assert ws.recv(timeout=4)=='voice.off'
+                    assert page.eval_on_selector('#voiceRemote','n=>n.srcObject===null')
+                    page.evaluate("()=>{phoneAudio.getTracks().forEach(t=>t.stop());phonePC.close();}")
+                    print('PASS: authenticated voice offer, Opus both ways via isolated TURN/TLS, mute, volume and hangup')
+                # Decoder feedback is throttled to one report per 150 ms.
+                page.wait_for_timeout(220)
+                ws.send(packet(2,2,delta))
+                assert len(ws.recv(timeout=4))==25 and page.is_visible('#androidScreen')
+                page.click('#androidEnd')
             else:
                 try:
                     ws.recv(timeout=0.25)
@@ -543,7 +589,8 @@ def check_android(page, public, tls, call, a):
         page.wait_for_selector('#androidViewer',state='hidden')
         assert page.is_hidden('#deployment') and page.is_visible('#fleetHome')
         assert not page.text_content('#androidCode')
-        rejected(proof,key)
+        if scenario in ('view','talk'):
+            rejected(proof,key)
     page.wait_for_selector('#deployment',state='hidden')
     assert not page.text_content('#androidCode')
     page.click('#deploy')
@@ -558,8 +605,8 @@ def check_android(page, public, tls, call, a):
     assert call('POST','/v1/presence',client=0)[0]==401
     assert len(call('GET','/api/devices',a)[1]['devices'])==1
     events={e['event'] for e in call('GET','/api/security',a)[1]}
-    assert {'android_invite','android_view','android_touch','android_end'} <= events
-    print('PASS: Android APK, short code, ECDH, HEVC fallback, AVC IDR and delta, feedback, app-specific gestures, view-only mode, replay and disconnect')
+    assert {'android_invite','android_view','android_guide','android_end'} <= events
+    print('PASS: Android APK, short code, ECDH, HEVC fallback, AVC IDR and delta, feedback, microphone refusal, view-only mode, replay and disconnect')
 
 
 def check_apk_qr(page,browser,public,call,admin,sql):
@@ -1682,7 +1729,7 @@ def check(folder, compose, env, offline):
             db.mkdir(parents=True)
             subprocess.run(['certutil','-N','-d','sql:'+str(db),'--empty-password'],check=True)
             subprocess.run(['certutil','-A','-d','sql:'+str(db),'-t','C,,','-n','test','-i',server],check=True)
-            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
+            launch=dict(env=dict(os.environ,HOME=str(home)),args=['--use-fake-device-for-media-stream','--no-proxy-server','--host-resolver-rules=MAP console.test 127.0.0.1, MAP relay.remote.test 127.0.0.1, MAP directory.remote.test 127.0.0.1'])
             if os.getenv('WEREMOTE_PUBLIC_TEST'):
                 env.update(DIRECTORY_ACCESS_MODE='public', DIRECTORY_ALLOWED_CIDRS='', DIRECTORY_TRUST_BROWSER='false',
                            DIRECTORY_SIGNUP='open', DIRECTORY_TURNSTILE_SITE_KEY='test-site', DIRECTORY_TURNSTILE_SECRET='test-secret')
@@ -1967,11 +2014,11 @@ def check(folder, compose, env, offline):
         page.route('**/api/windows',lambda route: route.fulfill(body='invalid'),times=1)
         page.click('#deployment .download')
         page.wait_for_selector('#windowsPanel .downloadError:has-text("Version modifiée")')
-        assert page.inner_text('#deployment .download strong')=='TailRemote.exe'
+        assert page.inner_text('#deployment .download strong')=='WeRemote.exe'
         with page.expect_download() as download:
             page.click('#deployment .download')
         assert page.is_hidden('#windowsPanel .downloadError')
-        assert download.value.suggested_filename=='TailRemote.exe'
+        assert download.value.suggested_filename=='WeRemote.exe'
         binary=download.value.path().read_bytes()
         assert binary[:2]==b'MZ' and hashlib.sha256(binary).hexdigest()==page.inner_text('#digest')==package['sha256']
         with page.expect_download() as download:
@@ -2023,6 +2070,9 @@ def check(folder, compose, env, offline):
         assert page.locator('#lockedAccess').count()==0
         page.click('#deviceForm [data-close]')
         print('PASS: client revision filter and site-specific invitation form')
+        # The preceding browser checks may outlast the 20-second availability
+        # window. Renew it as the running Windows client would before access.
+        assert heartbeat(winner,opted)[0]==204
         page.click('.password')
         page.fill('#password',secret.decode())
         page.click('#passwordForm button:last-child')

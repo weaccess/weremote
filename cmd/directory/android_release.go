@@ -15,6 +15,11 @@ import (
 	"time"
 )
 
+// Limit the compressed universal APK separately from its extracted DEX
+// and native libraries. Starting with v17, verify every ABI of WebRTC.
+const maxAPK = 32_000_000
+const maxAndroidCode = 72_000_000
+
 // From Android 0.8 the build host is a default only. Older APKs cannot
 // select a directory and must never be offered to an unrelated installation.
 const androidSelectableServer = 9
@@ -47,7 +52,6 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 		return err
 	}
 	defer f.Close()
-	const maxAPK = 16_000_000
 	apk, err := io.ReadAll(io.LimitReader(f, maxAPK+1))
 	if err != nil || len(apk) > maxAPK || hex.EncodeToString(digest(apk)) != pin {
 		return errors.New("signed Android download does not match DIRECTORY_ANDROID_SHA256")
@@ -56,7 +60,7 @@ func (d *directory) configureAndroidRelease(dir, pin string) error {
 	if err != nil || !bytes.Contains(apk, []byte("APK Sig Block 42")) {
 		return errors.New("expected an APK signed using apksigner")
 	}
-	if err := verifyAndroidCode(z, build.ReleaseDex, maxAPK); err != nil {
+	if err := verifyAndroidCode(z, build.ReleaseDex, maxAndroidCode, build.VersionCode); err != nil {
 		return err
 	}
 	d.androidManifest, err = json.Marshal(map[string]any{
@@ -103,12 +107,12 @@ func (d directory) androidPackage(w http.ResponseWriter, r *http.Request, _ stri
 	http.ServeFileFS(w, r, assets, "web/WeRemote-Assistance.apk")
 }
 
-// Verify the complete set of bytecode files before serving a locally signed APK.
-func verifyAndroidCode(z *zip.Reader, expected map[string]string, remaining int64) error {
+// Verify the complete set of executable files before serving a locally signed APK.
+func verifyAndroidCode(z *zip.Reader, expected map[string]string, remaining int64, versionCode int) error {
 	invalid := errors.New("APK does not match the Android release for this controller")
 	seen := make(map[string]bool)
 	for _, f := range z.File {
-		if !strings.HasSuffix(f.Name, ".dex") {
+		if !strings.HasSuffix(f.Name, ".dex") && !(versionCode >= 17 && strings.HasSuffix(f.Name, ".so")) {
 			continue
 		}
 		want, ok := expected[f.Name]

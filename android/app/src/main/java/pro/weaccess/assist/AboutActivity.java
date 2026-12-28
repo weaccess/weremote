@@ -74,13 +74,13 @@ public final class AboutActivity extends Activity {
             line("Seul un technicien connecté à la console de votre organisation peut lancer une demande.",16,BODY,false);
             card("1   Connectez votre téléphone","Scannez le QR code d’inscription. Sans QR code, ouvrez « Saisie manuelle » pour entrer le serveur et le code WR ou les neuf chiffres du support.");
             card("2   Vérifiez la demande","Vérifiez l’adresse e-mail du technicien et son organisation. Refusez toute demande inattendue.");
-            card("3   Gardez la main","Commencez en lecture seule. Le support peut indiquer une zone à regarder. Arrêtez la session depuis la notification.");
+            card("3   Gardez la main","Le support indique où appuyer. Vous seul manipulez le téléphone. La voix est facultative. Arrêtez la session depuis la notification.");
             button("Mes données et mes choix",()->startActivity(new Intent(this,AboutActivity.class).putExtra("privacy",true)));
         } else {
             line("Vos choix de partage",27,INK,true);
             card("Alertes Firebase facultatives","Sur le cloud WeRemote, vous pouvez autoriser Google à transmettre une alerte en cas de retard. Google traite un identifiant d’installation et les métadonnées de livraison. Aucune image, identité du support ou clé de session ne passe par Firebase. Décochez l’option pour arrêter ces alertes.");
             card("Écran et notifications","Avec votre accord, le support voit l’écran partagé pendant 20 minutes au maximum. Masquez vos notifications privées. Ne saisissez aucun mot de passe.");
-            card("Gestes facultatifs","Le service d’accessibilité permet des gestes dans l’application choisie. Son nom est vérifié sur ce téléphone. La lecture seule reste disponible.");
+            card("Conversation facultative","Si vous l’acceptez pour cette session, le micro transmet votre voix au technicien. Coupez-le ou quittez l’appel à tout moment. WeRemote ne conserve ni le son ni la vidéo.");
             card("Inscription facultative","Si vous inscrivez le téléphone, votre organisation voit son modèle et sa disponibilité. Pour le dissocier, utilisez « Retirer ce téléphone ».");
             button("Politique de confidentialité",()->{
                 try {startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://"+BuildConfig.WEB_HOST+"/confidentialite")));}

@@ -2,6 +2,12 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.4.45
+
+- WeRemote retrouve à la réouverture le dernier état de l’interrupteur, y compris en mode avec accord local. Si aucun choix n’était enregistré, activer la disponibilité une première fois. Les demandes par code nécessitent toujours votre accord.
+- Si le réseau tarde au démarrage, le client réessaie automatiquement. Un arrêt volontaire reste mémorisé.
+- Le client portable et celui du MSI s’appellent désormais `WeRemote.exe`. Après une mise à niveau du MSI, ouvrir une fois le raccourci WeRemote avec le même profil Windows pour reprendre le lancement automatique s’il était activé.
+
 ## windows-v2.4.41
 
 - Les nouvelles inscriptions Windows et le service de déverrouillage utilisent une identité sans échéance programmée. Mettre à jour le contrôleur pour lever la limite annuelle de l’annuaire.
@@ -18,6 +24,12 @@ Les numéros Windows correspondent aux versions du MSI. Les versions Android sui
 - Le panneau indique l’adresse du technicien lors de la demande et pendant le partage du bureau.
 - Le même poste conserve sa fiche au passage de l’écran verrouillé au bureau. Le déverrouillage à distance nécessite le service fourni par le MSI et son activation locale.
 - Le MSI ajoute les raccourcis du bureau et du menu Démarrer. Le client portable reste disponible pour une utilisation sans installation.
+
+## android-v0.10.0
+
+- Sur le téléphone, choisissez de parler avec le technicien pendant le partage. Dans la console, cliquez sur **Rejoindre l’appel**. Les deux participants peuvent couper leur micro ou raccrocher sans interrompre l’image.
+- Le pointeur reste disponible. Seul le client manipule le téléphone. L’application ne déclare plus de service d’accessibilité et ne demande plus d’exemption directe de batterie.
+- Mettre à jour la console et le synchroniseur avant l’APK. Le partage vidéo reste disponible sans micro. L’appel nécessite un accès au relais TURN/TLS sur TCP 443 depuis les deux appareils.
 
 ## android-v0.9.1
 

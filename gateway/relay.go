@@ -23,6 +23,9 @@ type ICE struct {
 }
 
 type Relay struct {
+	// Immutable after publication. Only the opposite side of this voice
+	// session can supply the UDP ports for a paired TURN allocation.
+	partner *Relay
 	ice     ICE
 	server  *turn.Server
 	mu      sync.Mutex
@@ -92,6 +95,9 @@ func (r *Relay) Bind(port int) error {
 
 func (r *Relay) allows(addr net.Addr) bool {
 	peer, ok := addr.(*net.UDPAddr)
+	if r.partner != nil {
+		return ok && r.partner.IsAllocation(peer)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return ok && !r.closed && r.port != 0 && peer.Port == r.port && peer.IP.String() == loopback
@@ -168,6 +174,11 @@ type filtered struct {
 // TURN may drop an allocation before the reservation ends. Revoke its
 // source port before the kernel can reassign it to a new UDP socket.
 func (f *filtered) Close() error {
+	// Serialize release of a paired port with the last authorized send.
+	if f.relay.partner != nil {
+		f.relay.mu.Lock()
+		defer f.relay.mu.Unlock()
+	}
 	if f.closed.Swap(true) {
 		return nil
 	}
@@ -183,6 +194,14 @@ func (f *filtered) ReadFrom(p []byte) (int, net.Addr, error) {
 	}
 }
 func (f *filtered) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if target := f.relay.partner; target != nil {
+		target.mu.Lock()
+		defer target.mu.Unlock()
+		if peer, ok := addr.(*net.UDPAddr); !ok || !target.owns(peer) {
+			return 0, errors.New("unpaired voice allocation")
+		}
+		return f.PacketConn.WriteTo(p, addr)
+	}
 	if !f.relay.allows(addr) {
 		return 0, errors.New("unauthorized peer")
 	}
@@ -193,6 +212,10 @@ func (f *filtered) WriteTo(p []byte, addr net.Addr) (int, error) {
 func (r *Relay) IsAllocation(from *net.UDPAddr) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.owns(from)
+}
+
+func (r *Relay) owns(from *net.UDPAddr) bool {
 	if r.closed || from.IP.String() != loopback {
 		return false
 	}

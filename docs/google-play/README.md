@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.9.1, code 16** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.10.0, code 17** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/51616151767) · [Parcours d’assistance](../android.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/52194209878) · [Parcours d’assistance](../android.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 
@@ -31,7 +31,7 @@ Partagez votre écran avec votre technicien et arrêtez la session à tout momen
 
 Pour recevoir une assistance sur votre téléphone ou votre tablette Android, contactez votre support. Scannez le QR code d’inscription ou ouvrez « Saisie manuelle » pour entrer le code WR ou les neuf chiffres de votre technicien. Vérifiez son adresse e-mail et son organisation avant d’autoriser le partage.
 
-En lecture seule, le technicien peut vous indiquer une zone et vous effectuez les gestes. Sur les appareils compatibles, vous pouvez aussi autoriser des appuis et des glissements dans l’application choisie pour la durée de la session. Cette option utilise le service d’accessibilité et reste facultative.
+Le technicien peut indiquer où appuyer. Vous gardez la main sur le téléphone. Si vous choisissez de lui parler, autorisez le micro pour cet appel. Vous pouvez couper le micro ou quitter l’appel tout en continuant à partager votre écran.
 
 Une notification permet d’arrêter le partage à tout moment. Une session dure au maximum 20 minutes. Si votre équipe utilise WeRemote, vous pouvez aussi inscrire votre téléphone par code ou QR code pour recevoir les prochaines demandes. Chaque intervention exige votre accord.
 
@@ -47,7 +47,7 @@ Share your screen with a technician and stop the session at any time.
 
 WeRemote Assistance helps you get support for an Android phone or tablet. The Android app is currently in French. Scan the registration QR code or choose “Saisie manuelle” to enter the WR code or the nine digits from your technician. Verify their email address and organization before sharing your screen.
 
-In view-only mode the technician can point out an area and you perform the actions. On compatible devices you can also allow taps and swipes in one app you select for this session. This optional feature uses Android’s accessibility service.
+The technician can point to an area on screen. You remain in control of your phone. To talk with the technician, allow microphone access for the call. Mute your microphone or leave the call at any time while keeping the screen share active.
 
 Stop sharing from the notification at any time. Each session lasts up to 20 minutes. If your team uses WeRemote, you can optionally register your phone with a code or QR code to receive future requests. You approve each session.
 
@@ -90,18 +90,19 @@ Comparer le certificat avec la clé d’import enregistrée dans Play Console. D
 |---|---|
 | Accès à l’application | Le client saisit le code communiqué par le technicien authentifié. Pour les vérificateurs, prévoir une démonstration isolée sans données réelles, un technicien de test et un accès limité à l’environnement de démonstration. Ne transmettre aucun secret de production. |
 | Partage d’écran | `mediaProjection` après validation locale, notification et action d’arrêt visible. La vidéo peut contenir des données personnelles et des notifications. Le contrôleur relaie le flux chiffré sans enregistrer l’écran. |
-| Accessibilité | `isAccessibilityTool=false`. L’utilisateur choisit une application et active cette option. Le service vérifie localement l’application active et transmet uniquement les gestes directs autorisés pendant cette session. Pas de lecture du contenu des fenêtres par ce service. La lecture seule reste disponible. |
+| Microphone | Conversation vocale facultative avec accord par intervention. Déclarer le service de premier plan de type `microphone`, la permission `RECORD_AUDIO` et son usage pendant le partage d’écran. Le refus garde l’image. Le relais ne conserve pas le son. |
+| Accessibilité | Aucun service d’accessibilité. Le pointeur indique une zone et seul le client manipule l’appareil. |
 | Disponibilité | Service de premier plan `specialUse` pour les demandes en arrière-plan sur téléphone inscrit, après activation volontaire et avec notification de retrait. Décrire le besoin et vérifier l’admissibilité avant dépôt. |
-| Batterie | Conseil facultatif après activation de la réception. Le bundle Play ouvre la fiche de WeRemote via `ACTION_APPLICATION_DETAILS_SETTINGS`. Compiler avec `:app:bundleRelease` sans le paramètre `consoleApk`. La CI et l’import refusent un bundle qui déclare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Vérifier les [conditions Google Play](https://developer.android.com/training/monitoring-device-state/doze-standby#exemption-cases) avant toute modification. |
-| Redémarrage | `RECEIVE_BOOT_COMPLETED` permet de reprendre la réception après le premier déverrouillage si le client a coché l’option. Montrer la notification et sa désactivation dans la vidéo de démonstration. La capture et les gestes nécessitent toujours un nouvel accord. |
+| Batterie | Conseil facultatif après activation de la réception. Le bundle Play ouvre la fiche de WeRemote via `ACTION_APPLICATION_DETAILS_SETTINGS`. Compiler avec `:app:bundleRelease`. La CI et l’import refusent un bundle qui déclare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Vérifier les [conditions Google Play](https://developer.android.com/training/monitoring-device-state/doze-standby#exemption-cases) avant toute modification. |
+| Redémarrage | `RECEIVE_BOOT_COMPLETED` permet de reprendre la réception après le premier déverrouillage si le client a coché l’option. Montrer la notification et sa désactivation dans la vidéo de démonstration. La capture et le micro nécessitent toujours un nouvel accord. |
 | Notifications Firebase | Facultatives et réservées au cloud. Documenter les identifiants d’installation, jetons de livraison et métadonnées de connexion du SDK dans la déclaration de sécurité des données. Tester le consentement, le retrait et la voie HTTPS sans Google. |
 | Caméra | Lecture locale des QR codes, permission demandée au lancement du scanner. La saisie manuelle reste disponible. |
-| Sécurité des données | Examiner séparément le flux écran et gestes, les identifiants de session et d’appareil, le modèle, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
+| Sécurité des données | Examiner séparément les flux vidéo et audio, les identifiants de session et d’appareil, le modèle, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
 | Conservation | Événements de sécurité en base pendant 30 jours. Les fiches inscrites persistent après révocation jusqu’à suppression. Documenter la rétention des journaux techniques et des sauvegardes. |
 
 ## Avant d’ouvrir le test
 
-- Vérifier les [règles d’utilisation de l’API AccessibilityService](https://support.google.com/googleplay/android-developer/answer/10964491?hl=fr), les [services de premier plan](https://support.google.com/googleplay/android-developer/answer/13392821?hl=fr) et le [formulaire de sécurité des données](https://support.google.com/googleplay/android-developer/answer/10787469?hl=fr). Compléter la classification du contenu, l’audience et les informations relatives aux annonces. Faire confirmer les réponses par l’éditeur.
-- Enregistrer sur téléphone un parcours vidéo pour les déclarations. Montrer la demande d’aide, le refus, la lecture seule, la divulgation des gestes optionnels et le consentement, la suspension hors application, l’arrêt, puis l’activation et le retrait de la disponibilité. Utiliser uniquement des données de démonstration.
+- Vérifier les [services de premier plan](https://support.google.com/googleplay/android-developer/answer/13392821?hl=fr) et le [formulaire de sécurité des données](https://support.google.com/googleplay/android-developer/answer/10787469?hl=fr). Compléter la classification du contenu, l’audience et les informations relatives aux annonces. Faire confirmer les réponses par l’éditeur.
+- Enregistrer sur téléphone un parcours vidéo pour les déclarations. Montrer la demande d’aide, le refus, la lecture seule, la demande facultative du micro, la sourdine et le raccrochage, l’arrêt, puis l’activation et le retrait de la disponibilité. Utiliser uniquement des données de démonstration.
 - Vérifier les licences des dépendances et la provenance des binaires. Tester le téléchargement Play, l’installation et la mise à jour sur plusieurs appareils réels. Vérifier que la fiche et les clés survivent à deux versions de diffusion successives.
 - Pour le test fermé, inscrire les testeurs dans Play Console et leur transmettre le lien de participation. La publication sur Google Play reste soumise à l’examen de Google.

@@ -7,14 +7,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN"/>
-            <category android:name="android.intent.category.LAUNCHER"/>
-        </intent>
-    </queries>
     <application android:allowBackup="false" android:usesCleartextTraffic="false"
         android:label="WeRemote Assistance" android:icon="@drawable/mark" android:theme="@style/Assist">
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
@@ -50,11 +48,6 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled support requests with a visible stop action. Optional restart after unlock. Each session requires local approval."/>
         </service>
-        <service android:name=".ShareService" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="mediaProjection"/>
-        <service android:name=".TouchService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true" android:label="@string/gestures">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/gestures"/>
-        </service>
+        <service android:name=".ShareService" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="mediaProjection|microphone"/>
     </application>
 </manifest>
