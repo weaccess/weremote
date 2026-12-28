@@ -466,7 +466,10 @@ def check_android(page, public, tls, call, a):
             assert peer['operator']=='admin@alpha.example' and peer['organization']=='alpha'
             page.wait_for_selector('#androidInvite',state='hidden')
             assert not page.text_content('#androidCode') and page.is_hidden('#androidScreen')
-            rejected(proof,key)
+            # Exercise code reuse during and after visual and voice sessions
+            # without exhausting the shared mobile IP quota with duplicate probes.
+            if scenario in ('view','talk'):
+                rejected(proof,key)
             prk=hmac.digest(peer['id'].encode(),code,'sha256')
             def channel(direction):
                 return AESGCM(hmac.digest(prk,b'WeRemote Android v2 '+direction+b'\x01','sha256'))
@@ -586,7 +589,8 @@ def check_android(page, public, tls, call, a):
         page.wait_for_selector('#androidViewer',state='hidden')
         assert page.is_hidden('#deployment') and page.is_visible('#fleetHome')
         assert not page.text_content('#androidCode')
-        rejected(proof,key)
+        if scenario in ('view','talk'):
+            rejected(proof,key)
     page.wait_for_selector('#deployment',state='hidden')
     assert not page.text_content('#androidCode')
     page.click('#deploy')

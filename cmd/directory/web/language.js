@@ -213,6 +213,7 @@ const en = {
   "Lecture seule · Le client garde la main.": "View only · The customer stays in control.",
   "Invitation Android créée": "Android invitation created",
   "Partage Android en lecture seule": "View-only Android session",
+  "Guidage visuel Android": "Android visual guidance",
   "Assistance Android avec gestes": "Android session with gestures",
   "Assistance Android terminée": "Android support session ended",
   "Déverrouillage · Reprise du bureau…": "Unlocking · Resuming desktop…",
