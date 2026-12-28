@@ -21,7 +21,7 @@ public final class GuideActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         session=Session.active;
-        if (session==null || !session.sharing || !session.guide || session.touch) {finish();return;}
+        if (session==null || !session.sharing || !session.guide) {finish();return;}
         map=new MapView(this);
         setContentView(map);
         session.guideWindow=this;

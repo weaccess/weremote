@@ -23,7 +23,6 @@ public final class ShareService extends Service {
             if (session==null || session!=Session.active) return;
             if (getSystemService(KeyguardManager.class).isKeyguardLocked() ||
                 !getSystemService(PowerManager.class).isInteractive() || screen.getRotation()!=rotation ||
-                (session.touch && TouchService.current==null) ||
                 session.feedbackLost(SystemClock.elapsedRealtime()) ||
                 getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE ||
                 !getSystemService(NotificationManager.class).areNotificationsEnabled()) {finish();return;}
@@ -32,14 +31,44 @@ public final class ShareService extends Service {
     };
     private final MediaProjection.Callback callback=new MediaProjection.Callback() {
         @Override public void onStop() { finish(); }
-        @Override public void onCapturedContentResize(int width,int height) {
-            if (session!=null && session.touch && (Math.abs(width-original.x)>2 || Math.abs(height-original.y)>2)) finish();
-        }
     };
     private final Point original=new Point();
     @Override public IBinder onBind(Intent intent) { return null; }
+    private Notification notification() {
+        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ShareService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,SupportActivity.class),PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark)
+            .setContentTitle(session.audio?"Écran partagé · "+session.voiceStatus:"Écran partagé · Affichage seul")
+            .setStyle(new Notification.BigTextStyle().bigText(session.identity))
+            .setContentText(session.identity).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentIntent(open).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Arrêter",stop).build())
+            .setDeleteIntent(stop);
+        if (session.audio) {
+            PendingIntent hangup=PendingIntent.getService(this,3,new Intent(this,ShareService.class).setAction("hangup"),PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Quitter l’appel",hangup).build());
+        }
+        return builder.build();
+    }
+    private void foreground() {
+        if (Build.VERSION.SDK_INT>=29) {
+            int types=ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+            if (session.audio && Build.VERSION.SDK_INT>=30) types|=ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            startForeground(23,notification(),types);
+        } else startForeground(23,notification());
+    }
+    void voiceChanged() {
+        try {
+            if (!session.audio) foreground();
+            else getSystemService(NotificationManager.class).notify(23,notification());
+        } catch(SecurityException missingPermission) { finish(); }
+    }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         if (intent==null || "stop".equals(intent.getAction())) { finish();return START_NOT_STICKY; }
+        if ("hangup".equals(intent.getAction())) {
+            if (session!=null) session.stopVoice(true);
+            else stopSelf();
+            return START_NOT_STICKY;
+        }
         if (session!=null) return START_NOT_STICKY;
         session=Session.active;
         if (session==null) { stopSelf(); return START_NOT_STICKY; }
@@ -48,16 +77,15 @@ public final class ShareService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Partage en cours",NotificationManager.IMPORTANCE_LOW));
             if (nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)
                 throw new IllegalStateException();
-            PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ShareService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
-            PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,SupportActivity.class),PendingIntent.FLAG_IMMUTABLE);
-            Notification notification=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark)
-                .setContentTitle(session.touch?"Contrôle actif · "+session.targetLabel:"Écran partagé · Affichage seul")
-                .setStyle(new Notification.BigTextStyle().bigText(session.identity))
-            .setContentText(session.identity).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setContentIntent(open).addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Arrêter",stop).build())
-                .setDeleteIntent(stop).build();
-            if (Build.VERSION.SDK_INT>=29) startForeground(23,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-            else startForeground(23,notification);
+            session.service=this;
+            if (session.audio) session.voiceStatus="En attente du technicien";
+            try { foreground(); }
+            catch(SecurityException denied) {
+                if (!session.audio) throw denied;
+                session.audio=false;
+                session.voiceStatus="Microphone indisponible · Partage sans appel";
+                foreground();
+            }
             Intent grant=intent.getParcelableExtra("projection");
             projection=getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK,grant);
             screen=getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
@@ -67,7 +95,6 @@ public final class ShareService extends Service {
             session.height=original.y;
             session.rotation=rotation;
             projection.registerCallback(callback,Session.ui);
-            if (session.touch && TouchService.current==null) throw new IllegalStateException();
             session.stream=new VideoStream(session,projection,original.x,original.y,getResources().getDisplayMetrics().densityDpi);
             if (Build.VERSION.SDK_INT>=33) registerReceiver(off,new IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(off,new IntentFilter(Intent.ACTION_SCREEN_OFF));

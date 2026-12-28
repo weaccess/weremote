@@ -8,10 +8,6 @@ import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.content.pm.ApplicationInfo;
-import java.util.ArrayList;
-import java.util.List;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -19,7 +15,6 @@ import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.inputmethod.InputMethodManager;
-import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -33,7 +28,7 @@ import android.widget.*;
 import java.lang.ref.WeakReference;
 
 public final class SupportActivity extends Activity {
-    private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43, BACKGROUND_PERMISSION=44;
+    private static final int CAPTURE=41, CAMERA_PERMISSION=42, NOTIFICATIONS_PERMISSION=43, BACKGROUND_PERMISSION=44, MIC_PERMISSION=45;
     private ScrollView page, livePage;
     private LinearLayout onAir;
     private boolean manualExpanded;
@@ -44,12 +39,10 @@ public final class SupportActivity extends Activity {
     private Button scan,manual,unlink,availability,guideButton,learn;
     private AlertDialog operatorDialog;
     private LinearLayout body;
-    private TextView status, help;
+    private TextView status, voiceStatus;
     private EditText code,server;
-    private Button verify,share,stop,settings;
-    private CheckBox touch,resumeAfterBoot,cloudAlerts;
-    private Spinner target;
-    private final ArrayList<String> packages=new ArrayList<>();
+    private Button verify,share,stop,mute,hangup;
+    private CheckBox voice,resumeAfterBoot,cloudAlerts;
     private Session pending;
     private PhoneDirectory directory;
     int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
@@ -136,6 +129,25 @@ public final class SupportActivity extends Activity {
             catch(RuntimeException denied) {Toast.makeText(this,"Repère textuel disponible",Toast.LENGTH_SHORT).show();}
         });
         onAir.addView(guideButton);
+        voiceStatus=new TextView(this);
+        voiceStatus.setTextSize(16);
+        voiceStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        onAir.addView(voiceStatus);
+        mute=new Button(this);
+        mute.setAllCaps(false);
+        mute.setFilterTouchesWhenObscured(true);
+        mute.setOnClickListener(v->{
+            Session current=Session.active;
+            if (current!=null && current.call!=null) current.call.toggleMute();
+        });
+        onAir.addView(mute);
+        hangup=new Button(this);
+        hangup.setAllCaps(false);
+        hangup.setText("Quitter l’appel et garder le partage");
+        hangup.setOnClickListener(v->{
+            if (Session.active!=null) Session.active.stopVoice(true);
+        });
+        onAir.addView(hangup);
         Button end=new Button(this);
         end.setText("Arrêter le partage");
         end.setAllCaps(false);
@@ -248,17 +260,11 @@ public final class SupportActivity extends Activity {
             .setMessage("La connexion sera révoquée. Une nouvelle invitation sera nécessaire.")
             .setNegativeButton("Annuler",null)
             .setPositiveButton("Retirer",(d,w)->directory.remove()).show());
-        touch=add(new CheckBox(this));
-        touch.setFilterTouchesWhenObscured(true);
-        touch.setText("Autoriser les gestes dans une application pour cette session");
-        target=add(new Spinner(this));
-        target.setFilterTouchesWhenObscured(true);
-        touch.setOnCheckedChangeListener((b,on)->options());
-        help=text(getString(R.string.disclosure),14,false);
-        settings=button("Ouvrir les réglages d’accessibilité",0xff405577,()->{
-            try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-            catch(Exception e) { touch.setChecked(false); }
-        });
+        voice=add(new CheckBox(this));
+        voice.setSaveEnabled(false);
+        voice.setFilterTouchesWhenObscured(true);
+        voice.setMinHeight(dp(48));
+        voice.setText("Parler avec le technicien pendant ce partage (microphone facultatif)");
         share=button("Partager mon écran",blue,this::confirm);
         stop=button("Arrêter",0xffb62940,()->{
             if (Session.active!=null) Session.active.end("Assistance terminée.");
@@ -316,19 +322,14 @@ public final class SupportActivity extends Activity {
         if (offer) getPreferences(MODE_PRIVATE).edit().putBoolean(BATTERY_ADVICE_SEEN,true).apply();
         displayBattery(!batteryExempt && (offer || batteryExpanded));
     }
-    private boolean canRequestBatteryExemption() {
-        return checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-            ==PackageManager.PERMISSION_GRANTED;
-    }
     private void displayBattery(boolean expand) {
         batteryExpanded=batteryVisible && expand;
         batteryTip.setVisibility(batteryExpanded?View.VISIBLE:View.GONE);
         batteryLater.setVisibility(batteryTip.getVisibility());
         batterySettings.setVisibility(batteryVisible?View.VISIBLE:View.GONE);
         if (batteryExpanded) {
-            boolean direct=canRequestBatteryExemption();
-            batteryTip.setText(direct?R.string.battery_tip:R.string.battery_manual);
-            batterySettings.setText(direct?R.string.battery_request:R.string.battery_open);
+            batteryTip.setText(R.string.battery_manual);
+            batterySettings.setText(R.string.battery_open);
         } else {
             batterySettings.setText(batteryExempt?R.string.battery_exempt:R.string.battery_optimized);
         }
@@ -341,17 +342,6 @@ public final class SupportActivity extends Activity {
         }
         displayBattery(false);
         android.net.Uri app=android.net.Uri.fromParts("package",getPackageName(),null);
-        // Only a local tap can open the system confirmation. A refusal just
-        // returns to onResume(), which reads the actual policy from Android.
-        if (!batteryExempt && canRequestBatteryExemption() &&
-                !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
-            try {
-                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,app));
-                return;
-            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
-                // Some manufacturers expose only the application's settings page.
-            }
-        }
         try {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,app));
         } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
@@ -414,7 +404,15 @@ public final class SupportActivity extends Activity {
         super.onRequestPermissionsResult(request,permissions,results);
         if (isFinishing() || isDestroyed()) return;
         boolean allowed=results.length==1 && results[0]==PackageManager.PERMISSION_GRANTED;
-        if (request==CAMERA_PERMISSION && Session.active==null) {
+        if (request==MIC_PERMISSION) {
+            if (pending==null || pending!=Session.active) return;
+            pending.audio=allowed && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
+            if (!pending.audio) {
+                voice.setChecked(false);
+                Toast.makeText(this,"Microphone refusé. Le partage continue sans appel.",Toast.LENGTH_LONG).show();
+            }
+            capture(pending);
+        } else if (request==CAMERA_PERMISSION && Session.active==null) {
             if (allowed && checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) {
                 scan();
             } else {
@@ -477,34 +475,6 @@ public final class SupportActivity extends Activity {
         confirm.show();
         confirm.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
     }
-    private void loadTargets() {
-        PackageManager pm=getPackageManager();
-        List<ResolveInfo> apps=new ArrayList<>(pm.queryIntentActivities(
-            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0));
-        apps.sort(new ResolveInfo.DisplayNameComparator(pm));
-        packages.clear();
-        packages.add("");
-        List<String> names=new ArrayList<>();
-        names.add("Choisir une application à dépanner");
-        for (ResolveInfo app:apps) {
-            String name=app.activityInfo.packageName;
-            if (packages.contains(name) || name.equals(getPackageName()) || !TouchService.ordinary(name) ||
-                    (app.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM)!=0) continue;
-            packages.add(name);
-            names.add(app.loadLabel(pm)+" · "+name);
-        }
-        if (packages.size()==1) names.set(0,"Aucune application compatible · Décochez les gestes");
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        target.setAdapter(adapter);
-    }
-    private void options() {
-        boolean on=touch.isChecked() && touch.getVisibility()==View.VISIBLE;
-        if (on && target.getAdapter()==null) loadTargets();
-        target.setVisibility(on?View.VISIBLE:View.GONE);
-        help.setVisibility(on?View.VISIBLE:View.GONE);
-        settings.setVisibility(on && TouchService.current==null?View.VISIBLE:View.GONE);
-    }
     @Override protected void onResume() {
         super.onResume();
         if (batteryVisible && directory.listening() && Session.active==null) refreshBattery();
@@ -513,7 +483,6 @@ public final class SupportActivity extends Activity {
         if (s!=null && s.registered() && s.screen.get()!=this) attach(s);
         else if (s!=null && s.identity!=null && !s.sharing && pending==null && share.getVisibility()!=View.VISIBLE)
             showPeer(s);
-        options();
     }
     @Override protected void onPause() {
         directory.paused(this);
@@ -529,13 +498,15 @@ public final class SupportActivity extends Activity {
         s.screen=new WeakReference<>(this);
         if (s.sharing) {running();return;}
         share.setVisibility(View.GONE);
-        touch.setVisibility(View.GONE);
+        voice.setVisibility(View.GONE);
         joining();
         if (s.identity!=null) showPeer(s);
     }
     void showPeer(Session s) {
         status.setText("Vérifiez votre interlocuteur\n"+s.identity+"\nRefusez toute demande inattendue.");
-        touch.setVisibility(View.VISIBLE);
+        voice.setChecked(false);
+        voice.setVisibility(s.voiceAvailable && getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
+            ?View.VISIBLE:View.GONE);
         share.setVisibility(View.VISIBLE);
         if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS_PERMISSION);
@@ -547,36 +518,28 @@ public final class SupportActivity extends Activity {
             appSettings("Autorisez les notifications pour pouvoir arrêter le partage à tout moment.",true);
             return;
         }
-        if (touch.isChecked() && TouchService.current==null) {
-            options();
-            Toast.makeText(this,"Gestes indisponibles. Décochez cette option pour afficher seulement.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        boolean allow=touch.isChecked();
-        if (allow && target.getSelectedItemPosition()<=0) {
-            Toast.makeText(this,"Choisissez une application ou décochez les gestes.",Toast.LENGTH_LONG).show();
-            return;
-        }
-        String choice=allow?packages.get(target.getSelectedItemPosition()):"";
-        String label=allow?target.getSelectedItem().toString():"";
-        new AlertDialog.Builder(this).setTitle("Autoriser ce partage ?")
-            .setMessage(s.identity+"\n\nVotre écran sera visible pendant 20 minutes au maximum. Fermez les applications sensibles et masquez les notifications privées. Ne saisissez aucun mot de passe. "+
-                (allow?"Le support pourra appuyer et faire glisser sans nouvelle confirmation dans "+label+". Les autres applications resteront visibles. Arrêtez à tout moment depuis la notification.":"Affichage seul, sans gestes. Le support pourra indiquer une zone de votre écran."))
+        if (pending!=null) return;
+        boolean talk=s.voiceAvailable && voice.isChecked();
+        AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Autoriser ce partage ?")
+            .setMessage(s.identity+"\n\nLe technicien verra votre écran et pourra vous indiquer où appuyer pendant 20 minutes au maximum. Masquez vos notifications privées et ne saisissez aucun mot de passe.\n\n"+
+                (talk?"Lorsque le technicien rejoindra l’appel, il entendra votre micro. Vous pourrez le couper ou quitter l’appel sans arrêter l’image.":"Partage sans microphone."))
             .setNegativeButton("Annuler",null).setPositiveButton("Continuer",(dialog,which)->{
-                if (s!=Session.active || s.sharing) return;
+                if (s!=Session.active || s.sharing || pending!=null) return;
                 pending=s;
-                s.target=choice;
-                s.targetLabel=label;
-                s.touch=allow;
-                if (!allow && TouchService.current!=null) TouchService.current.finishSession();
-                MediaProjectionManager manager=getSystemService(MediaProjectionManager.class);
-                try {
-                    Intent request=Build.VERSION.SDK_INT>=34 && allow ?
-                        manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()):
-                        manager.createScreenCaptureIntent();
-                    startActivityForResult(request,CAPTURE);
-                } catch(Exception e) { s.end("Capture indisponible sur cet appareil."); }
-            }).show();
+                if (talk && checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},MIC_PERMISSION);
+                    return;
+                }
+                s.audio=talk;
+                capture(s);
+            }).create();
+        confirm.show();
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+    }
+    private void capture(Session s) {
+        try {
+            startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),CAPTURE);
+        } catch(Exception e) { s.end("Capture indisponible sur cet appareil."); }
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -594,8 +557,7 @@ public final class SupportActivity extends Activity {
         if (result!=RESULT_OK || data==null) {s.end("Partage refusé.");return;}
         try {
             share.setVisibility(View.GONE);
-            touch.setVisibility(View.GONE);
-            options();
+            voice.setVisibility(View.GONE);
             startForegroundService(new Intent(this,ShareService.class).putExtra("projection",data));
         } catch(Exception e) { s.end("Partage indisponible."); }
     }
@@ -604,7 +566,8 @@ public final class SupportActivity extends Activity {
         // The form (codes, account and consent) is always protected. Only
         // expose a neutral screen once its first frame has been rendered.
         Session active=Session.active;
-        guideButton.setVisibility(active!=null && active.guide && !active.touch &&
+        voiceState();
+        guideButton.setVisibility(active!=null && active.guide &&
             getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)?View.VISIBLE:View.GONE);
         status.setText("");
         code.setText("");
@@ -616,9 +579,18 @@ public final class SupportActivity extends Activity {
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }));
         share.setVisibility(View.GONE);
-        touch.setVisibility(View.GONE);
+        voice.setVisibility(View.GONE);
         stop.setVisibility(View.VISIBLE);
-        options();
+    }
+    void voiceState() {
+        Session s=Session.active;
+        boolean talking=s!=null && s.audio && s.call!=null;
+        boolean muted=talking && s.call.muted;
+        voiceStatus.setVisibility(s!=null && s.voiceStatus!=null?View.VISIBLE:View.GONE);
+        voiceStatus.setText(s==null?"":s.voiceStatus);
+        mute.setVisibility(talking?View.VISIBLE:View.GONE);
+        mute.setText(muted?"Réactiver mon micro":"Couper mon micro");
+        hangup.setVisibility(s!=null && s.audio?View.VISIBLE:View.GONE);
     }
     void ended(String message) {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -627,14 +599,11 @@ public final class SupportActivity extends Activity {
         onAir.setVisibility(View.GONE);
         page.setVisibility(View.VISIBLE);
         pending=null;
-        touch.setChecked(false);
-        target.setAdapter(null);
-        packages.clear();
-        touch.setVisibility(View.GONE);
+        voice.setChecked(false);
+        voice.setVisibility(View.GONE);
         share.setVisibility(View.GONE);
         stop.setVisibility(View.GONE);
         status.setText(message);
-        options();
         directory.render();
     }
     private void closeOperatorDialog() {

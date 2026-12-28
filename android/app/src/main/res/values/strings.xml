@@ -3,8 +3,6 @@
     <item type="id" name="battery_tip"/>
     <item type="id" name="battery_settings"/>
     <item type="id" name="battery_later"/>
-    <string name="battery_tip">Recevoir les demandes en veille ?\n\nVous pouvez demander à Android de désactiver l’optimisation de la batterie pour WeRemote Assistance. Ce choix est facultatif et peut augmenter la consommation de batterie. Vous pourrez accepter ou refuser dans la fenêtre Android.</string>
-    <string name="battery_request">Demander l’autorisation à Android</string>
     <string name="battery_manual">Android peut retarder les demandes en veille. Dans la fiche de WeRemote Assistance, ouvrez « Batterie » et choisissez « Sans restriction » ou « Ne pas optimiser ». Ce choix est facultatif et peut augmenter la consommation de batterie.</string>
     <string name="battery_open">Ouvrir la fiche de WeRemote</string>
     <string name="battery_optimized">Batterie · Optimisation active</string>
@@ -15,6 +13,4 @@
         <item name="android:windowBackground">#F5F7FC</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
-    <string name="gestures">WeRemote · Gestes assistés</string>
-    <string name="disclosure">Avec votre accord, le support pourra appuyer et faire glisser dans la seule application choisie, sans validation supplémentaire pendant cette session. Le service d’accessibilité de WeRemote vérifie localement le nom de l’application active pour suspendre les gestes ailleurs. Il ne lit pas le texte de vos applications par ce service. L’écran entier reste visible. Arrêtez le partage depuis la notification avant toute opération sensible.</string>
 </resources>
