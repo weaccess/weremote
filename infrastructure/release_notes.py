@@ -47,7 +47,9 @@ def notes(tag, run_id, revision=None):
         raise ValueError("Invalid run id")
     body = changes(tag)
     if tag.startswith("android-"):
-        intro = "APK signé de WeRemote Assistance pour Android 8 ou ultérieur."
+        intro = (f"APK signé de WeRemote Assistance pour Android 8 ou ultérieur.\n\n"
+                 f"[Guide Android]({REPO}/blob/{tag}/docs/android.md) · "
+                 f"[Licences WebRTC et Opus]({REPO}/blob/{tag}/docs/android-licenses.txt)")
     else:
         if not re.fullmatch("[0-9a-f]{40}", revision or ""):
             raise ValueError("Invalid Windows revision")

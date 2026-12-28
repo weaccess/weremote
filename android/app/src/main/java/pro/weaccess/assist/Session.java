@@ -28,7 +28,12 @@ final class Session extends WebSocketListener {
     private KeyPair pairing;
     private final String expectedTenant;
     private final WebSocket ws;
-    private Channel frames, gestures, feedback, pointers;
+    private Channel frames, feedback, pointers, voiceOffer, voiceAnswer;
+    boolean voiceAvailable, audio;
+    String voiceStatus;
+    private JSONObject relay;
+    VoiceCall call;
+    ShareService service;
     boolean guide;
     GuideActivity guideWindow;
     private long lastPoint;
@@ -38,9 +43,7 @@ final class Session extends WebSocketListener {
     volatile VideoStream stream;
     boolean hevc;
     int width,height,rotation;
-    String target="", targetLabel="";
-    volatile long controllableAfter=Long.MAX_VALUE;
-    volatile boolean sharing, touch;
+    volatile boolean sharing;
     String identity;
     private final Runnable timeout=()->end("Délai expiré. Demandez un nouveau code.");
     private static final OkHttpClient client=new OkHttpClient.Builder()
@@ -70,6 +73,10 @@ final class Session extends WebSocketListener {
     @Override public void onMessage(WebSocket socket,String text) {
         ui.post(()->{
             if (active!=this) return;
+            if (identity!=null && sharing) {
+                if (audio) voiceSignal(text);
+                return;
+            }
             try {
                 if (identity!=null || text.length()>1024) throw new IllegalStateException();
                 JSONObject peer=new JSONObject(text);
@@ -84,7 +91,11 @@ final class Session extends WebSocketListener {
                     pairing=null;
                 }
                 frames=new Channel(secret,id,"frames");
-                gestures=new Channel(secret,id,"gestures");
+                voiceAvailable=peer.optBoolean("voice");
+                if (voiceAvailable) {
+                    voiceOffer=new Channel(secret,id,"voice-offer");
+                    voiceAnswer=new Channel(secret,id,"voice-answer");
+                }
                 feedback=new Channel(secret,id,"feedback");
                 guide=peer.optBoolean("guide");
                 if (guide) pointers=new Channel(secret,id,"pointers");
@@ -118,14 +129,14 @@ final class Session extends WebSocketListener {
                 }
                 return;
             }
-            if (guide && !touch && data.size()==28) {
+            if (guide && data.size()==28) {
                 ByteBuffer b=ByteBuffer.wrap(pointers.next(Cipher.DECRYPT_MODE,data.toByteArray()));
                 long frame=b.getLong();
                 int x=b.getShort()&65535,y=b.getShort()&65535;
                 if (x>10000 || y>10000 || frame<1 || frame>latest) throw new IllegalArgumentException();
                 ui.post(()->{
                     long now=SystemClock.elapsedRealtime();
-                    if (active!=this || !sharing || touch || now-lastPoint<400 || latest-frame>=sent.length ||
+                    if (active!=this || !sharing || now-lastPoint<400 || latest-frame>=sent.length ||
                             now-sent[(int)frame&255]>5000) return;
                     lastPoint=now;
                     if (guideWindow!=null) guideWindow.point(x,y);
@@ -134,17 +145,7 @@ final class Session extends WebSocketListener {
                 });
                 return;
             }
-            if (!touch || data.size()!=40) throw new IllegalStateException();
-            ByteBuffer input=ByteBuffer.wrap(gestures.next(Cipher.DECRYPT_MODE,data.toByteArray()));
-            long frame=input.getLong();
-            int[] points={input.getInt(),input.getInt(),input.getInt(),input.getInt()};
-            for (int p:points) if (p<0 || p>10000) throw new IllegalArgumentException();
-            ui.post(()->{
-                if (active!=this || !sharing || !touch || frame<=0 || frame>latest || latest-frame>=sent.length) return;
-                long stamp=sent[(int)frame&255];
-                if (TouchService.current!=null && stamp>=controllableAfter && SystemClock.elapsedRealtime()-stamp<1500)
-                    TouchService.current.apply(this,points);
-            });
+            throw new IllegalStateException();
         } catch(Exception e) { ui.post(()->end("Commande refusée.")); }
     }
     @Override public void onFailure(WebSocket socket,Throwable failure,Response response) {
@@ -158,7 +159,8 @@ final class Session extends WebSocketListener {
         ui.postDelayed(timeout,20*60*1000);
         ackAt=SystemClock.elapsedRealtime();
         sharing=true;
-        if (!ws.send(touch?"touch":guide?"guide":"view")) { end("Connexion indisponible."); return; }
+        if (audio) voiceStatus="Appel proposé · En attente du technicien";
+        if (!ws.send(audio?"talk":guide?"guide":"view")) { end("Connexion indisponible."); return; }
         SupportActivity owner=screen.get();
         if (owner!=null) owner.running();
     }
@@ -175,8 +177,46 @@ final class Session extends WebSocketListener {
         long since=now-ackAt;
         return since>600 && sent[(int)n&255]>ackAt?since:roundTrip;
     }
-    boolean controllable() {
-        return touch && sharing && SystemClock.elapsedRealtime()>=controllableAfter;
+    private void voiceSignal(String text) {
+        try {
+            if (text.equals("voice.off")) {stopVoice(false);return;}
+            if (text.length()>24000) throw new IllegalArgumentException();
+            if (relay==null) {
+                JSONObject start=new JSONObject(text);
+                if (!"voice".equals(start.getString("state"))) throw new IllegalArgumentException();
+                relay=start.getJSONObject("ice");
+                return;
+            }
+            if (!text.startsWith("voice.offer.") || call!=null) throw new IllegalStateException();
+            byte[] box=Base64.getDecoder().decode(text.substring("voice.offer.".length()));
+            String sdp=new String(voiceOffer.next(Cipher.DECRYPT_MODE,box),java.nio.charset.StandardCharsets.UTF_8);
+            call=new VoiceCall(this);
+            call.start(app,relay,sdp);
+        } catch(Exception | LinkageError unavailable) {stopVoice(true);}
+    }
+    void answer(String sdp) {
+        try {
+            byte[] box=voiceAnswer.next(Cipher.ENCRYPT_MODE,sdp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (ws.send("voice.answer."+Base64.getEncoder().encodeToString(box))) return;
+        } catch(Exception unavailable) { /* video is independent */ }
+        stopVoice(true);
+    }
+    void voiceChanged(String status) {
+        voiceStatus=status;
+        if (service!=null) service.voiceChanged();
+        SupportActivity owner=screen.get();
+        if (owner!=null) owner.voiceState();
+    }
+    void stopVoice(boolean notify) {
+        if (!audio) return;
+        audio=false;
+        if (notify && sharing) ws.send("voice.off");
+        VoiceCall old=call;
+        call=null;
+        if (old!=null) old.close();
+        relay=null;
+        voiceOffer=voiceAnswer=null;
+        if (sharing) voiceChanged("Appel terminé · Le partage d’écran continue");
     }
     void send(byte[] packet,long now) throws Exception {
         if (active!=this || !sharing) return;
@@ -194,7 +234,8 @@ final class Session extends WebSocketListener {
         ui.removeCallbacks(timeout);
         ws.cancel();
         if (guideWindow!=null) {guideWindow.finish();guideWindow=null;}
-        if (TouchService.current!=null) TouchService.current.finishSession();
+        stopVoice(false);
+        service=null;
         app.stopService(new Intent(app,ShareService.class));
         SupportActivity owner=screen.get();
         if (owner!=null && !owner.isDestroyed()) owner.ended(message);

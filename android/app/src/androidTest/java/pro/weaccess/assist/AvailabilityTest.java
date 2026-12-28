@@ -60,7 +60,7 @@ public class AvailabilityTest {
                 View later=activity.findViewById(R.id.battery_later);
                 Button action=activity.findViewById(R.id.battery_settings);
                 assertEquals(View.VISIBLE,action.getVisibility());
-                assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED,
+                assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED,
                     activity.checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS));
                 boolean exempt=activity.getSystemService(PowerManager.class)
                     .isIgnoringBatteryOptimizations(activity.getPackageName());
@@ -77,28 +77,28 @@ public class AvailabilityTest {
                     assertTrue(PhoneDirectory.get(activity).listening());
                     action.performClick();
                     assertEquals(View.VISIBLE,tip.getVisibility());
-                    assertEquals(activity.getString(R.string.battery_request),action.getText().toString());
+                    assertEquals(activity.getString(R.string.battery_open),action.getText().toString());
                 }
                 assertEquals(0,direct.getHits());
                 assertEquals(0,details.getHits());
                 action.performClick();
-                assertEquals(exempt?0:1,direct.getHits());
-                assertEquals(exempt?1:0,details.getHits());
-                // Declining the confirmation must not launch another settings screen.
+                assertEquals(0,direct.getHits());
+                assertEquals(1,details.getHits());
+                // Returning from Settings must not launch another settings screen.
                 activity.batteryState(exempt);
                 PhoneDirectory.get(activity).render();
                 assertEquals(View.GONE,tip.getVisibility());
-                assertEquals(exempt?0:1,direct.getHits());
-                assertEquals(exempt?1:0,details.getHits());
+                assertEquals(0,direct.getHits());
+                assertEquals(1,details.getHits());
                 // Simulate the two possible results when returning from Settings.
                 activity.batteryState(true);
                 assertEquals(activity.getString(R.string.battery_exempt),action.getText().toString());
                 assertEquals(View.GONE,tip.getVisibility());
                 action.performClick();
-                assertEquals(exempt?0:1,direct.getHits());
-                assertEquals(exempt?2:1,details.getHits());
+                assertEquals(0,direct.getHits());
+                assertEquals(2,details.getHits());
                 activity.batteryState(false);
-                assertEquals(activity.getString(exempt?R.string.battery_request:R.string.battery_optimized),action.getText().toString());
+                assertEquals(activity.getString(exempt?R.string.battery_open:R.string.battery_optimized),action.getText().toString());
                 assertEquals(exempt?View.VISIBLE:View.GONE,tip.getVisibility());
                 activity.batteryState(exempt);
                 assertTrue(PhoneDirectory.get(activity).listening());

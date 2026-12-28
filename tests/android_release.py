@@ -36,7 +36,11 @@ class AndroidRelease(unittest.TestCase):
             permissions = aab.read("base/manifest/AndroidManifest.xml")
             self.assertIn(b"android.permission.INTERNET", permissions)
             self.assertNotIn(b"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", permissions)
-            self.assertEqual(dex_hashes(aab, "base/dex/"), build["releaseDex"])
+            if build["versionCode"] >= 17:
+                self.assertIn(b"android.permission.RECORD_AUDIO", permissions)
+                self.assertNotIn(b"android.permission.BIND_ACCESSIBILITY_SERVICE", permissions)
+                self.assertIn("lib/arm64-v8a/libjingle_peerconnection_so.so", build["releaseDex"])
+            self.assertEqual(dex_hashes(aab, "base/dex/", code=build["versionCode"]), build["releaseDex"])
 
     def test_apksigner_formats(self):
         header = "Verified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\n"

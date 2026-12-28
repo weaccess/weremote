@@ -129,7 +129,7 @@ func androidRead(ctx context.Context, cancel context.CancelFunc, ws *websocket.C
 	defer cancel()
 	until := time.Now().Add(time.Second)
 	count, size := 0, 0
-	limit := 30 // decoder feedback and pointer gestures
+	limit := 30 // decoder feedback, visual pointers and voice signalling
 	if phone {
 		limit = 100 // includes brief encoder/network bursts
 	}
@@ -187,10 +187,15 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	deadline, stop := context.WithTimeout(ctx, 5*time.Second)
 	kind, data, err := browser.Read(deadline)
 	stop()
-	if err != nil || kind != websocket.MessageText || len(data) < 65 || (data[0] != '4' && data[0] != '5') || !tokenRE.Match(data[1:65]) {
+	if err != nil || kind != websocket.MessageText || len(data) < 65 || (data[0] < '4' || data[0] > '7') || !tokenRE.Match(data[1:65]) {
 		return
 	}
-	hevc := data[0] == '5'
+	// 4/5 are legacy viewers. 6/7 support optional audio with AVC/HEVC.
+	voiceCapable := data[0] >= '6'
+	hevc := data[0] == '5' || data[0] == '7'
+	if voiceCapable {
+		browser.SetReadLimit(maxVoiceSignal)
+	}
 	proof := string(data[1:65])
 	id := randomHex(16)
 	var peerKey string
@@ -275,6 +280,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 	}()
 	var phone *websocket.Conn
 	var mode string
+	var voice *voiceExchange
 	timer := time.NewTimer(time.Until(i.expires))
 	defer timer.Stop()
 	for {
@@ -292,7 +298,7 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			if i.call != nil && !i.call.transition(ctx, d, p.Login, false) {
 				return
 			}
-			details := map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "guide": true, "hevc": hevc}
+			details := map[string]any{"id": id, "operator": p.Login, "organization": p.Tenant, "guide": true, "hevc": hevc, "voice": voiceCapable}
 			if i.publicKey != "" {
 				details["peer"] = i.publicKey
 			}
@@ -306,7 +312,11 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 			switch {
 			case m.phone && mode == "":
 				mode = string(m.data)
-				if m.kind != websocket.MessageText || (mode != "view" && mode != "touch" && mode != "guide") || !valid() {
+				talk := mode == "talk" && voiceCapable
+				if talk {
+					mode = "guide"
+				}
+				if m.kind != websocket.MessageText || (mode != "view" && mode != "guide") || !valid() {
 					return
 				}
 				seat, reason := d.admit(ctx, id, token, false)
@@ -325,12 +335,28 @@ func (d directory) androidOperator(w http.ResponseWriter, r *http.Request, _ str
 				if !state(mode) {
 					return
 				}
+				if talk {
+					a, b, closePair := d.pilot.relays.voicePair(d.shared)
+					defer closePair()
+					voice = &voiceExchange{close: closePair}
+					if !voiceStart(ctx, phone, b) || !voiceStart(ctx, browser, a) {
+						return
+					}
+				}
+			case voice != nil && m.kind == websocket.MessageText:
+				dst := phone
+				if m.phone {
+					dst = browser
+				}
+				if !voice.signal(ctx, m, dst) {
+					return
+				}
 			case m.phone:
 				if m.kind != websocket.MessageBinary || len(m.data) < 27 || !androidWrite(ctx, browser, m.kind, m.data) {
 					return
 				}
 			default:
-				// Feedback, visual pointers and gestures have disjoint sizes and keys.
+				// Feedback and visual pointers have disjoint sizes and keys.
 				if !androidClientMessage(mode, m.kind, len(m.data)) || !androidWrite(ctx, phone, m.kind, m.data) {
 					return
 				}
@@ -343,6 +369,6 @@ func androidClientMessage(mode string, kind websocket.MessageType, size int) boo
 	if kind != websocket.MessageBinary {
 		return false
 	}
-	return (size == 25 && (mode == "view" || mode == "touch" || mode == "guide")) ||
-		(size == 28 && mode == "guide") || (size == 40 && mode == "touch")
+	return (size == 25 && (mode == "view" || mode == "guide")) ||
+		(size == 28 && mode == "guide")
 }

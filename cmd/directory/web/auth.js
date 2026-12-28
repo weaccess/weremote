@@ -349,7 +349,7 @@ export function authentication(signedIn,refresh,devices,logout){
     device_deleted:'Fiche révoquée supprimée',apk_download:'Téléchargement de l’APK par QR code',
     phone_invite:'Invitation Android à l’inscription',phone_registered:'Téléphone Android inscrit',
     android_notify:'Notification Android transmise',android_invite:'Invitation Android créée',android_view:'Partage Android en lecture seule',
-    android_touch:'Assistance Android avec gestes',android_end:'Assistance Android terminée',
+    android_guide:'Guidage visuel Android',android_touch:'Assistance Android avec gestes',android_end:'Assistance Android terminée',
     email_fallback_enabled:'Secours par e-mail activé.',email_fallback_disabled:'Secours par e-mail désactivé.',
     email_fallback_sent:'Code de secours envoyé par e-mail',signin_email_fallback:'Connexion de secours par e-mail',
     signin_totp:'Connexion par application',signin_email:'Connexion par e-mail',signin_backup:'Connexion par code de secours',

@@ -62,7 +62,6 @@ func (f *androidFeed) reload() error {
 		return err
 	}
 	defer apkFile.Close()
-	const maxAPK = 16_000_000
 	apk, err := io.ReadAll(io.LimitReader(apkFile, maxAPK+1))
 	if err != nil || len(apk) > maxAPK || hex.EncodeToString(digest(apk)) != info.SHA256 ||
 		!bytes.Contains(apk, []byte("APK Sig Block 42")) {
@@ -72,7 +71,7 @@ func (f *androidFeed) reload() error {
 	if err != nil {
 		return err
 	}
-	if err = verifyAndroidCode(archive, info.ReleaseDex, maxAPK); err != nil {
+	if err = verifyAndroidCode(archive, info.ReleaseDex, maxAndroidCode, info.VersionCode); err != nil {
 		return err
 	}
 	f.current.Store(&androidPublication{apk, raw, info.VersionCode})
