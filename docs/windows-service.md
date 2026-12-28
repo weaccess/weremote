@@ -8,7 +8,7 @@ Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le p
 
 Mettre à jour le contrôleur, puis le client MSI. Les postes déjà inscrits conservent leur fiche ordinaire et leurs affectations. L’ancienne invitation spéciale et les identités dédiées au verrouillage sont hors service. Ces anciennes fiches sont exclues de la liste sans effacer leur historique ni fusionner des postes sur leur nom Windows. Une ancienne inscription de service seule ne suffit pas pour autoriser le bureau. Inscrire le profil utilisateur dans ce cas.
 
-Le [paquet Windows](https://github.com/weaccess/weremote/actions/runs/51951400236) est basé sur TailRemote **2.4.0**, révision WeRemote **6027ced7**, MSI **2.4.45**. Voir les [empreintes](../cmd/directory/web/windows.json).
+Le [manifeste Windows](../cmd/directory/web/windows.json) précise la version TailRemote, la révision exacte de WeRemote, le numéro du MSI et les empreintes des fichiers intégrés. Les [préversions GitHub](https://github.com/weaccess/weremote/releases) peuvent être plus récentes sur une console synchronisée.
 
 ### Vérifier les fichiers téléchargés
 

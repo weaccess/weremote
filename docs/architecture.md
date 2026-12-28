@@ -50,8 +50,10 @@ Le serveur conserve la réservation jusqu’à la fermeture du relais et du proc
 
 ## Suivi du projet officiel
 
-1. Vérifier la révision et les notes de version de LewisOrton/tailremote. Maintenir le miroir weaccess/tailremote aligné séparément.
-2. Modifier le SHA complet dans `integrations/tailremote/revision` et actualiser les références de version et de licence dans la console et le README.
+Le [suivi automatique](suivi-tailremote.md) compare chaque jour les publications stables à la révision intégrée. Pour une intégration manuelle, suivre ces étapes.
+
+1. Vérifier la révision et les notes de version de LewisOrton/tailremote. Fusionner dans une branche de test à partir de `weaccess/tailremote:weremote`.
+2. Renseigner les SHA complets dans `integrations/tailremote/revision` et `integrations/tailremote/windows-revision`. Actualiser les modules Web et les références de licence. [Compiler, tester et importer les paquets Windows](mises-a-jour.md).
 3. Rejouer `make check`, les répétitions et l’expiration. Reconstruire l’image puis lancer `python3 tests/connectivity.py --compose`. Examiner les changements dans la négociation H.265 et le repli H.264, les canaux, les adresses annoncées et la fermeture.
 4. Si nécessaire, revenir au commit WeRemote précédent et reconstruire. Le SHA détermine le répertoire source et le répertoire CMake.
 
