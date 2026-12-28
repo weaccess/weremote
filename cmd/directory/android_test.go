@@ -25,7 +25,7 @@ func TestAndroidDistribution(t *testing.T) {
 		MinSDK                          int
 		Revision, SHA256, Version, Host string
 	}
-	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.9.1" ||
+	if err := json.Unmarshal(androidBuild, &build); err != nil || build.MinSDK != 26 || build.Version != "0.10.0" ||
 		build.Host == "" || !revisionRE.MatchString(build.Revision) {
 		t.Fatal("invalid Android manifest")
 	}
@@ -118,7 +118,7 @@ func TestAndroidShortInvite(t *testing.T) {
 func TestAndroidControlConsent(t *testing.T) {
 	for _, mode := range []string{"", "view", "guide", "touch"} {
 		for _, size := range []int{24, 25, 26, 27, 28, 29, 39, 40, 41} {
-			ok := mode == "guide" && size == 28 || mode == "touch" && size == 40 || mode != "" && size == 25
+			ok := mode == "guide" && size == 28 || (mode == "view" || mode == "guide") && size == 25
 			if androidClientMessage(mode, websocket.MessageBinary, size) != ok || androidClientMessage(mode, websocket.MessageText, size) {
 				t.Errorf("control message %q, size %d", mode, size)
 			}

@@ -634,6 +634,15 @@
   <div id="androidStage" hidden><canvas id="androidScreen" aria-label="Écran du téléphone" hidden></canvas></div>
   <div id="androidBar">
    <small id="androidStats" hidden></small>
+   <div id="androidVoice" role="group" aria-label="Conversation audio" hidden>
+    <audio id="voiceRemote" hidden></audio>
+    <small id="voiceState" role="status"></small>
+    <button class="btn primary" id="voiceJoin" hidden>Rejoindre l’appel</button>
+    <button class="btn" id="voiceMute" aria-pressed="false" hidden>Couper mon micro</button>
+    <button class="btn" id="voicePlay" hidden>Écouter</button>
+    <input id="voiceVolume" aria-label="Volume de l’appel" type="range" min="0" max="1" step="0.05" value="1" hidden>
+    <button class="btn" id="voiceEnd" hidden>Raccrocher</button>
+   </div>
    <select id="androidZoom" aria-label="Échelle" hidden>
     <option value="1">Adapter</option><option value="1.25">125 %</option>
     <option value="1.5">150 %</option><option value="2">200 %</option><option value="3">300 %</option>

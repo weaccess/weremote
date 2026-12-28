@@ -12,7 +12,7 @@ import (
 type relayRegistry struct {
 	mu       sync.RWMutex
 	requests map[string]*control
-	users    map[string]*control
+	users    map[string]*gateway.Relay
 }
 
 func (r *relayRegistry) publish(c *control) bool {
@@ -20,14 +20,36 @@ func (r *relayRegistry) publish(c *control) bool {
 	defer r.mu.Unlock()
 	if r.requests == nil {
 		r.requests = map[string]*control{}
-		r.users = map[string]*control{}
+	}
+	if r.users == nil {
+		r.users = map[string]*gateway.Relay{}
 	}
 	if r.requests[c.id] != nil || r.users[c.ice.Username] != nil {
 		return false
 	}
 	r.requests[c.id] = c
-	r.users[c.ice.Username] = c
+	r.users[c.ice.Username] = c.relay
 	return true
+}
+
+// Voice credentials are never registered as desktop control requests.
+func (r *relayRegistry) voicePair(s *sharedPort) (gateway.ICE, gateway.ICE, func()) {
+	uri := "turns:" + net.JoinHostPort(s.relay, s.port) + "?transport=tcp"
+	first, a, second, b := gateway.NewVoicePair(uri)
+	r.mu.Lock()
+	if r.users == nil {
+		r.users = make(map[string]*gateway.Relay)
+	}
+	r.users[a.Username], r.users[b.Username] = first, second
+	r.mu.Unlock()
+	return a, b, sync.OnceFunc(func() {
+		r.mu.Lock()
+		delete(r.users, a.Username)
+		delete(r.users, b.Username)
+		r.mu.Unlock()
+		first.Close()
+		second.Close()
+	})
 }
 
 func (r *relayRegistry) remove(c *control) {
@@ -51,7 +73,7 @@ func (r *relayRegistry) lookup(user string, addr net.Addr, s *sharedPort) *gatew
 	if c == nil || (s != nil && !s.permits(addr)) {
 		return nil
 	}
-	return c.relay
+	return c
 }
 
 func (r *relayRegistry) serve(conn net.Conn, shared *sharedPort, pending chan struct{}) {

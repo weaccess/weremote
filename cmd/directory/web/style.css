@@ -524,7 +524,22 @@ body:has(#androidViewer[open]){overflow:hidden}
 .streaming #androidStatus{font-size:13px;padding:5px 12px;text-align:center}
 #androidStage{overflow:auto;min-height:0;min-width:0;display:flex;background:#10131a;overscroll-behavior:contain}
 #androidScreen{margin:auto;flex:none;display:block;touch-action:none}
-#androidScreen.touch{cursor:crosshair}
+#androidVoice{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+#androidVoice .btn{min-height:34px;padding:5px 10px}
+#voiceVolume{width:76px;padding:0;accent-color:var(--link)}
+#voiceEnd,#voiceMute[aria-pressed=true]{color:var(--danger)}
+#voiceState{color:var(--link);font-weight:600}
+@media(max-width:1090px){
+ #androidBar:has(#androidVoice:not([hidden])){flex-wrap:wrap;justify-content:center}
+ #androidVoice{flex-basis:100%}
+ #androidBar:has(#androidVoice:not([hidden])) #androidStats{display:none}
+}
+@media(max-width:530px){
+ #androidVoice .btn{font-size:12px;padding:4px 6px}
+ #voiceVolume{width:54px}
+ #voiceState{font-size:11px}
+ #androidVoice:has(#voiceMute:not([hidden])) #voiceState{position:absolute;width:1px;height:1px;overflow:hidden}
+}
 @media(max-width:770px),(max-height:540px){
  #androidViewer .endShort{display:inline}
  #androidViewer .endLong,#androidStats{display:none}

@@ -201,7 +201,7 @@ func windowsInvitation(server string, token [32]byte) string {
 
 func (d directory) admin() http.Handler {
 	mux := http.NewServeMux()
-	for _, path := range []string{"index.html", "verification.js", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "settings.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
+	for _, path := range []string{"index.html", "verification.js", "style.css", "dm-sans.ttf", "OFL.txt", "THIRD_PARTY_LICENSES.md", "icons.js", "inventory.js", "settings.js", "networks.js", "license.js", "auth.js", "language.js", "app.js", "android.js", "voice.js", "viewer.js", "tools.js", "zoom.js", "display-switcher.js", "clipboard-data.js", "input-sender.js", "codec.js", "LICENSE"} {
 		pattern := "GET /" + path
 		if path == "index.html" {
 			pattern = "GET /{$}"
@@ -310,7 +310,11 @@ func (d directory) admin() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)")
+		microphone := "()"
+		if d.shared != nil && r.URL.Path == "/" && r.URL.RawQuery == "" {
+			microphone = "(self)"
+		}
+		w.Header().Set("Permissions-Policy", "camera=(), microphone="+microphone+", geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
 		if d.accounts != nil && d.accounts.origin != nil {
 			socket := "wss://"
