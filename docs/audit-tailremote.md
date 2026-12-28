@@ -1,6 +1,6 @@
 # Audit d’intégration de TailRemote
 
-Voir aussi la [fusion de TailRemote 2.4.0](tailremote-2.4.0.md).
+Voir le [suivi automatique des versions stables](suivi-tailremote.md), la [fusion de TailRemote 2.5.1](tailremote-2.5.1.md) et la [fusion précédente](tailremote-2.4.0.md).
 
 **Décision** — Conserver l’hôte natif de TailRemote, son lecteur et TailRTC. La [compilation Windows de référence](windows-natif.md) teste les sources officielles avant adaptation. Développer dans WeRemote l’identité des postes, les autorisations et le transport sortant. Garder l’ancien pilote Headscale uniquement comme référence pendant les essais.
 
@@ -45,7 +45,7 @@ Le [paquet pour Windows x64](wan.md) utilise le même adaptateur et le moteur of
 
 ## Suivre la branche officielle
 
-Le dépôt WeRemote contient l’adaptateur dans `integrations/tailremote/`. La compilation de la mire extrait uniquement `tailrtc/`, `web/codec.js` et `LICENSE` à la révision de `integrations/tailremote/revision`. Les changements propres aux applications natives de TailRemote ne sont pas intégrés automatiquement.
+Le dépôt WeRemote contient l’adaptateur dans `integrations/tailremote/`. La compilation de la mire extrait uniquement `tailrtc/`, `web/codec.js` et `LICENSE` à la révision de `integrations/tailremote/revision`. Le [suivi quotidien](suivi-tailremote.md) travaille sur les versions stables. Les commandes ci-dessous permettent aussi d’examiner la branche de développement.
 
 Avec les [prérequis du laboratoire natif](laboratoires.md#démarrer-sans-docker), installer aussi les dépendances Python de test et lancer les commandes suivantes.
 

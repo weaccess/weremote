@@ -18,12 +18,17 @@ def run(*args, cwd):
     subprocess.run(args, cwd=cwd, check=True)
 
 
-def checkout(src, repo, pin):
+def checkout(src, repo, pin, bundle=None):
     sha = (HERE / pin).read_text().strip()
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid TailRemote revision")
     run("git", "init", "-q", cwd=src)
-    run("git", "fetch", "--depth=1", "--no-tags", repo, sha, cwd=src)
+    if bundle:
+        run("git", "fetch", "--no-tags", bundle.resolve(), "refs/heads/candidate", cwd=src)
+        if subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], cwd=src).decode().strip() != sha:
+            raise ValueError("Unexpected merge candidate")
+    else:
+        run("git", "fetch", "--depth=1", "--no-tags", repo, sha, cwd=src)
     run("git", "checkout", "--detach", sha, cwd=src)
     if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src).decode().strip() != sha:
         raise ValueError("Unexpected TailRemote checkout")
@@ -75,7 +80,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-only", action="store_true", help="check the pin on any OS")
     parser.add_argument("--weremote", action="store_true", help="build the WeAccess branch at its separate pin")
+    parser.add_argument("--bundle", type=Path, help="local WeRemote trial merge from release tracking")
     args = parser.parse_args()
+    if args.bundle and not args.weremote:
+        parser.error("--bundle requires --weremote")
     if sys.platform != "win32" and not args.source_only:
         parser.error("Windows x64 with Visual Studio Build Tools required")
     base = HERE.parents[1] / ".build"
@@ -85,7 +93,7 @@ def main():
     src = root / "src"
     src.mkdir()
     repo = "https://github.com/weaccess/tailremote.git" if args.weremote else REPO
-    sha, version = checkout(src, repo, "windows-revision" if args.weremote else "revision")
+    sha, version = checkout(src, repo, "windows-revision" if args.weremote else "revision", args.bundle)
     if not args.source_only:
         verify(build(root, src, version), sha, version, repo)
 

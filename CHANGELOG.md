@@ -2,6 +2,13 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.5.49
+
+- Passage à [TailRemote 2.5.1](https://github.com/LewisOrton/tailremote/releases/tag/v2.5.1), incluant les changements de la version 2.5.0. Le client conserve la priorité H.265 et le repli H.264. La correction Intel QSV évite un passage inutile à l’encodage logiciel H.264 sur les machines concernées.
+- La capture audio Windows utilise une horloge plus régulière. Les temporisateurs et le transport des commandes bénéficient des améliorations de latence de TailRemote.
+- Les deux sockets UDP qui relient le moteur vidéo au relais local sont limitées à la boucle locale. Le partage reste réservé à l’annuaire WeRemote.
+- Le MSI conserve le service, les raccourcis et les réglages du poste. La mise à niveau ne demande aucune nouvelle inscription.
+
 ## windows-v2.4.45
 
 - WeRemote retrouve à la réouverture le dernier état de l’interrupteur, y compris en mode avec accord local. Si aucun choix n’était enregistré, activer la disponibilité une première fois. Les demandes par code nécessitent toujours votre accord.

@@ -22,7 +22,9 @@ function Set-ReleaseSignature([string]$File) {
     if ($LASTEXITCODE) { throw "Signature verification failed for $File" }
 }
 Set-ReleaseSignature $Client
-& wix.exe build -arch x64 -d "Client=$Client" -d "Version=2.4.$Build" -o $msi "$PSScriptRoot\WeRemote.wxs"
+$clientInfo = (Get-Item -LiteralPath $Client).VersionInfo
+$packageVersion = "$($clientInfo.FileMajorPart).$($clientInfo.FileMinorPart).$Build"
+& wix.exe build -arch x64 -d "Client=$Client" -d "Version=$packageVersion" -o $msi "$PSScriptRoot\WeRemote.wxs"
 if ($LASTEXITCODE) { throw 'WiX failed' }
 Set-ReleaseSignature $msi
 Get-FileHash $Client,$msi
@@ -48,7 +50,7 @@ $shortcuts = @(
 $web = (Resolve-Path (Join-Path $PSScriptRoot '../../cmd/directory/web')).Path
 $previous = Get-Content -Raw (Join-Path $web 'windows.json') | ConvertFrom-Json
 $oldMsi = Join-Path $web 'WeRemote-x64.msi'
-if ($env:GITHUB_ACTIONS -eq 'true' -and [version]$previous.packageVersion -lt [version]"2.4.$Build") {
+if ($env:GITHUB_ACTIONS -eq 'true' -and [version]$previous.packageVersion -lt [version]$packageVersion) {
     if ((Get-FileHash $oldMsi).Hash -ne $previous.installerSha256) { throw 'Incorrect previous installer' }
     $baseline = Join-Path $dir 'previous.msi'
     Copy-Item -LiteralPath $oldMsi -Destination $baseline

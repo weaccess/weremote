@@ -4,8 +4,10 @@ from hashlib import sha256
 from io import BytesIO
 from zipfile import ZipFile
 import json
+import re
 import subprocess
 import tempfile
+import time
 
 from release_notes import ROOT, git, notes
 
@@ -40,7 +42,9 @@ def verify(data, manifest, run):
     with ZipFile(BytesIO(package)) as portable:
         exe = portable.read("TailRemote/TailRemote.exe")
     # installer.ps1 uses the workflow run number for the third MSI component.
-    version = "2.4." + str(run["run_number"])
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", info["version"]):
+        raise ValueError("Invalid upstream version")
+    version = info["version"].rsplit(".", 1)[0] + "." + str(run["run_number"])
     if manifest["packageVersion"] != version or b"ProductVersion" + version.encode() + b"UpgradeCode" not in msi:
         raise ValueError("Unexpected MSI version")
     files = {"WeRemote.exe": exe, "WeRemote-x64.msi": msi}
@@ -66,6 +70,12 @@ def publish():
     if not artifact:
         raise ValueError("Verified Windows build missing or expired")
     run = api("actions/runs/" + str(artifact["workflow_run"]["id"]))
+    # An automated PR can land just before its originating job exits.
+    for _ in range(12):
+        if run["status"] == "completed":
+            break
+        time.sleep(5)
+        run = api("actions/runs/" + str(run["id"]))
     data = subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}/actions/artifacts/{artifact['id']}/zip"])
     version, files = verify(data, meta, run)
     tag = "windows-v" + version
