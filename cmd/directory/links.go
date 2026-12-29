@@ -194,8 +194,9 @@ func (d directory) deliver(ctx context.Context, r *http.Request, header http.Hea
 	}
 	token := randomHex(32)
 	hash := digest([]byte(token))
-	_, err = tx.ExecContext(ctx, `INSERT INTO email_links(token_hash,purpose,tenant,email,admin_id,role,scope_site,scope_team)
- VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8)`, hash, l.Purpose, l.Tenant, l.Email, l.AdminID, l.Role, l.Site, l.Group)
+	_, err = tx.ExecContext(ctx, `INSERT INTO email_links(token_hash,purpose,tenant,email,admin_id,role,scope_site,scope_team,expires)
+ VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8,
+        CASE WHEN $2='invite' THEN 'infinity'::timestamptz ELSE now()+interval '30 minutes' END)`, hash, l.Purpose, l.Tenant, l.Email, l.AdminID, l.Role, l.Site, l.Group)
 	if err == nil && selfSignup {
 		err = d.queueSignupNotice(tx, "requested", l.Tenant, l.Email)
 	}

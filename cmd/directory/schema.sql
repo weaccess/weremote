@@ -142,6 +142,9 @@ CREATE TABLE IF NOT EXISTS email_links (
  created timestamptz NOT NULL DEFAULT now(),
  expires timestamptz NOT NULL DEFAULT (now()+interval '30 minutes')
 );
+-- Extend only outstanding team invitations. Never reactivate an expired link.
+UPDATE email_links SET expires='infinity'
+ WHERE purpose='invite' AND isfinite(expires) AND expires>statement_timestamp();
 CREATE INDEX IF NOT EXISTS email_links_expiry ON email_links(expires);
 CREATE UNIQUE INDEX IF NOT EXISTS email_team_invite ON email_links(tenant,email) WHERE purpose='invite';
 CREATE TABLE IF NOT EXISTS mail_limits (

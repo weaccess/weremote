@@ -203,7 +203,10 @@ export function authentication(signedIn,refresh,devices,logout){
     const png=Uint8Array.from(atob(response.data.qr),c=>c.charCodeAt(0));
     qr=URL.createObjectURL(new Blob([png],{type:'image/png'}));
     $('otpQR').src=qr;
-    timeout=setTimeout(()=>{stage('signin');message(linkError);},300000);
+    const timedOut=response.data.purpose==='invite'
+      ?'Le formulaire a expiré. Rouvrez votre invitation par e-mail pour poursuivre la création du compte.'
+      :linkError;
+    timeout=setTimeout(()=>{stage('signin');message(timedOut);},300000);
   }
   action('verify',async()=>{
     const password=$('newPassword').value;
@@ -316,7 +319,7 @@ export function authentication(signedIn,refresh,devices,logout){
       if(n!==teamVersion) return;
       $('team').close();
       await members();
-      if(n===teamVersion) setLabel($('memberStatus'),update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien est valable 30 minutes.');
+      if(n===teamVersion) setLabel($('memberStatus'),update?'Droits modifiés. Les sessions du membre ont été fermées.':'Invitation envoyée. Le lien à usage unique n’expire pas. Vous pouvez annuler l’invitation à tout moment.');
     } finally {saving=false;}
   });
   async function members(){
