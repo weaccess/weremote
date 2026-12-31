@@ -91,6 +91,9 @@ func main() {
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatalf("initialisation PostgreSQL impossible (%T)", err)
 	}
+	if err := d.recordWindows(embeddedWindows()); err != nil {
+		log.Fatalf("initialisation du catalogue Windows impossible (%T)", err)
+	}
 	// Only an existing verified owner can issue new organization invitations.
 	// Resolve the identity once, before accepting requests. Never grant this
 	// permission to an account registering later with a matching name.

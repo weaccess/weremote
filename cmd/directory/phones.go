@@ -180,15 +180,17 @@ func (d directory) phone(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
+		version := reportedAndroid(r)
 		var tenant, deviceID string
 		var offer []byte
 		// Do not hand a pending offer to a different foreground key, nor
 		// extend the fixed deadline of an already accepted session.
 		err = d.db.QueryRowContext(ctx, `UPDATE devices SET last_seen=now(),
+            android_version=$3,android_code=$4,android_pilot=$5,
             ready_until=CASE WHEN decision IN ('approved','confirming') AND decision_until>now() AND android_key=$2 THEN ready_until ELSE now()+interval '20 seconds' END,
             android_key=$2,decision=CASE WHEN decision IN ('pending','confirming','approved') AND (android_key IS DISTINCT FROM $2 OR ready_until<=now()) THEN 'cancelled' ELSE decision END
             WHERE android AND fingerprint=$1 AND revoked IS NULL AND expires>now()
-            RETURNING tenant,id,CASE WHEN decision='pending' AND decision_until>now() THEN android_peer END`, fp, key).Scan(&tenant, &deviceID, &offer)
+            RETURNING tenant,id,CASE WHEN decision='pending' AND decision_until>now() THEN android_peer END`, fp, key, version.Name, version.Code, version.Pilot).Scan(&tenant, &deviceID, &offer)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(410)
 			return
@@ -281,9 +283,10 @@ func (d directory) claimPhone(w http.ResponseWriter, r *http.Request, fp []byte)
 		reply(w, map[string]any{"organization": tenant, "operator": operator, "alias": row.Alias, "expires": expires.UTC()})
 		return
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO devices(tenant,id,fingerprint,hostname,alias,site,team,android,control_capable)
-        VALUES($1,$2,$3,$4,$5,$6,$7,true,true)`,
-		tenant, deviceID, fp, string(name), row.Alias, row.Site, row.Group)
+	version := reportedAndroid(r)
+	_, err = tx.ExecContext(ctx, `INSERT INTO devices(tenant,id,fingerprint,hostname,alias,site,team,android,control_capable,android_version,android_code,android_pilot)
+        VALUES($1,$2,$3,$4,$5,$6,$7,true,true,$8,$9,$10)`,
+		tenant, deviceID, fp, string(name), row.Alias, row.Site, row.Group, version.Name, version.Code, version.Pilot)
 	var pe *pq.Error
 	if errors.As(err, &pe) && pe.Code == "23505" {
 		w.WriteHeader(409)

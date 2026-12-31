@@ -99,6 +99,11 @@ final class DirectoryClient {
     private JSONObject post(String path,String token,byte[] data,boolean waitForHeartbeat,String alerts) throws Exception {
         Request.Builder request=new Request.Builder().url("https://"+server+"/v1/android/"+path)
             .post(RequestBody.create(data,MediaType.get("application/octet-stream")));
+        if ("ready".equals(path) || "enroll".equals(path)) {
+            request.header("X-WeRemote-Version",BuildConfig.VERSION_NAME)
+                .header("X-WeRemote-Version-Code",Integer.toString(BuildConfig.VERSION_CODE))
+                .header("X-WeRemote-Package",BuildConfig.APPLICATION_ID);
+        }
         if (waitForHeartbeat) request.header("Prefer","wait=5");
         if (alerts!=null && CloudPolicy.cloud(server,BuildConfig.APPLICATION_ID))
             request.header("X-WeRemote-FCM",alerts);

@@ -29,12 +29,21 @@ function inactivity(d,full=false) {
   const duration=full?label:d.inactiveDays+t(' j');
   return '<span class="idleFlag '+(full?'detailFlag':'smallFlag')+'" title="'+label+'" role="img" aria-label="'+label+'">'+icon('clock')+duration+'</span>';
 }
+function versionCell(d) {
+  if(!d.clientVersion) return '<small>'+t('Inconnue')+'</small>';
+  const version='<strong>'+esc(d.clientVersion)+'</strong>';
+  const label={current:'À jour',available:'À mettre à jour',newer:'Plus récente'}[d.updateStatus];
+  if(!label) return version;
+  const hint=d.targetVersion?' title="'+t('Version disponible')+' · '+esc(d.targetVersion)+'"':'';
+  const mark=d.updateStatus==='current'?icon('check'):d.updateStatus==='available'?icon('up'):'';
+  return version+'<small class="'+esc(d.updateStatus)+'"'+hint+'>'+mark+t(label)+'</small>';
+}
 function favorite(d) {
   return '<button class="icoBtn fav '+(d.favorite?'on':'')+'" aria-pressed="'+d.favorite+'" aria-label="'+t('Favori · ')+esc(title(d))+'" '+(d.state==='revoked'?'disabled':'')+'>'+icon('star')+'</button>';
 }
 
 export function inventory({api,refresh,format,back,connect,password,request,cancel,busy}) {
-  let devices=[], selected, scope='all', filter='all', site='', group='', access='', client='', absent=false, direction=1;
+  let devices=[], selected, scope='all', filter='all', site='', group='', access='', client='', update='', absent=false, direction=1;
   let previous='', revision=0;
   const panel=$('panel');
   let showDetails=true;
@@ -65,7 +74,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     }
   });
   const resetFilters=()=>{
-    filter='all';absent=false;site=group=access=client=$('search').value='';
+    filter='all';absent=false;site=group=access=client=update=$('search').value='';
   };
   document.querySelectorAll('[data-scope]').forEach(button=>button.onclick=()=>{
     back();scope=button.dataset.scope;
@@ -76,11 +85,13 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     $('group').value=group;
     $('availability').value=access;
     $('clientFilter').value=client;
+    $('updateFilter').value=update;
     $('inactiveFilter').checked=absent;
     $('filterDialog').showModal();
   };
   $('filterDialog').querySelector('form').onsubmit=()=>{
     group=$('group').value;client=$('clientFilter').value;access=$('availability').value;
+    update=$('updateFilter').value;
     absent=$('inactiveFilter').checked;
     if(absent && filter!=='offline') filter='all';
     render();
@@ -191,6 +202,8 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       ${d.android && d.state==='offline' && !canNotify(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}
       <dl>${line(t('État'),badge(d))}${line(t('Nom du poste'),esc(d.name))}
+      ${line(t('Version du client'),esc(d.clientVersion || t('Inconnue')))}
+      ${d.targetVersion?line(t('Version disponible'),esc(d.targetVersion)):''}
       ${d.android?line(t('Type d’appareil'),'Android'):line(t('Client Windows'),t(clientLabels[d.clientStatus])+(d.clientRevision?' · '+esc(d.clientRevision.slice(0,8)):''))}
       ${line(t('Accès'),d.lockedAccess?t('Écran verrouillé'):d.password?t('Code ou mot de passe'):d.android && primary?t('Accord local demandé'):primary?t('Code unique'):live(d)?t('Demande en cours'):join?t('Accord uniquement'):awaitingKey?t('En attente du téléphone'):t('Indisponible'))}
       ${line(t('Dernière présence'),format(d.lastSeen))}
@@ -235,13 +248,14 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     const query=$('search').value.trim().toLocaleLowerCase(locale);
     const base=scopes[scope].filter(d=>(!site || d.site===site) && (!group || d.group===group)
       && (!client || d.clientStatus===client)
+      && (!update || (update==='unknown' ? !d.clientVersion : d.updateStatus===update))
       && (!absent || longAbsent(d))
       && (!access || (d.available && d[access]))
-      && [d.name,d.alias,d.site,d.group,d.id,d.android?'Android':'Windows'].join(' ').toLocaleLowerCase(locale).includes(query));
+      && [d.name,d.alias,d.site,d.group,d.id,d.clientVersion,d.android?'Android':'Windows'].join(' ').toLocaleLowerCase(locale).includes(query));
     const visible=base.filter(d=>filter==='all'||state(d)===filter).sort((a,b)=>direction*compare(title(a),title(b)));
     if(!visible.some(d=>d.id===selected) && selected!==null) selected=mobile.matches?null:visible[0]?.id;
     const current=visible.find(d=>d.id===selected);
-    const signature=JSON.stringify([locale,rows,scope,filter,site,group,access,client,absent,query,direction,selected,showDetails,busy()]);
+    const signature=JSON.stringify([locale,rows,scope,filter,site,group,access,client,update,absent,query,direction,selected,showDetails,busy()]);
     if(signature===previous) return;
     previous=signature;
     $('organize').disabled=!rows.some(d=>d.state!=='revoked');
@@ -264,7 +278,7 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
     $('site').innerHTML='<option value="">'+t('Tous les sites')+'</option>'+options(sites);
     $('site').value=site;
     $('siteLabel').textContent=site||t('Tous les sites');
-    $('filterLabel').textContent=group||access||client||absent?t('Filtres •'):t('Filtres');
+    $('filterLabel').textContent=group||access||client||update||absent?t('Filtres •'):t('Filtres');
     $('tabs').innerHTML=Object.entries(states).map(([k,label])=>{
       if(k==='expired' && !hasExpired) return '';
       const n=k==='all'?base.length:base.filter(d=>state(d)===k).length;
@@ -277,7 +291,8 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       tr.innerHTML=`<td>${favorite(d)}</td>
         <td><button class="machine"><span class="os">${icon(d.android?'phone':'win')}</span><span class="name"><strong>${esc(title(d))}</strong><small>${esc(d.alias?d.name:d.android?'Android':'Windows')}</small></span></button></td>
         <td class="place"><strong>${esc(d.site||t('Non attribué'))}</strong><small>${esc(d.group)}</small></td>
-        <td class="stateCell">${badge(d)}${inactivity(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
+        <td class="stateCell">${badge(d)}${inactivity(d)}</td>
+        <td class="versionCell">${versionCell(d)}</td><td class="last">${format(d.lastSeen)}</td><td>${action(d)}</td>`;
       tr.onclick=()=>select(d.id);
       bindFavorite(tr,d);
       bindConnect(tr,d);

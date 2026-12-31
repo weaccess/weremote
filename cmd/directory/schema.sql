@@ -62,10 +62,36 @@ ALTER TABLE devices
 -- Shared by the administrators of this tenant, including across browsers.
 ALTER TABLE devices
   ADD COLUMN IF NOT EXISTS client_revision text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS android_version text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS android_code integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS android_pilot boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS alias text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS site text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS team text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS favorite boolean NOT NULL DEFAULT false;
+
+-- Public build metadata only. Seed from the published MSI ProductVersion
+-- values for clients enrolled before the console started recording releases.
+CREATE TABLE IF NOT EXISTS windows_releases (
+  revision text PRIMARY KEY,
+  package_version text NOT NULL
+);
+INSERT INTO windows_releases(revision,package_version) VALUES
+  ('e0192826e5d128135045e7b421f95e3fb98fea3a','2.4.20'),
+  ('a74a5c2353209e3445864f07128cb233055f40f8','2.4.22'),
+  ('4af257b09d670b4d7b656930544129a22c1770ba','2.4.24'),
+  ('b2ce2eff0f7ae1b930259b795b19b721062e8289','2.4.27'),
+  ('2cce4acf1600582b82bf01397f617ab280c5ee37','2.4.29'),
+  ('5903bc9e6a678298d74e844d95b491e1c450e0de','2.4.31'),
+  ('d4e666d630dccc790ea567ec6151fb3d63f995f4','2.4.34'),
+  ('553da45d8e86a95965a6aa1d05392d1e00584f98','2.4.37'),
+  ('d45ca6c8e1712ef9fedf496f4df375584bd0b092','2.4.39'),
+  ('9219f1149c2f99fce26c757a7d46b19f66ee1d95','2.4.41'),
+  ('6027ced7262c1aff1071379c211710d44cf8145e','2.4.45'),
+  ('6400566508c4e333129c1c6064e2202d949da5f2','2.5.49'),
+  ('4f8c2f69c5d749c66b614148efd5c0ba7e67f198','2.6.57'),
+  ('103104dee00b2505b2bfee44a9664ce0785a971f','2.6.63')
+ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS connections (
   tenant text NOT NULL,
@@ -320,12 +346,14 @@ CREATE OR REPLACE FUNCTION notify_inventory() RETURNS trigger LANGUAGE plpgsql A
 BEGIN
   IF TG_OP='UPDATE' AND
     ROW(OLD.tenant,OLD.site,OLD.team,OLD.locked_access,OLD.alias,OLD.favorite,OLD.revoked,OLD.expires,
+        OLD.android_version,OLD.android_code,OLD.android_pilot,
         OLD.client_revision,OLD.control_capable,OLD.password_ready,OLD.screen_locked,OLD.service_fp IS NOT NULL,
         OLD.lock_phase,OLD.request_id,OLD.decision,OLD.android_key,
         coalesce(OLD.lock_until>now(),false),coalesce(OLD.ready_until>now(),false),
         coalesce(NOT OLD.disconnected AND OLD.last_seen>now()-interval '45 seconds',false))
     IS NOT DISTINCT FROM
     ROW(NEW.tenant,NEW.site,NEW.team,NEW.locked_access,NEW.alias,NEW.favorite,NEW.revoked,NEW.expires,
+        NEW.android_version,NEW.android_code,NEW.android_pilot,
         NEW.client_revision,NEW.control_capable,NEW.password_ready,NEW.screen_locked,NEW.service_fp IS NOT NULL,
         NEW.lock_phase,NEW.request_id,NEW.decision,NEW.android_key,
         coalesce(NEW.lock_until>now(),false),coalesce(NEW.ready_until>now(),false),

@@ -32,6 +32,10 @@ Chaque onglet connecté utilise le WebSocket `/inventory/watch` sur l’origine 
 
 Le contrôleur accepte jusqu’à 8 abonnements par utilisateur, 64 par organisation et 256 au total. Ces limites ne consomment aucune place d’intervention. Au-delà, la vérification périodique continue de fonctionner. Le déploiement Compose habituel ne nécessite aucun paramètre supplémentaire. Pour une base externe, réserver une connexion PostgreSQL supplémentaire par contrôleur avec prise en charge de `LISTEN/NOTIFY` en mode session.
 
+## Version des clients
+
+Dans **Tous les postes**, la colonne **Version** compare la dernière version connue à celle disponible dans **Déploiement**. Sélectionner **Filtres → Mises à jour → À mettre à jour** pour préparer les [mises à jour du parc](mises-a-jour.md). La version d’un ancien APK ou d’un client Windows non reconnu reste inconnue.
+
 ## Identité des appareils
 
 Mettre à jour le contrôleur avec `./directory.sh start` hors intervention. Au démarrage, chaque inscription Windows ou Android encore valide devient permanente. Le poste conserve son identifiant, sa clé, son rattachement et son historique. Il peut revenir après plusieurs mois hors ligne. Une fiche révoquée ou déjà expirée reste désactivée. L’onglet **Expirés** apparaît uniquement pour ces anciennes expirations.

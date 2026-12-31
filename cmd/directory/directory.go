@@ -104,6 +104,8 @@ type device struct {
 	LockPhase      string `json:"lockPhase,omitempty"`
 	Linked         bool   `json:"linked,omitempty"`
 	ClientRevision string `json:"clientRevision"`
+	ClientVersion  string `json:"clientVersion,omitempty"`
+	UpdateStatus   string `json:"updateStatus,omitempty"`
 	details
 	Favorite     bool       `json:"favorite"`
 	Password     bool       `json:"password,omitempty"`
@@ -121,7 +123,9 @@ type device struct {
 
 func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 	rows, err := d.db.QueryContext(r.Context(), `SELECT android, CASE WHEN android AND ready_until>now() AND revoked IS NULL AND expires>now() AND $2<>'technician' THEN android_key END,
- screen_locked,lock_phase,service_fp IS NOT NULL,client_revision, id, hostname, alias, site, team, favorite,
+ screen_locked,lock_phase,service_fp IS NOT NULL,client_revision,
+ coalesce(windows_releases.package_version,''),android_version,android_code,android_pilot,
+ id, hostname, alias, site, team, favorite,
  CASE WHEN revoked IS NOT NULL THEN 'revoked'
       WHEN expires <= now() THEN 'expired'
       WHEN android THEN CASE WHEN ready_until>now() THEN 'online' ELSE 'offline' END
@@ -135,18 +139,35 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
  decision_until,control_capable,coalesce(password_ready AND (NOT screen_locked OR ($5 AND lock_until>now())) AND ready_until>now() AND revoked IS NULL AND expires>now(),false)
- FROM devices WHERE tenant=$1 AND NOT locked_access AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group, current(r).Owner)
+ FROM devices LEFT JOIN windows_releases ON windows_releases.revision=devices.client_revision
+ WHERE tenant=$1 AND NOT locked_access AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group, current(r).Owner)
 	if internal(w, err) {
 		return
 	}
 	defer rows.Close()
+	// Use the very same download snapshots for comparison and deployment.
+	windows := d.windowsMetadata()
+	var android json.RawMessage
+	var target androidTarget
+	if d.shared != nil && current(r).Role != "technician" {
+		android = d.androidMetadata()
+		if internal(w, json.Unmarshal(android, &target)) {
+			return
+		}
+	}
 	devices := []device{}
 	registered := 0
 	for rows.Next() {
 		var dev device
-		if internal(w, rows.Scan(&dev.Android, &dev.AndroidKey, &dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.InactiveDays, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
+		var phone phoneVersion
+		if internal(w, rows.Scan(&dev.Android, &dev.AndroidKey, &dev.LockedAccess, &dev.LockPhase, &dev.Linked, &dev.ClientRevision,
+			&dev.ClientVersion, &phone.Name, &phone.Code, &phone.Pilot, &dev.ID, &dev.Name, &dev.Alias, &dev.Site, &dev.Group, &dev.Favorite, &dev.State, &dev.LastSeen, &dev.InactiveDays, &dev.Available, &dev.Request, &dev.Decision, &dev.Until, &dev.Control, &dev.Password)) {
 			return
 		}
+		if dev.Android {
+			dev.ClientVersion = phone.Name
+		}
+		dev.UpdateStatus = dev.updateStatus(windows, target, phone)
 		if dev.State != "offline" {
 			dev.InactiveDays = 0
 		}
@@ -163,10 +184,6 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		devices = append(devices, dev)
 	}
 	if !internal(w, rows.Err()) {
-		var android json.RawMessage
-		if d.shared != nil && current(r).Role != "technician" {
-			android = d.androidMetadata()
-		}
 		user := current(r)
 		capacity := d.pilot.seats.status(d.limits, user)
 		capacity.Devices = registered
@@ -175,7 +192,7 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
 		}
 		reply(w, map[string]any{
 			"capacity": capacity, "tenant": tenant,
-			"devices": devices, "android": android, "windows": d.windowsMetadata(),
+			"devices": devices, "android": android, "windows": windows,
 			"account": map[string]any{
 				"login": user.Login, "name": user.Name, "factor": user.Factor,
 				"owner": user.Owner, "canInviteOrg": d.canInviteOrg(user),
