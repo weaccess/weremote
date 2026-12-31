@@ -2,6 +2,8 @@
 
 ## Publication des clients sur GitHub
 
+Le [suivi des versions stables de TailRemote](suivi-tailremote.md) automatise les tests des nouvelles versions et permet d’intégrer les correctifs compatibles.
+
 Pour chaque version, ajouter au [journal des modifications](../CHANGELOG.md) une section `## android-vX.Y.Z` ou `## windows-vX.Y.N` décrivant les changements visibles par les utilisateurs. Sans section dédiée, la note reprend les douze derniers titres de commits du client concerné depuis sa dernière version. Les notes peuvent être corrigées dans GitHub sans remplacer les fichiers.
 
 - Android conserve la [publication signée](signature-android.md). Seuls les APK stables entrent dans le circuit de mise à jour de la console.
@@ -78,7 +80,7 @@ Cette déclaration est informative. Elle ne prouve ni l’intégrité du fichier
 
 ### Installer le MSI et préparer la signature
 
-Le [pilote du service](windows-service.md) se met à jour manuellement. Le flux Windows construit le MSI x64 avec WiX 4.0.6 et un numéro `2.4.N`, où N est le numéro d’exécution du workflow. Le même identifiant de mise à niveau relie les paquets. Windows Installer refuse les versions inférieures. Ne jamais republier un numéro existant avec un contenu différent.
+Le [pilote du service](windows-service.md) se met à jour manuellement. Le flux Windows construit le MSI x64 avec WiX 4.0.6 et un numéro `X.Y.N`. X et Y sont lus dans la version du client compilé et N est le numéro d’exécution du workflow. Le même identifiant de mise à niveau relie les paquets. Windows Installer refuse les versions inférieures. Ne jamais republier un numéro existant avec un contenu différent.
 
 Pour une diffusion publique, demander un certificat **Code Signing** au nom légal de l’entreprise auprès d’une autorité de confiance Windows. Le fournisseur valide l’entreprise. Choisir un token matériel ou un service de signature avec HSM et fournisseur de clés compatible avec SignTool et le magasin Windows. Un certificat HTTPS du domaine ne convient pas. Un certificat autosigné ne sera reconnu que sur des postes configurés pour lui faire confiance.
 

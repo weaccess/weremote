@@ -74,6 +74,7 @@ func linkContent(l emailLink, url string, english bool) mailContent {
 	switch l.Purpose {
 	case "invite":
 		c.Art = "invite"
+		c.Expiry = t("Lien à usage unique, sans date d’expiration. L’organisation peut annuler cette invitation.", "One-time link with no expiration date. The organization can cancel this invitation.")
 		c.Subject = fmt.Sprintf(t("Invitation à rejoindre %s sur WeRemote", "You’re invited to join %s on WeRemote"), l.Tenant)
 		c.Title = t("Rejoignez votre équipe", "Join your team")
 		role := strings.ToLower(c.role(l.Role))

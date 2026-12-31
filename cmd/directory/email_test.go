@@ -50,6 +50,16 @@ func TestEmailAlternatives(t *testing.T) {
 				fragment = "reset"
 			}
 			c := linkContent(l, "https://console.example.org/#"+fragment+"="+strings.Repeat("a", 64), en)
+			switch l.Purpose {
+			case "invite":
+				if !strings.Contains(c.Expiry, c.tr("sans date d’expiration", "no expiration date")) || strings.Contains(c.Expiry, "30 minutes") {
+					t.Fatal("unexpected team invitation lifetime", c.Expiry)
+				}
+			case "create", "migrate", "bootstrap":
+				if !strings.Contains(c.Expiry, "30 minutes") {
+					t.Fatal("missing temporary link lifetime", l.Purpose)
+				}
+			}
 			if l.Role != "" && !strings.Contains(strings.ToLower(c.plain()), strings.ToLower(c.role(l.Role))) {
 				t.Fatal("wrong role")
 			}
@@ -89,6 +99,9 @@ func TestEmailAlternatives(t *testing.T) {
 			html := string(markup)
 			if string(txt) != c.plain() || !strings.Contains(html, `lang="`+c.Lang+`"`) || !strings.Contains(html, "console.example.org") || strings.Contains(html, "ZgotmplZ") || strings.Contains(html, "<strong>unsafe") || strings.Contains(html, "\u202e") {
 				t.Fatal("unexpected representation", c.Title)
+			}
+			if c.Expiry != "" && (!strings.Contains(html, c.Expiry) || !bytes.Contains(txt, []byte(c.Expiry))) {
+				t.Fatal("missing lifetime in email", c.Title)
 			}
 			if c.Link != "" {
 				if !strings.Contains(html, `href="`+c.Link+`"`) || !strings.Contains(string(txt), c.Link) {

@@ -155,6 +155,7 @@ def accounts_ui(browser,origin,mail,sql,issue):
     page.select_option('#inviteRole','admin')
     page.click('#inviteAdmin')
     page.wait_for_selector('#members:has-text("sophie@example.org")')
+    page.wait_for_selector('#memberStatus:has-text("does not expire")')
     invitation=mail('sophie@example.org')
     assert page.is_hidden('#team')
     page.fill('#memberQuery','sophie')
@@ -261,6 +262,14 @@ def accounts_ui(browser,origin,mail,sql,issue):
     assert updated not in page.inner_text('#eventList') and codes[0] not in page.inner_text('#eventList')
     print('PASS: password reset, backup codes and security log in Chromium')
     context.close()
+    # The five-minute setup form can expire without consuming the invitation.
+    idle=browser.new_page(locale='fr-FR')
+    idle.clock.install()
+    idle.goto(origin+'/#activate='+invitation)
+    idle.wait_for_selector('#otpSeed:visible')
+    idle.clock.fast_forward(301000)
+    assert 'Rouvrez votre invitation' in idle.inner_text('#loginError')
+    idle.close()
     member=browser.new_page(locale='fr-FR')
     member.set_default_timeout(6500)
     member.on('response', lambda r: print('member',r.status,r.url.split('/')[-1]) if '/auth/' in r.url else None)
@@ -1317,6 +1326,10 @@ def check(folder, compose, env, offline):
     assert call('POST','/api/invitations',a,extra={'X-WeRemote':''})[0]==403
     # A private console must know its agent endpoint before issuing a Windows code.
     assert call('POST','/api/invitations',a)[0]==422
+    # Simulate the last release's active and expired invitations before migration.
+    sql("""INSERT INTO email_links(token_hash,purpose,tenant,email,expires) VALUES
+        ('older','invite','alpha','older@alpha.example',now()+interval '20 minutes'),
+        ('expired','invite','alpha','expired@alpha.example',now()-interval '1 minute')""")
     env.update(DIRECTORY_HOST='directory.remote.test',DIRECTORY_PORT=str(public))
     compose('up','--no-build','--wait','-d','weremote')
     sql("UPDATE signup_notices SET due=now() WHERE attempts=1 AND due>now()")
@@ -1324,6 +1337,13 @@ def check(folder, compose, env, offline):
     print('PASS: SMTP rejection, duplicate and rate-limit diagnostics, operator retry after restart')
     print('PASS: missing agent DNS blocks Windows invitations until the administrator configures the endpoint')
     join=join_token(a,'alpha','support')
+    # Advance both the old and the new links well past the former half hour.
+    sql("""UPDATE email_links SET created=created-interval '90 days',expires=expires-interval '90 days'
+        WHERE tenant='alpha' AND purpose='invite'""")
+    assert {u['email'] for u in call('GET','/api/team',a)[1] if u['pending']}=={
+        'older@alpha.example','support@alpha.example'}
+    assert auth('team/cancel',a,email='older@alpha.example')[0]==204
+    print('PASS: new and active team invitations survive 90 days without reviving expired links')
     # Simulate a transient SMTP outage after invitation delivery. The member
     # can still sign in, and the same notice is retried once SMTP recovers.
     reject = folder / 'reject-mail'
@@ -1892,7 +1912,7 @@ def check(folder, compose, env, offline):
             page.fill('#inviteOrgSlug','charlie')
             page.fill('#inviteOrgEmail',address('charlie'))
             page.click('#sendOrgInvite')
-            page.wait_for_selector('#orgInviteStatus:has-text("Invitation envoyée")')
+            page.wait_for_selector('#orgInviteStatus:has-text("30 minutes")')
             invited=signup('charlie',invitation=mail(address('charlie')))
             data=call('GET','/api/devices',invited)[1]
             assert data['tenant']=='charlie' and data['account']['owner'] and data['devices']==[]

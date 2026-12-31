@@ -47,7 +47,7 @@ En HTTPS sur invitation, le propriétaire désigné par `DIRECTORY_SIGNUP_INVITE
 
 En inscription libre, **Créer un compte** demande l’identifiant de la nouvelle organisation (1 à 63 lettres ASCII, chiffres ou tirets, premier caractère alphanumérique) et l’e-mail. La réponse reste identique si le nom ou l’adresse est déjà utilisé. Une organisation existante se rejoint uniquement via une invitation nominative du propriétaire. En l’absence de courriel, vérifier les indésirables. Attendre au moins une minute avant un nouvel essai. Les exploitants peuvent [vérifier le lien et le quota depuis le VPS](exploitation.md#avis-dinscription-et-diagnostic-des-e-mails) avec `./directory.sh signup-status`.
 
-Le lien est valable une seule fois pendant 30 minutes. Le lien ouvert, vérifier l’organisation, renseigner son nom et son mot de passe (14 caractères minimum, 72 octets maximum), puis choisir le second facteur. La page d’activation expire en cinq minutes. En cas d’erreur, rouvrir le lien tant qu’il reste valable. L’organisation et son propriétaire sont créés ensemble à la validation.
+Le lien de création d’une organisation est valable une seule fois pendant 30 minutes. Le lien ouvert, vérifier l’organisation, renseigner son nom et son mot de passe (14 caractères minimum, 72 octets maximum), puis choisir le second facteur. La page d’activation expire en cinq minutes. En cas d’erreur, rouvrir le lien tant qu’il reste valable. L’organisation et son propriétaire sont créés ensemble à la validation.
 
 - **Application recommandée** — scanner le QR et saisir le code de l’application TOTP. Conserver une sauvegarde protégée du secret hors de la messagerie et séparée du mot de passe.
 - **E-mail** — le lien initial vérifie l’adresse. Pour les connexions suivantes, le contrôleur envoie un code à six chiffres après validation du mot de passe. Il est valable cinq minutes pour une tentative. Un nouveau défi remplace le précédent. Éviter cette option pour les comptes à privilèges.
@@ -93,6 +93,8 @@ La base purge les événements de plus de 30 jours chaque heure. Définir aussi 
 ## Utilisateurs et droits
 
 Avec une licence valide, le propriétaire ouvre **Administration → Paramètres → Utilisateurs → Inviter un utilisateur** et saisit l’e-mail et le rôle. Il peut annuler une invitation en attente, changer les droits ou désactiver définitivement un membre. Un changement de droits déconnecte le membre et retire ses navigateurs de confiance. La désactivation conserve son adresse réservée et annule les invitations en attente de l’organisation, y compris les codes d’inscription de postes. **Mon compte → Fermer les autres sessions et annuler les invitations** retire aussi la confiance accordée aux navigateurs de l’organisation.
+
+Le lien pour rejoindre une équipe est **à usage unique et sans date d’expiration**. Un nouvel envoi à la même adresse dans cette organisation remplace le lien précédent. Pour le retirer, sélectionner le membre en attente puis **Annuler l’invitation**. Si la page d’activation se ferme après cinq minutes, le destinataire peut rouvrir le lien reçu par e-mail. La mise à jour prolonge les invitations encore valides et laisse les liens déjà expirés inactifs.
 
 Dès qu’un membre invité termine son inscription, le propriétaire de son organisation reçoit un courriel avec l’adresse du membre, le rôle attribué et la date d’activation en UTC. Une invitation en attente ou annulée ne déclenche aucun avis. Le message suit la langue du propriétaire à la création de son compte (français par défaut pour les comptes existants).
 
