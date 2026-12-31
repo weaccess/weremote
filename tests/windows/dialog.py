@@ -34,6 +34,28 @@ def wait(test, label):
     raise RuntimeError(label)
 
 
+def check_version(root, pid):
+    # Exercise the actual focus event and the two former update notifications.
+    for msg in (0x0007, 0x8000 + 20, 0x8000 + 21):
+        user.SendMessageW(root, msg, 0, 0)
+    script = r"""
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $window = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$handle)
+    $filter = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'FooterVersion')
+    $footer = $window.FindFirst([Windows.Automation.TreeScope]::Children, $filter)
+    $expected = 'v' + (Get-Process -Id $clientPid).MainModule.FileVersionInfo.FileVersion
+    if (!$footer -or $footer.Current.Name -ne $expected -or $footer.Current.IsOffscreen -or
+        $footer.Current.ControlType -ne [Windows.Automation.ControlType]::Text -or
+        $footer.Current.IsKeyboardFocusable -or $footer.Current.BoundingRectangle.Width -le 26) {
+        throw "Expected a visible, read-only WeRemote version label $expected"
+    }
+    """
+    subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+                    f'$handle={root}; $clientPid={pid};' + script], check=True, timeout=12)
+
+
 def dialog(register):
     # The runner can expose its temp directory under an 8.3 alias.
     exe = Path(sys.argv[1]).resolve(strict=True)
@@ -86,6 +108,8 @@ def dialog(register):
     try:
         wait(found, 'dialog')
         assert not item(6117)
+        if register is True:
+            check_version(root, proc.pid)
         def activate(control):
             user.SendMessageW(root, 0x8000 + 22, control, 0)  # panel UI Automation
         activate(21)  # legacy LAN tab must be inert

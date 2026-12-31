@@ -21,9 +21,12 @@ function Set-ReleaseSignature([string]$File) {
     & signtool.exe verify /pa /all /tw $File
     if ($LASTEXITCODE) { throw "Signature verification failed for $File" }
 }
-Set-ReleaseSignature $Client
 $clientInfo = (Get-Item -LiteralPath $Client).VersionInfo
 $packageVersion = "$($clientInfo.FileMajorPart).$($clientInfo.FileMinorPart).$Build"
+if ($clientInfo.FileVersion -ne $packageVersion -or $clientInfo.ProductVersion -ne $packageVersion) {
+    throw "Rebuild WeRemote.exe with --build-number $Build before packaging MSI $packageVersion"
+}
+Set-ReleaseSignature $Client
 & wix.exe build -arch x64 -d "Client=$Client" -d "Version=$packageVersion" -o $msi "$PSScriptRoot\WeRemote.wxs"
 if ($LASTEXITCODE) { throw 'WiX failed' }
 Set-ReleaseSignature $msi
