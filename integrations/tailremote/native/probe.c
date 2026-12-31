@@ -29,7 +29,7 @@ int __wrap_bind(int fd, const struct sockaddr *addr, socklen_t len) {
 
 #endif
 
-static atomic_bool ping;
+static atomic_bool ping, send_audio;
 // Test-only replies travel over the same ordered channel as the native host.
 // The pattern generator never reads or writes an operating system clipboard.
 static atomic_int tool;
@@ -40,6 +40,8 @@ static const char *replies[] = {"wr:written", "wr:text:Texte reçu", "wr:copied:
 static void message(void *unused, const uint8_t *data, size_t size) {
     (void)unused;
     if (test_tools) {
+        if (size == 10 && !memcmp(data,"wr:audio:1",10)) atomic_store(&send_audio, 1);
+        if (size == 10 && !memcmp(data,"wr:audio:0",10)) atomic_store(&send_audio, 0);
         if (size >= 9 && !memcmp(data,"wr:write:",9)) atomic_store(&tool, WRITE + 1);
         if (size == 7 && !memcmp(data,"wr:read",7)) atomic_store(&tool, READ + 1);
         if (size == 7 && !memcmp(data,"wr:copy",7)) atomic_store(&tool, COPY + 1);
@@ -99,11 +101,19 @@ int main(void) {
             .is_keyframe = 1, .rtp_timestamp_90khz = 9000 * i
         };
         tailrtc_send_video_frame_ex(rtc, &frame);
+        // Five 20 ms frames of Opus silence per video frame. Only start
+        // after the viewer asks for audio. No audio device is opened.
+        for (unsigned j = 0; j < 5; j++) {
+            if (stats.audio_enabled && atomic_load(&send_audio)) {
+                static const uint8_t silence[] = {0xf8, 0xff, 0xfe};
+                tailrtc_send_audio_packet(rtc, silence, sizeof(silence), 4800 * i + 960 * j);
+            }
 #ifdef _WIN32
-        Sleep(100);
+            Sleep(20);
 #else
-        usleep(100000);
+            usleep(20000);
 #endif
+        }
     }
     tailrtc_destroy(rtc);
     return 0;
