@@ -2,6 +2,11 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## android-v0.10.1
+
+- L’application communique sa version à l’annuaire lors de l’inscription et à chaque signal de présence. La nouvelle colonne **Version** du parc indique si une mise à jour est disponible.
+- La mise à jour de la version signée conserve l’inscription et ne demande aucune autorisation Android supplémentaire.
+
 ## windows-v2.6.63
 
 - La fenêtre Windows affiche en permanence **v2.6.63** en bas à gauche. Ce numéro correspond à celui du client WeRemote dans la console, du MSI et des propriétés de l’EXE.
