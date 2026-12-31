@@ -42,6 +42,6 @@ Le contrôleur Go et PostgreSQL 17 se déploient avec Docker Compose, sur un VPS
 
 ## Développement
 
-[Guide Android](docs/android.md) · [Alertes Firebase](docs/firebase.md) · [Guide de la console](docs/console.md) · [Branche Windows](https://github.com/weaccess/tailremote/tree/weremote) · [Intégration de TailRemote 2.5.1](docs/tailremote-2.5.1.md) · [Suivi automatique de TailRemote](docs/suivi-tailremote.md) · [Tests et laboratoires](docs/laboratoires.md)
+[Guide Android](docs/android.md) · [Alertes Firebase](docs/firebase.md) · [Guide de la console](docs/console.md) · [Branche Windows](https://github.com/weaccess/tailremote/tree/weremote) · [Intégration de TailRemote 2.6.1](docs/tailremote-2.6.1.md) · [Suivi automatique de TailRemote](docs/suivi-tailremote.md) · [Tests et laboratoires](docs/laboratoires.md)
 
-WeRemote intègre des composants de **TailRemote v2.5.1** (AGPL-3.0) et **Pion TURN** (MIT). Voir les [licences et attributions](docs/laboratoires.md#licences-des-composants).
+WeRemote intègre des composants de **TailRemote v2.6.1** (AGPL-3.0) et **Pion TURN** (MIT). Voir les [licences et attributions](docs/laboratoires.md#licences-des-composants).

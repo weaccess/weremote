@@ -2218,6 +2218,10 @@ def check(folder, compose, env, offline):
                         assert capacity['used']==capacity['mine']==capacity['limit']==1
                         status,limit=call('POST',control,a)
                         assert status==409 and limit['X-WeRemote-Limit']=='quota_tenant'
+                        # The toolbar auto-hides while a new stream is negotiating.
+                        # Reveal it as a user would before trying to pin it or go full screen.
+                        page.hover('#viewer', position={'x':20,'y':8})
+                        page.wait_for_selector('#toolbar:not(.collapsed)')
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
                             page.click('#expand')
@@ -2292,6 +2296,22 @@ def check(folder, compose, env, offline):
                         page.click('[data-display-id="1"]')
                         assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
                         page.click('#qualityButton')
+                        assert page.is_hidden('#tailVisionRow')
+                        page.evaluate("receiveTool('wr:tailvision:normal')")
+                        assert page.is_visible('#tailVision') and page.input_value('#tailVision')=='normal'
+                        page.select_option('#tailVision','saver')
+                        assert page.is_disabled('#tailVision') and page.is_hidden('#tailVisionHint')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:tailvision:saver")')
+                        page.evaluate("receiveTool('wr:tailvision:saver')")
+                        assert page.is_enabled('#tailVision') and page.is_visible('#tailVisionHint')
+                        page.select_option('#tailVision','normal')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:tailvision:normal")')
+                        page.evaluate("receiveTool('wr:error:tailvision')")
+                        assert page.input_value('#tailVision')=='saver'
+                        page.select_option('#tailVision','normal')
+                        page.evaluate("receiveTool('wr:tailvision:normal')")
+                        assert page.is_hidden('#tailVisionHint') and page.is_enabled('#tailVision')
+                        print('PASS: TailVision hidden for legacy clients, confirmed modes and failed change')
                         page.select_option('#scale','actual')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
                         page.select_option('#scale','150')
@@ -2321,6 +2341,7 @@ def check(folder, compose, env, offline):
                         page.wait_for_selector('#viewer',state='hidden')
                         assert page.evaluate("document.getElementById('audio').srcObject === null")
                         assert not page.locator('[data-display-id]').count()
+                        assert page.evaluate('document.getElementById("tailVisionRow").hidden')
                         print('PASS: monitor controls, scale, fullscreen and cleanup')
                         print('PASS: native TailRTC video, pointer and key events,',
                               'password session stopped on logout' if fixed else 'code session stopped in viewer')

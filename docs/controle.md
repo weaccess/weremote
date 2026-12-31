@@ -54,7 +54,7 @@ Cocher **Lancer au démarrage** pour ouvrir WeRemote à la connexion de l’util
 
 ## Qualité et commandes du lecteur
 
-Le choix **Qualité vidéo** s’applique à la prochaine connexion. Commencer par **Automatique**. Pour comparer la netteté du texte au mode direct, essayer **Définition native**, puis **Échelle → 100 % · Pixels réels** dans le lecteur.
+Le choix **Qualité vidéo** s’applique à la prochaine connexion. Commencer par **Automatique**. Pour comparer la netteté du texte au mode direct, essayer **Définition native**, puis **Affichage → Échelle → 100 % · Pixels réels** dans le lecteur.
 
 | Profil | Définition demandée | Débit vidéo maximal |
 | --- | --- | --- |
@@ -67,7 +67,8 @@ TailRemote ajuste le débit avec une cible de 30 images/s. Le lecteur privilégi
 En plein écran, remonter la souris en haut au centre pour afficher la barre flottante. L’épingle la garde visible.
 
 - **Écran** permet de choisir un moniteur parmi ceux détectés au démarrage de la session. Le partage commence sur l’écran principal.
-- **Échelle** affiche la définition reçue, le codec, le débit et la cadence. Par défaut, **Auto · 100 % si possible** ajuste le lecteur à la taille du flux reçu en tenant compte du zoom du navigateur et de la mise à l’échelle de l’écran. Chaque pixel reçu occupe un pixel physique si la place suffit. Sinon, le bureau entier reste visible à échelle réduite. **Adapter à la fenêtre** permet aussi d’agrandir un petit bureau. **100 % · Pixels réels** et les zooms de 125 à 200 % permettent de défiler dans une image plus grande que la fenêtre. Agrandir l’image ne recrée pas les détails absents du flux.
+- **Affichage** affiche la définition reçue, le codec, le débit et la cadence. Par défaut, **Auto · 100 % si possible** ajuste le lecteur à la taille du flux reçu en tenant compte du zoom du navigateur et de la mise à l’échelle de l’écran. Chaque pixel reçu occupe un pixel physique si la place suffit. Sinon, le bureau entier reste visible à échelle réduite. **Adapter à la fenêtre** permet aussi d’agrandir un petit bureau. **100 % · Pixels réels** et les zooms de 125 à 200 % permettent de défiler dans une image plus grande que la fenêtre. Agrandir l’image ne recrée pas les détails absents du flux.
+- **Affichage → TailVision** permet de comparer le mode standard et le mode économie de données sur les clients Windows compatibles. Voir le [protocole de test](tailremote-2.6.1.md).
 - **Son** active ou coupe le son du PC distant après autorisation. Le microphone reste hors partage.
 - **Texte** propose deux boutons pour transférer le contenu du presse-papiers sans le coller. Autoriser l’accès au presse-papiers dans le navigateur si nécessaire.
 
@@ -82,7 +83,7 @@ Utiliser **Code unique** et cocher **Presse-papiers (texte)** sur Windows avant 
 
 L’onglet reçoit un secret éphémère à la création de la demande. Le contrôleur exige également une session Web valide dans la bonne organisation. L’hôte prouve son identité avec le certificat d’enrôlement. Un clic sur **Partager** génère un nouveau code avec le générateur de TailRemote. Le poste enregistre auprès du contrôleur une empreinte liée à la demande. Le jeton permanent du mode Direct reste indépendant. En mode assisté, la validation du code dans l’onglet demandeur permet l’ouverture du WebSocket du poste. Une connexion du poste et une offre WebRTC au maximum sont acceptées par demande. Le contrôleur vérifie périodiquement la validité de la session et coupe le relais sur révocation ou retrait.
 
-L’hôte utilise la classe Session de TailRemote. La page reprend les modules codec.js, input-sender.js, display-switcher.js et clipboard-data.js de [TailRemote v2.5.1](https://github.com/LewisOrton/tailremote/tree/28e6ea60d7825843161a8447ddccc0a96d4c4b8b/web) sous [AGPLv3](../cmd/directory/web/LICENSE). Le zoom et la barre d’outils conservent les adaptations WeRemote de la version 2.3.2. La console ne propose pas de transfert de fichiers. Le client portable fonctionne sans service. Le [MSI](windows-service.md) inclut le service de déverrouillage. Le navigateur rejoint le relais en TLS sur le port partagé ou par le tunnel SSH en mode privé. Le contrôleur est de confiance pour la signalisation.
+L’hôte utilise la classe Session de TailRemote. La page reprend les modules codec.js, input-sender.js, display-switcher.js et clipboard-data.js de [TailRemote v2.6.1](https://github.com/LewisOrton/tailremote/tree/e2adb37a84fefba76d1cbda851d440095f51fbc1/web) sous [AGPLv3](../cmd/directory/web/LICENSE). Le laboratoire et le lecteur partagent la fonction de sélection de la paire ICE de rtc-stats.js. Le zoom et la barre d’outils conservent les adaptations WeRemote. La console ne propose pas de transfert de fichiers. Le client portable fonctionne sans service. Le [MSI](windows-service.md) inclut le service de déverrouillage. Le navigateur rejoint le relais en TLS sur le port partagé ou par le tunnel SSH en mode privé. Le contrôleur est de confiance pour la signalisation.
 
 Le poste renouvelle sa disponibilité toutes les cinq secondes. Si son contact avec le contrôleur est perdu pendant 20 secondes ou si les paquets WebRTC du navigateur cessent pendant 30 secondes, le partage se termine. Un bureau immobile continue de transmettre les contrôles de connexion. La révocation du poste ou la déconnexion de l’administrateur interrompent aussi une session en cours.
 
