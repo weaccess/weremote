@@ -2218,6 +2218,10 @@ def check(folder, compose, env, offline):
                         assert capacity['used']==capacity['mine']==capacity['limit']==1
                         status,limit=call('POST',control,a)
                         assert status==409 and limit['X-WeRemote-Limit']=='quota_tenant'
+                        # The toolbar auto-hides while a new stream is negotiating.
+                        # Reveal it as a user would before trying to pin it or go full screen.
+                        page.hover('#viewer', position={'x':20,'y':8})
+                        page.wait_for_selector('#toolbar:not(.collapsed)')
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
                             page.click('#expand')
