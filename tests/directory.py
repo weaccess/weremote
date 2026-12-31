@@ -2254,6 +2254,8 @@ def check(folder, compose, env, offline):
                         page.wait_for_selector('#toolbar:not(.collapsed)')
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
+                            page.evaluate("receiveTool('wr:info:0,0,3840x2160*')")
+                            assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
                             page.click('#expand')
                             page.wait_for_selector('#viewer:fullscreen')
                             return
@@ -2280,40 +2282,55 @@ def check(folder, compose, env, offline):
                             assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
                             assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
                             print('PASS: password session forwards keys without sharing clipboard text')
-                        else:
-                            page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
-                            assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
-                            page.click('#sound')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
-                            page.click('#sound')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
-                            page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
-                            page.evaluate("receiveTool('wr:text:non sollicité')")
-                            assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
-                            page.click('#clipboardButton')
-                            page.click('#toHost')
-                            page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
-                            page.click('#fromHost')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
-                            page.wait_for_selector('#clipResult:has-text("sur ce poste")')
-                            assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
-                            page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
-                            page.click('#toHost')
-                            page.wait_for_selector('#clipResult:has-text("trop long")')
-                            assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
-                            page.click('#clipboardButton')
-                            page.evaluate("receiveTool('wr:shortcuts')")
-                            page.click('video')
-                            page.keyboard.press('Control+c')
-                            page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
-                            assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
-                            page.evaluate("navigator.clipboard.writeText('Coller café')")
-                            page.keyboard.press('Control+v')
-                            page.wait_for_timeout(300)
-                            assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
-                            assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
-                            print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
+                            page.evaluate("keyEvents.length=0")
+                        # The desktop announces the permissions chosen on the PC,
+                        # independently of whether a code or a password authorized it.
+                        page.evaluate("receiveTool('wr:info:1,0,3840x2160*')")
+                        assert page.is_enabled('#sound') and page.is_disabled('#clipboardButton')
+                        page.evaluate("receiveTool('wr:info:0,1,3840x2160*')")
+                        assert page.is_disabled('#sound') and page.is_enabled('#clipboardButton')
+                        page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
+                        assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
+                        page.click('#sound')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
+                        page.wait_for_function('''() => {
+                            const a=document.getElementById('audio')
+                            return !a.muted && !a.paused && a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.muted===false
+                        }''')
+                        page.click('#sound')
+                        assert page.evaluate("document.getElementById('audio').muted")
+                        print('PASS: independent permissions and Opus playback on the unlocked desktop')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
+                        page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
+                        page.evaluate("receiveTool('wr:text:non sollicité')")
+                        assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
+                        page.click('#clipboardButton')
+                        page.click('#toHost')
+                        page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                        page.click('#fromHost')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
+                        page.wait_for_selector('#clipResult:has-text("sur ce poste")')
+                        assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
+                        page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
+                        page.click('#toHost')
+                        page.wait_for_selector('#clipResult:has-text("trop long")')
+                        assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
+                        page.click('#clipboardButton')
+                        page.evaluate("receiveTool('wr:shortcuts')")
+                        page.click('video')
+                        page.keyboard.press('Control+c')
+                        assert page.evaluate('messages.some(([,b])=>b==="wr:copy")')
+                        # The transient notice can be replaced when video playback resumes.
+                        # Wait for the acknowledged transfer and verify the actual clipboard.
+                        page.wait_for_selector('#clipResult:has-text("Texte copié sur ce poste")', state='attached')
+                        assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
+                        page.evaluate("navigator.clipboard.writeText('Coller café')")
+                        page.keyboard.press('Control+v')
+                        page.wait_for_function("() => keyEvents.some(([action,key])=>action===6 && key==='KeyV')")
+                        assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
+                        assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                        print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
                         assert page.input_value('#scale')=='auto'
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
                         page.set_viewport_size({'width':500,'height':650})

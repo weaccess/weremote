@@ -2,7 +2,7 @@
 
 Le MSI installe le même client que le téléchargement portable sous `%ProgramFiles%\WeRemote`, des raccourcis **WeRemote** sur le bureau et dans le menu Démarrer et le service **WeRemoteLock**. Le service démarre avec Windows, avec l’accès désactivé. L’activation est réservée à l’administrateur local. Le pilote vise une session utilisateur déjà ouverte sur la console physique et verrouillée avec **Windows + L**.
 
-Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le panneau utilisateur garde son certificat et associe la clé locale du service à sa fiche. Le service fonctionne sous LocalSystem pour l’écran verrouillé. Le partage du bureau reprend dans le panneau utilisateur avec ses droits habituels. Le son et le presse-papiers restent désactivés pour cette prise en main par mot de passe.
+Une seule inscription et un seul mot de passe permanent WeRemote suffisent. Le panneau utilisateur garde son certificat et associe la clé locale du service à sa fiche. Le service fonctionne sous LocalSystem pour l’écran verrouillé. Le partage du bureau reprend dans le panneau utilisateur avec ses droits habituels. Le son et le presse-papiers restent désactivés sur l’écran verrouillé. Après le déverrouillage, le bureau reprend les [autorisations locales du mot de passe](controle.md#autoriser-laccès-par-mot-de-passe).
 
 ### Migration du premier pilote
 

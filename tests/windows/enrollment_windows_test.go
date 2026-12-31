@@ -114,13 +114,19 @@ func TestNativeEnrollment(t *testing.T) {
 				return
 			}
 		}
-		if r.Method == "GET" && r.URL.Path == "/v1/control/"+requestID && gui == "approved" && device.Equal(cert) {
+		if r.Method == "GET" && r.URL.Path == "/v1/control/"+requestID && (gui == "approved" || gui == "automatic") && device.Equal(cert) {
 			if !strings.Contains(r.Header.Get("X-WeRemote-Display"), "x") {
 				t.Error("missing display dimensions")
 			}
 			conn, e := websocket.Accept(w, r, nil)
 			if e == nil {
-				upgraded = true
+				if gui == "automatic" {
+					if err := os.WriteFile(proofFile+".automatic", nil, 0600); err != nil {
+						t.Error(err)
+					}
+				} else {
+					upgraded = true
+				}
 				// Hold the socket through minimize/restore without sending an SDP
 				// offer. CI must never capture a desktop.
 				go func() {
@@ -138,13 +144,18 @@ func TestNativeEnrollment(t *testing.T) {
 			case r.URL.Path == "/v1/password" && gui == "configure" && string(body) == "Disposable-test-719!":
 				w.Header().Set("X-WeRemote-Grant", strings.Repeat("c", 32))
 				gui = "enabled"
-			case r.URL.Path == "/v1/availability" && (gui == "enabled" || gui == "restart" || gui == "resumed" || gui == "stable"):
+			case r.URL.Path == "/v1/availability" && (gui == "enabled" || gui == "restart" || gui == "automatic" || gui == "resumed" || gui == "stable"):
 				if r.Header.Get("X-WeRemote-Grant") != strings.Repeat("c", 32) {
 					t.Error("missing saved password grant")
 				}
 				switch gui {
-				case "restart":
-					gui = "resumed"
+				case "restart", "automatic":
+					gui = "automatic"
+					w.Header().Set("X-WeRemote-Grant", strings.Repeat("c", 32))
+					w.Header().Set("X-WeRemote-Mode", "control")
+					w.Header().Set("X-WeRemote-Request", requestID)
+					w.Header().Set("X-WeRemote-Operator", "support@example.org")
+					w.Header().Set("X-WeRemote-State", "approved")
 				case "resumed":
 					gui = "stable" // One unchanged renewal before the delayed one.
 				case "stable":
@@ -171,6 +182,8 @@ func TestNativeEnrollment(t *testing.T) {
 					w.Header().Set("X-WeRemote-State", "pending")
 					gui = "stopping"
 				}
+			case r.URL.Path == "/v1/decline" && gui == "automatic" && idOK:
+				gui = "resumed"
 			case r.URL.Path == "/v1/unavailable" && gui == "enabled":
 				gui = "restart"
 			case r.URL.Path == "/v1/unavailable" && gui == "stopping":
