@@ -2,9 +2,9 @@
 
 ![Bannière WeRemote](banniere.png)
 
-**Version 0.10.0, code 17** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
+**Version 0.10.1, code 18** · Paquet `pro.weaccess.assist` · Android 8.0 minimum (API 26), cible API 36 · Interface Android en français.
 
-[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/52194209878) · [Parcours d’assistance](../android.md)
+[Bundle non signé](../../android/distribution/play.zip) · [Empreintes et révision](../../android/distribution/unsigned.json) · [Compilation et essais](https://github.com/weaccess/weremote/actions/runs/52987365437) · [Parcours d’assistance](../android.md)
 
 Le dossier prépare un **test fermé**. Le titulaire du compte développeur doit valider les déclarations, fournir la clé d’import et déposer le bundle. Aucune soumission automatique. Le signalement Play Protect sur le pilote téléchargé depuis Chrome reste à examiner. Conserver les protections et suivre la [procédure de diagnostic](../android.md#identifier-le-fichier-signalé).
 
@@ -97,7 +97,7 @@ Comparer le certificat avec la clé d’import enregistrée dans Play Console. D
 | Redémarrage | `RECEIVE_BOOT_COMPLETED` permet de reprendre la réception après le premier déverrouillage si le client a coché l’option. Montrer la notification et sa désactivation dans la vidéo de démonstration. La capture et le micro nécessitent toujours un nouvel accord. |
 | Notifications Firebase | Facultatives et réservées au cloud. Documenter les identifiants d’installation, jetons de livraison et métadonnées de connexion du SDK dans la déclaration de sécurité des données. Tester le consentement, le retrait et la voie HTTPS sans Google. |
 | Caméra | Lecture locale des QR codes, permission demandée au lancement du scanner. La saisie manuelle reste disponible. |
-| Sécurité des données | Examiner séparément les flux vidéo et audio, les identifiants de session et d’appareil, le modèle, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
+| Sécurité des données | Examiner séparément les flux vidéo et audio, les identifiants de session et d’appareil, le modèle, la version de WeRemote, la clé publique, les adresses IP, les comptes opérateurs et les journaux. Décrire les destinataires, le caractère nécessaire ou facultatif et le traitement éphémère au regard des définitions Play. |
 | Conservation | Événements de sécurité en base pendant 30 jours. Les fiches inscrites persistent après révocation jusqu’à suppression. Documenter la rétention des journaux techniques et des sauvegardes. |
 
 ## Avant d’ouvrir le test
