@@ -82,6 +82,31 @@ export function attachTools(channel, signal, status) {
     sizeViewer();
     desktop.setViewMode($('scale').value);
   });
+  // Older clients never advertise this session-local control. Only a reply
+  // from the agent confirms a mode change, including after a display switch.
+  const mode=$('tailVision');
+  let confirmed, modeTimer;
+  function showMode(value) {
+    clearTimeout(modeTimer);
+    confirmed=value;
+    mode.disabled=$('tailVisionRow').hidden=!value;
+    $('tailVisionHint').hidden=value!=='saver';
+    mode.value=value || 'normal';
+  }
+  function notConfirmed() {
+    showMode(confirmed);
+    status(t('Réglage TailVision non confirmé par le poste.'));
+  }
+  showMode(null);
+  on(mode,'change',()=>{
+    if(!confirmed || mode.disabled || !['normal','saver'].includes(mode.value)) return;
+    if(!send('tailvision:'+mode.value)) return notConfirmed();
+    mode.disabled=true;
+    modeTimer=setTimeout(()=>{
+      notConfirmed();
+      send('list');
+    },5000);
+  });
   on($('displayButton'),'click',()=>toggle('displays'));
   on($('clipboardButton'),'click',()=>toggle('clipboard'));
   const select = d => {
@@ -193,6 +218,9 @@ export function attachTools(channel, signal, status) {
   on(channel,'message',async ({data})=>{
     if(typeof data!=='string' || !data.startsWith('wr:')) return;
     if(data==='wr:shortcuts') {shortcuts=true;return;}
+    if(data==='wr:tailvision:normal') return showMode('normal');
+    if(data==='wr:tailvision:saver') return showMode('saver');
+    if(data==='wr:error:tailvision' && confirmed) return notConfirmed();
     if(data.startsWith('wr:info:')){
       clearTimeout(listTimer);
       const [sound,clipboard,...screens]=data.slice(8).split(',');
@@ -230,6 +258,7 @@ export function attachTools(channel, signal, status) {
     clearTimeout(clipTimer);
     clearTimeout(pasteTimer);
     clearTimeout(listTimer);
+    showMode(null);
     pasteDone=null;
     target.value='';
     panel.style.removeProperty('--desktop-width');

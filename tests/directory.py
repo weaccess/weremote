@@ -2292,6 +2292,22 @@ def check(folder, compose, env, offline):
                         page.click('[data-display-id="1"]')
                         assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
                         page.click('#qualityButton')
+                        assert page.is_hidden('#tailVisionRow')
+                        page.evaluate("receiveTool('wr:tailvision:normal')")
+                        assert page.is_visible('#tailVision') and page.input_value('#tailVision')=='normal'
+                        page.select_option('#tailVision','saver')
+                        assert page.is_disabled('#tailVision') and page.is_hidden('#tailVisionHint')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:tailvision:saver")')
+                        page.evaluate("receiveTool('wr:tailvision:saver')")
+                        assert page.is_enabled('#tailVision') and page.is_visible('#tailVisionHint')
+                        page.select_option('#tailVision','normal')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:tailvision:normal")')
+                        page.evaluate("receiveTool('wr:error:tailvision')")
+                        assert page.input_value('#tailVision')=='saver'
+                        page.select_option('#tailVision','normal')
+                        page.evaluate("receiveTool('wr:tailvision:normal')")
+                        assert page.is_hidden('#tailVisionHint') and page.is_enabled('#tailVision')
+                        print('PASS: TailVision hidden for legacy clients, confirmed modes and failed change')
                         page.select_option('#scale','actual')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
                         page.select_option('#scale','150')
@@ -2321,6 +2337,7 @@ def check(folder, compose, env, offline):
                         page.wait_for_selector('#viewer',state='hidden')
                         assert page.evaluate("document.getElementById('audio').srcObject === null")
                         assert not page.locator('[data-display-id]').count()
+                        assert page.evaluate('document.getElementById("tailVisionRow").hidden')
                         print('PASS: monitor controls, scale, fullscreen and cleanup')
                         print('PASS: native TailRTC video, pointer and key events,',
                               'password session stopped on logout' if fixed else 'code session stopped in viewer')

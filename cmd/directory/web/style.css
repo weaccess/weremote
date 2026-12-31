@@ -401,6 +401,10 @@ body:has(#directory[hidden]) #error{margin:0}
 #requestTime,.decision{font-size:13px;color:var(--muted)}
 #viewer .flyout button{border-radius:9px;padding:10px 15px}
 #viewer .flyout select{background:#2c2d32;color:#fff;padding:6px}
+#scalePanel label{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center}
+#scalePanel select{width:100%;margin:0}
+#scalePanel #streamInfo{border-top:1px solid #ffffff24;padding-top:9px;line-height:1.55;font-variant-numeric:tabular-nums}
+@media(max-width:370px){#scalePanel label{grid-template-columns:1fr;gap:4px}}
 @container(max-width:555px){
  #fleet thead{display:none}
  #fleet td:first-child{grid-area:star}

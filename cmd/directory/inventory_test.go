@@ -35,6 +35,11 @@ func TestWindowsDistribution(t *testing.T) {
 	if bytes.Contains(exe, wide("/v1/guest/")) || !bytes.Contains(exe, wide("X-WeRemote-Operator")) {
 		t.Fatal("unexpected Windows assistance build")
 	}
+	for _, mode := range []string{"normal", "saver"} {
+		if !bytes.Contains(exe, []byte("wr:tailvision:"+mode)) {
+			t.Fatalf("Windows client missing TailVision mode %q", mode)
+		}
+	}
 	binary, err := pe.NewFile(bytes.NewReader(exe))
 	if err != nil {
 		t.Fatal(err)

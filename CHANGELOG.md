@@ -2,6 +2,13 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.6.57
+
+- Passage à [TailRemote 2.6.1](https://github.com/LewisOrton/tailremote/releases/tag/v2.6.1). La capture gère la rotation des écrans DXGI et dispose d’une solution de repli avec Windows Graphics Capture sous Windows 10.
+- Dans la console mise à jour, **Affichage → TailVision** permet de comparer **Standard** et **Économie de données** pendant une session. Le second mode adapte le plafond vidéo à la définition et à la cadence, dans la limite de 3 Mbit/s. [Guide d’essai](https://github.com/weaccess/weremote/blob/windows-v2.6.57/docs/tailremote-2.6.1.md).
+- Les réglages NVIDIA NVENC s’appliquent sur les cartes compatibles. La priorité H.265 et le repli H.264 sont conservés.
+- L’EXE portable et le MSI restent compatibles avec l’annuaire WeRemote. Le MSI conserve le service de déverrouillage et l’inscription du poste.
+
 ## windows-v2.5.49
 
 - Passage à [TailRemote 2.5.1](https://github.com/LewisOrton/tailremote/releases/tag/v2.5.1), incluant les changements de la version 2.5.0. Le client conserve la priorité H.265 et le repli H.264. La correction Intel QSV évite un passage inutile à l’encodage logiciel H.264 sur les machines concernées.

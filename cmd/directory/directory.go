@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/weaccess/weremote/console"
 )
 
 //go:embed schema.sql
@@ -208,6 +209,9 @@ func (d directory) admin() http.Handler {
 		}
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, "web/"+path) })
 	}
+	mux.HandleFunc("GET /rtc-stats.js", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, console.Files, "rtc-stats.js")
+	})
 	if d.shared != nil && d.shared.guard != nil && d.accounts != nil && d.accounts.policy.SiteKey != "" {
 		mux.HandleFunc("GET /verification", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, "web/verification.html") })
 	}
