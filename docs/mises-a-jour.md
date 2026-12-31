@@ -63,7 +63,13 @@ Dans **Déploiement → Windows**, relever le numéro du paquet WeRemote, la ver
 
 Depuis la version 2.6.63, le client Windows affiche en bas à gauche son numéro WeRemote, également présent dans les propriétés du fichier et dans le MSI. Ce numéro identifie la version en cours d’exécution. La console affiche la version disponible au téléchargement. Le client ne consulte plus le service de mise à jour TailRemote. Le suivi du projet sur GitHub et la synchronisation du serveur WeRemote restent indépendants.
 
-Dans l’annuaire, ouvrir **Filtres → Client Windows** ou consulter la fiche du poste. La comparaison porte sur la révision complète du dernier client qui a contacté le contrôleur.
+La colonne **Version** indique la dernière version connue, même hors ligne. **Filtres → Mises à jour → À mettre à jour** regroupe les postes Windows et Android pour lesquels la console propose une version plus récente. La recherche accepte un numéro de version. La fiche du poste indique la version disponible en cas d’écart. Aucune mise à jour ne démarre depuis cette colonne.
+
+- **Windows** — L’annuaire associe la révision Git complète aux numéros des paquets publiés. Il conserve cette correspondance en base lors de chaque synchronisation validée. Une révision manquante, inconnue ou commune à plusieurs versions donne « Inconnue ».
+- **Android** — À partir de l’APK 0.10.1, l’annuaire compare les codes de version Android au sein du même paquet. Une version pilote et une version de diffusion ont des identifiants distincts. Dans ce cas, seul le numéro est affiché.
+- **Plus récente** signifie que le poste possède une version plus récente que le téléchargement proposé par cette console. Conserver la version du poste. Les fiches révoquées ou expirées ne font l’objet d’aucune recommandation.
+
+Pour le diagnostic Windows, ouvrir **Filtres → Client Windows** ou consulter la fiche du poste. La comparaison porte sur la révision complète du dernier client qui a contacté le contrôleur.
 
 | État | Interprétation |
 | --- | --- |
