@@ -29,7 +29,9 @@ python integrations/tailremote/windows.py
 
 Ajouter `--weremote` pour compiler le fork avec la fonction d’enregistrement. Le script affiche le répertoire de travail `.build/win-…`. Il vérifie le commit, compile en Release x64, lance les deux exécutables avec `--help`, exécute les tests unitaires Windows et les tests HTTP officiels sur la boucle locale. Il vérifie ensuite l’intégrité du ZIP et la présence de l’application, du lanceur, du lecteur web et des licences. La commande `python3 integrations/tailremote/windows.py --source-only` permet de vérifier uniquement la récupération des sources depuis Linux.
 
-Pour contrôler également le panneau graphique, utiliser une session Windows interactive de test. Depuis le répertoire de travail affiché par le script, lancer le test officiel avec son serveur local simulé.
+Pour préparer un MSI local, utiliser `python integrations/tailremote/windows.py --weremote --build-number N`, puis le même nombre pour `installer.ps1 -Build N`. Remplacer `N` par un entier entre 1 et 65 535. GitHub Actions utilise automatiquement son numéro d’exécution. L’EXE et le MSI portent la version WeRemote `X.Y.N`. Le champ `version` de `build.json` conserve le numéro complet de TailRemote pour le suivi du moteur.
+
+Le test WeRemote `tests/windows/dialog.py` vérifie le texte du pied de fenêtre via UI Automation. Pour contrôler le panneau **officiel**, utiliser une session Windows interactive de test. Depuis le répertoire de travail affiché par le script, lancer le test officiel avec son serveur local simulé.
 
 ```powershell
 pwsh -NoProfile -File .\src\tests\gui\windows_ui_smoke.ps1 -ExePath .\cache\build-x64\Release\TailRemote.exe

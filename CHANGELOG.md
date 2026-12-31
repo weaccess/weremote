@@ -2,6 +2,12 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.6.63
+
+- La fenêtre Windows affiche en permanence **v2.6.63** en bas à gauche. Ce numéro correspond à celui du client WeRemote dans la console, du MSI et des propriétés de l’EXE.
+- Le client ne recherche plus les mises à jour de TailRemote. La flèche bleue disparaît. La console continue de distribuer les versions WeRemote dans **Déploiement → Windows**.
+- Le moteur reste TailRemote 2.6.1 avec TailVision. Aucune nouvelle inscription du poste n’est nécessaire.
+
 ## windows-v2.6.57
 
 - Passage à [TailRemote 2.6.1](https://github.com/LewisOrton/tailremote/releases/tag/v2.6.1). La capture gère la rotation des écrans DXGI et dispose d’une solution de repli avec Windows Graphics Capture sous Windows 10.
