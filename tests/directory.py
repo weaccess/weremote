@@ -2327,7 +2327,7 @@ def check(folder, compose, env, offline):
                         assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
                         page.evaluate("navigator.clipboard.writeText('Coller café')")
                         page.keyboard.press('Control+v')
-                        page.wait_for_function("keyEvents.some(([action,key])=>action===6 && key==='KeyV')")
+                        page.wait_for_function("() => keyEvents.some(([action,key])=>action===6 && key==='KeyV')")
                         assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
                         assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
                         print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
