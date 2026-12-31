@@ -12,7 +12,7 @@ import (
 )
 
 func TestWindowsDistribution(t *testing.T) {
-	var build struct{ Revision, SHA256, InstallerSHA256 string }
+	var build windowsManifest
 	if err := json.Unmarshal(windowsBuild, &build); err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +35,13 @@ func TestWindowsDistribution(t *testing.T) {
 	if bytes.Contains(exe, wide("/v1/guest/")) || !bytes.Contains(exe, wide("X-WeRemote-Operator")) {
 		t.Fatal("unexpected Windows assistance build")
 	}
+	// A future upstream merge must not reconnect the client to the TailRemote
+	// updater, either directly or through a local host.
+	for _, path := range []string{"https://updates.tailremote.com/", "/api/update/check", "/api/update/install"} {
+		if bytes.Contains(exe, wide(path)) || bytes.Contains(exe, []byte(path)) {
+			t.Fatalf("Windows client contains an upstream update endpoint: %s", path)
+		}
+	}
 	for _, mode := range []string{"normal", "saver"} {
 		if !bytes.Contains(exe, []byte("wr:tailvision:"+mode)) {
 			t.Fatalf("Windows client missing TailVision mode %q", mode)
@@ -47,6 +54,13 @@ func TestWindowsDistribution(t *testing.T) {
 	defer binary.Close()
 	if binary.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
 		t.Fatal("Expected a Windows x64 client")
+	}
+	if build.PackageVersion == "" || binary.Section(".rsrc") == nil {
+		t.Fatal("missing Windows client version or resource table")
+	}
+	resources, err := binary.Section(".rsrc").Data()
+	if err != nil || !bytes.Contains(resources, wide(build.PackageVersion+"\x00")) {
+		t.Fatal("Windows file version does not match the WeRemote package")
 	}
 	msi, err := assets.ReadFile("web/WeRemote-x64.msi")
 	if err != nil {
