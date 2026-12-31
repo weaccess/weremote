@@ -236,7 +236,7 @@
             <circle cx="10.75" cy="4.5" r="1.5" />
             <circle cx="5.25" cy="11.5" r="1.5" />
           </svg>
-          <span class="btnLabel">Échelle</span>
+          <span class="btnLabel">Affichage</span>
         </button>
         <button id="sound" aria-pressed="false" disabled>
           <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -268,7 +268,7 @@
       </nav>
     <button id="revealBar" hidden aria-label="Afficher les commandes" title="Afficher les commandes"></button>
     <div class="flyout" id="displays" role="dialog" aria-label="Écrans disponibles" hidden></div>
-    <div class="flyout" id="scalePanel" role="dialog" aria-label="Échelle" hidden>
+    <div class="flyout" id="scalePanel" role="dialog" aria-label="Affichage" hidden>
      <label>Échelle
       <select id="scale">
        <option value="auto">Auto · 100 % si possible</option>
@@ -279,6 +279,13 @@
        <option value="200">200 %</option>
       </select>
      </label>
+     <label id="tailVisionRow" hidden>TailVision
+      <select id="tailVision" disabled>
+       <option value="normal">Standard</option>
+       <option value="saver">Économie de données</option>
+      </select>
+     </label>
+     <p id="tailVisionHint" hidden>Débit vidéo limité à 3 Mbit/s maximum pour cette session.</p>
      <span id="streamInfo"></span>
     </div>
     <div class="flyout" id="clipboard" role="dialog" aria-label="Presse-papiers texte" hidden>

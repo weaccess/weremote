@@ -17,7 +17,7 @@ $(SRC)/.ready: integrations/tailremote/revision
 	git -C $(BUILD)/mirror fetch -q --depth=1 "$$TAILREMOTE_REPO" $(REV); \
 	test "$$(git -C $(BUILD)/mirror rev-parse FETCH_HEAD)" = "$(REV)"; \
 	mkdir -p $(SRC); \
-	git -C $(BUILD)/mirror archive -o ../source.tar $(REV) tailrtc web/codec.js LICENSE; \
+	git -C $(BUILD)/mirror archive -o ../source.tar $(REV) tailrtc tailvision web/codec.js LICENSE; \
 	tar -xf $(BUILD)/source.tar -C $(SRC); touch $@
 
 native: $(SRC)/.ready $(BUILD)/pattern/.ready
@@ -49,6 +49,9 @@ e2e: build
 
 check: test e2e
 	ctest --test-dir $(RTC) --output-on-failure
+	cmake -S $(SRC)/tailvision -B $(BUILD)/tailvision-$(REV) -DTAILVISION_BUILD_TESTS=ON
+	cmake --build $(BUILD)/tailvision-$(REV) --parallel 4
+	ctest --test-dir $(BUILD)/tailvision-$(REV) --output-on-failure --no-tests=error
 
 # Compare with the official branch, without modifying the mirror or the release pin.
 UPSTREAM := https://github.com/LewisOrton/tailremote.git

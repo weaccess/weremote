@@ -1,8 +1,9 @@
-"""Build the unmodified Windows host at the WeRemote TailRemote revision."""
+"""Build either the pinned upstream host or the versioned WeRemote client."""
 
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -39,6 +40,14 @@ def checkout(src, repo, pin, bundle=None):
     version = release[1]
     print(f"TailRemote {version} ({sha})", flush=True)
     return sha, version
+
+
+def client_version(upstream, number):
+    # Match the MSI build field. The upstream tag remains in build.json for
+    # release tracking, even when several WeRemote builds use the same tag.
+    if not 1 <= number <= 65535:
+        raise ValueError("Invalid Windows build number")
+    return upstream.rsplit(".", 1)[0] + "." + str(number)
 
 
 def build(root, src, version):
@@ -80,10 +89,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-only", action="store_true", help="check the pin on any OS")
     parser.add_argument("--weremote", action="store_true", help="build the WeAccess branch at its separate pin")
+    parser.add_argument("--build-number", type=int, help="WeRemote MSI build number (defaults to GITHUB_RUN_NUMBER)")
     parser.add_argument("--bundle", type=Path, help="local WeRemote trial merge from release tracking")
     args = parser.parse_args()
     if args.bundle and not args.weremote:
         parser.error("--bundle requires --weremote")
+    if args.build_number is not None and not args.weremote:
+        parser.error("--build-number requires --weremote")
     if sys.platform != "win32" and not args.source_only:
         parser.error("Windows x64 with Visual Studio Build Tools required")
     base = HERE.parents[1] / ".build"
@@ -95,7 +107,14 @@ def main():
     repo = "https://github.com/weaccess/tailremote.git" if args.weremote else REPO
     sha, version = checkout(src, repo, "windows-revision" if args.weremote else "revision", args.bundle)
     if not args.source_only:
-        verify(build(root, src, version), sha, version, repo)
+        file_version = version
+        if args.weremote:
+            number = args.build_number
+            if number is None and "GITHUB_RUN_NUMBER" in os.environ:
+                number = int(os.environ["GITHUB_RUN_NUMBER"])
+            if number is not None:
+                file_version = client_version(version, number)
+        verify(build(root, src, file_version), sha, version, repo)
 
 
 if __name__ == "__main__":
