@@ -6,7 +6,7 @@
 
 **Pour conserver l’inscription lors des futures mises à jour**, suivre la [procédure de diffusion signée](#signer-la-version-de-diffusion) avant de redémarrer la console. Dans le cloud comme sur site, [activer la récupération automatique des APK signés](signature-android.md#récupération-automatique-sur-le-vps). Sans cette option ni APK manuel, les commandes ci-dessous déploient le pilote par défaut.
 
-La version 0.10.0 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
+La version 0.10.1 requiert la [console HTTPS sur le port partagé](port-partage.md). Vérifier la sauvegarde PostgreSQL et attendre la fin des interventions. Sur le VPS WeAccess déjà configuré, exécuter les commandes suivantes.
 
 ```sh
 cd /srv/weremote
@@ -16,7 +16,9 @@ git pull --ff-only
 ./directory.sh sync-status
 ```
 
-**Mettre à jour le contrôleur et le synchroniseur avant le téléphone.** L’APK universel 0.10.0 intègre WebRTC et dépasse l’ancienne limite de 16 Mo. La commande de démarrage reconstruit les services activés. Vérifier la version dans **Déploiement → Android** et installer la mise à jour par-dessus la version signée précédente. Une ancienne application peut continuer à partager son écran sans gestes. Un ancien serveur ne propose pas l’audio.
+**Mettre à jour le contrôleur et le synchroniseur avant le téléphone.** L’APK universel 0.10.1 intègre WebRTC et dépasse l’ancienne limite de 16 Mo. La commande de démarrage reconstruit les services activés. Vérifier la version dans **Déploiement → Android** et installer la mise à jour par-dessus la version signée précédente. Une ancienne application peut continuer à partager son écran sans gestes. Un ancien serveur ne propose pas l’audio.
+
+Depuis la version **0.10.1**, un téléphone inscrit communique sa version à l’annuaire à l’inscription puis à chaque signal de présence. La colonne **Version** affiche « Inconnue » pour les anciens APK. Une mise à jour de la version signée suffit pour renseigner cette colonne au prochain contact.
 
 Le téléphone utilise HTTPS et WSS pour l’image. Pour la voix, les deux appareils doivent aussi pouvoir atteindre le relais TURN/TLS sur le même port TCP (443 par défaut). En mode réseau restreint, le relais exige une adresse autorisée des deux côtés. Le partage d’écran reste possible si le téléphone ne peut pas accéder au relais.
 
@@ -47,7 +49,7 @@ Le bouton **Télécharger l’APK** conserve le téléchargement sur l’ordinat
 
 ### Recevoir les demandes en arrière-plan
 
-Sur le cloud WeRemote, la version 0.10.0 propose les [alertes Firebase](firebase.md) en complément de la présence HTTPS. Elles sont facultatives et désactivées par défaut. La disponibilité reste déterminée par les échanges avec l’annuaire. Sur site et sans les services Google Play, la réception HTTPS fonctionne comme avant.
+Sur le cloud WeRemote, la version 0.10.1 propose les [alertes Firebase](firebase.md) en complément de la présence HTTPS. Elles sont facultatives et désactivées par défaut. La disponibilité reste déterminée par les échanges avec l’annuaire. Sur site et sans les services Google Play, la réception HTTPS fonctionne comme avant.
 
 Le téléphone inscrit propose cette option au premier contact avec l’annuaire. Elle reste ensuite disponible avec **Activer les demandes en arrière-plan**. Une notification **WeRemote · Disponible** indique que le service écoute. Le client peut réduire la fenêtre ou la balayer depuis les applications récentes. Chaque demande déclenche une notification avec **Examiner** et **Refuser**. **Examiner** ouvre la vérification de l’interlocuteur. Aucun partage d’écran ne commence avant l’accord du client et la confirmation Android.
 
@@ -155,7 +157,7 @@ Pour les téléphones des clients, privilégier un test contrôlé auprès d’u
 
 ## Signer la version de diffusion
 
-**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.10.0 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
+**L’inscription survit aux mises à jour de la version de diffusion.** Android conserve les données et la clé privée du téléphone quand le paquet `pro.weaccess.assist` garde sa signature. L’APK pilote 0.10.1 (`pro.weaccess.assist.pilot`) a été signé par une clé de test temporaire. Son passage à la version de diffusion demande une dernière inscription. Attendre d’avoir publié et vérifié la version de diffusion avant de retirer le pilote.
 
 ### Préparer le poste de signature
 
@@ -178,7 +180,7 @@ git pull --ff-only
 git rev-parse HEAD
 ```
 
-**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.10.0](https://github.com/weaccess/weremote/actions/runs/52194209878).
+**2. Sur le poste de signature**, à la racine du dépôt, exécuter `git pull --ff-only` et vérifier que `git rev-parse HEAD` donne la même révision. Contrôler les empreintes des archives avec les résultats de la CI. L’[archive de diffusion](../android/distribution/unsigned.json) contient l’APK non signé de la [compilation 0.10.1](https://github.com/weaccess/weremote/actions/runs/52987365437).
 
 Si l’organisation n’a **jamais** signé la version de diffusion, initialiser la clé une seule fois. Saisir le mot de passe aux invites.
 
@@ -222,7 +224,7 @@ Pour chaque nouvelle livraison, augmenter `versionCode` et modifier `versionName
 - Les interventions Windows et Android partagent les mêmes [plafonds de sessions](licences.md). Une session Android dure au maximum 20 minutes. Rotation, écran éteint, verrouillage, retrait de la projection, perte du canal ou fermeture du lecteur dans la console entraînent un arrêt. Refaire une demande depuis la fiche.
 - Le navigateur doit prendre en charge H.264 via WebCodecs. Un réseau lent peut retarder le flux WSS sur TCP. La voix utilise un transport indépendant.
 - L’APK est en français. La console suit la langue du navigateur en français ou en anglais.
-- Le [test de mise à jour](https://github.com/weaccess/weremote/actions/runs/52194209878) sur **émulateurs Android 8 et 15** installe deux versions de test successives par `adb install -r` et vérifie l’inscription simulée, le serveur personnalisé, la préférence de disponibilité, le certificat et une signature avec la clé du téléphone après la mise à jour. La CI vérifie aussi le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité.
+- Le [test de mise à jour](https://github.com/weaccess/weremote/actions/runs/52987365437) sur **émulateurs Android 8 et 15** installe deux versions de test successives par `adb install -r` et vérifie l’inscription simulée, le serveur personnalisé, la préférence de disponibilité, le certificat et une signature avec la clé du téléphone après la mise à jour. La CI vérifie aussi le refus puis l’autorisation de la caméra, l’ouverture du scanner, le décodage d’un QR généré, la persistance de la clé avec authentification TLS mutuelle et la production d’une image clé H.264. Un test local avec transport simulé vérifie la réception après fermeture de la fenêtre, la protection des formulaires et l’arrêt de la disponibilité.
 - Les tests vérifient la présence d’un conseil de batterie, l’ouverture locale des réglages et l’absence de demande d’exemption. Ils chargent aussi la bibliothèque WebRTC sans autoriser le micro.
 - Le scénario de redémarrage vérifie le choix explicite, son effacement depuis la notification et la reprise sur un émulateur éteint puis rallumé, avec inscription simulée. Il contrôle que seul le service de disponibilité revient au premier plan, sans fenêtre ni capture.
 - **Sur téléphones physiques**, tester le pilote puis la version signée sur Android 8 et une version récente, en Wi-Fi et sur réseau mobile. Vérifier la caméra, la saisie manuelle, le refus, la reprise après réouverture, la voix dans les deux sens, le casque, le haut-parleur, la sourdine, la notification d’arrêt, la révocation en cours de session, les pertes réseau, les écrans protégés et le repli vidéo. Vérifier aussi une mise à jour signée sur un appareil déjà inscrit et la réception après un premier déverrouillage, avec puis sans reprise activée.

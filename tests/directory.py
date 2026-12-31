@@ -419,7 +419,7 @@ def check_android(page, public, tls, call, a):
         page.click('#apk')
     assert downloaded.value.suggested_filename=='WeRemote-Assistance.apk'
     assert hashlib.sha256(downloaded.value.path().read_bytes()).hexdigest()==page.text_content('#apkDigest')
-    assert page.text_content('#apkVersion')=='0.10.0'
+    assert page.text_content('#apkVersion')=='0.10.1'
     page.click('#androidPanel summary')
     video=subprocess.check_output(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:size=208x304:rate=30',
             '-frames:v','2','-c:v','libx264','-threads','1','-preset','ultrafast','-tune','zerolatency',
@@ -724,10 +724,12 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
     assert preview['operator'] and preview['expires'].endswith('Z')
     print('PASS: Android organization, comparison reference, legacy QR and directory preview')
     assert not call('GET','/api/devices',admin)[1]['devices']
-    assert call('POST','/v1/android/enroll',key,5,b'Android-Pixel')[0]==200
+    pilot={'X-WeRemote-Version':'0.9.1','X-WeRemote-Version-Code':'16','X-WeRemote-Package':'pro.weaccess.assist.pilot'}
+    assert call('POST','/v1/android/enroll',key,5,b'Android-Pixel',pilot)[0]==200
     assert call('POST','/v1/android/enroll',key,6,b'Android-replay')[0]==403
     assert call('POST','/v1/presence',client=5)[0]==403
     record=call('GET','/api/devices',admin)[1]['devices'][0]
+    assert record['clientVersion']=='0.9.1' and record['updateStatus']=='available'
     assert record['state']=='offline' and record['android'] and record['alias']=='Téléphone test'
     assert record['site']=='Lille' and record['group']=='Support'
     assert 'expires' not in record and 'inactiveDays' not in record
@@ -761,15 +763,18 @@ def check_registered_phone(browser,origin,public,clients,call,admin,other,sql):
         private=ec.generate_private_key(ec.SECP256R1())
         return private,private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
     private,pub=new_offer()
+    latest=offline['android']
+    pilot.update({'X-WeRemote-Version':latest['version'],'X-WeRemote-Version-Code':str(latest['versionCode'])})
     def ready():
-        return call('POST','/v1/android/ready',client=5,body=pub)
+        return call('POST','/v1/android/ready',client=5,body=pub,extra=pilot)
     assert call('POST','/v1/android/ready',client=6,body=pub)[0]==410
     assert call('POST','/v1/android/ready',client=5,body=b'invalid')[0]==400
     def idle_ready():
-        return call('POST','/v1/android/ready',client=5,body=pub,extra={'Prefer':'wait=5'})
+        return call('POST','/v1/android/ready',client=5,body=pub,extra={**pilot,'Prefer':'wait=5'})
     started=time.monotonic()
     assert idle_ready()[0]==200 and time.monotonic()-started>=4.9
     current=call('GET','/api/devices',admin)[1]['devices'][0]
+    assert current['clientVersion']==latest['version'] and current['updateStatus']=='current'
     assert current['state']=='online' and 'inactiveDays' not in current
     assert call('POST','/api/devices/'+device+'/requests',admin)[0]==409
     page.wait_for_selector('#phoneComplete:visible')
@@ -1545,7 +1550,9 @@ def check(folder, compose, env, offline):
     assert alpha[0]['clientRevision']==''
     for revision in ['a'*40, 'b'*41, '<unknown>']:
         assert call('POST','/v1/presence',client=winner,extra={'X-WeRemote-Revision':revision})[0]==204
-        assert devices(a)[0]['clientRevision']==(revision if len(revision)==40 else '')
+        reported=devices(a)[0]
+        assert reported['clientRevision']==(revision if len(revision)==40 else '')
+        assert 'clientVersion' not in reported and 'updateStatus' not in reported
     assert devices(b)[0]['clientRevision']==''
     print('PASS: atomic assignment and client metadata, invalid and legacy payloads')
     assert alpha[0]['state'] == 'online' and bravo[0]['state'] == 'offline'
@@ -2052,6 +2059,29 @@ def check(folder, compose, env, offline):
         page.keyboard.press('Escape')
         print('PASS: themes, favorites, editing, search, history, deployment and authenticated Windows downloads')
         assert 'Même révision' in page.inner_text('#panel') and revision[:8] in page.inner_text('#panel')
+        assert page.inner_text('#fleet .versionCell strong')==package['packageVersion']
+        assert page.inner_text('#fleet .versionCell small')=='À jour'
+        old={**opted,'X-WeRemote-Revision':'4f8c2f69c5d749c66b614148efd5c0ba7e67f198'}
+        assert heartbeat(winner,old)[0]==204
+        page.wait_for_selector('#fleet .versionCell .available:has-text("À mettre à jour")')
+        assert page.inner_text('#fleet .versionCell strong')=='2.6.57'
+        assert package['packageVersion'] in page.inner_text('#panel')
+        page.fill('#search','2.6.57')
+        assert page.locator('#fleet tbody tr').count()==1
+        page.fill('#search','')
+        page.select_option('#language','en')
+        assert page.inner_text('#fleet .versionCell small')=='Update available'
+        page.select_option('#language','fr')
+        page.click('#filters')
+        page.select_option('#updateFilter','available')
+        page.click('#filterDialog .primary')
+        assert page.locator('#fleet tbody tr').count()==1
+        assert heartbeat(winner,opted)[0]==204
+        page.wait_for_selector('#empty:visible')
+        page.click('#filters')
+        page.click('#resetFilters')
+        page.wait_for_selector('#fleet .versionCell .current')
+        print('PASS: Windows package versions, update filter, search and live bilingual status')
         page.click('#filters')
         page.select_option('#clientFilter','different')
         page.click('#filterDialog .primary')

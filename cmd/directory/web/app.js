@@ -393,6 +393,9 @@ async function refresh() {
     }
   }
   for (const d of devices) {
+    if (d.updateStatus==='available' || d.updateStatus==='newer') {
+      d.targetVersion=d.android?data.android?.version:data.windows.packageVersion;
+    }
     d.clientStatus = d.android?'android':!d.clientRevision ? 'unknown' : d.clientRevision===data.windows.revision ? 'same' : 'different';
   }
   $('clientVersion').textContent='WeRemote '+data.windows.packageVersion+' · TailRemote '+data.windows.version+' · '+data.windows.revision.slice(0,8);

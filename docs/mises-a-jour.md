@@ -61,7 +61,15 @@ Si une publication manque, si GitHub est indisponible ou si un contrôle échoue
 
 Dans **Déploiement → Windows**, relever le numéro du paquet WeRemote, la version de TailRemote et les huit premiers caractères de la révision. Deux versions de WeRemote peuvent avoir la même version de TailRemote.
 
-Dans l’annuaire, ouvrir **Filtres → Client Windows** ou consulter la fiche du poste. La comparaison porte sur la révision complète du dernier client qui a contacté le contrôleur.
+Depuis la version 2.6.63, le client Windows affiche en bas à gauche son numéro WeRemote, également présent dans les propriétés du fichier et dans le MSI. Ce numéro identifie la version en cours d’exécution. La console affiche la version disponible au téléchargement. Le client ne consulte plus le service de mise à jour TailRemote. Le suivi du projet sur GitHub et la synchronisation du serveur WeRemote restent indépendants.
+
+La colonne **Version** indique la dernière version connue, même hors ligne. **Filtres → Mises à jour → À mettre à jour** regroupe les postes Windows et Android pour lesquels la console propose une version plus récente. La recherche accepte un numéro de version. La fiche du poste indique la version disponible en cas d’écart. Aucune mise à jour ne démarre depuis cette colonne.
+
+- **Windows** — L’annuaire associe la révision Git complète aux numéros des paquets publiés. Il conserve cette correspondance en base lors de chaque synchronisation validée. Une révision manquante, inconnue ou commune à plusieurs versions donne « Inconnue ».
+- **Android** — À partir de l’APK 0.10.1, l’annuaire compare les codes de version Android au sein du même paquet. Une version pilote et une version de diffusion ont des identifiants distincts. Dans ce cas, seul le numéro est affiché.
+- **Plus récente** signifie que le poste possède une version plus récente que le téléchargement proposé par cette console. Conserver la version du poste. Les fiches révoquées ou expirées ne font l’objet d’aucune recommandation.
+
+Pour le diagnostic Windows, ouvrir **Filtres → Client Windows** ou consulter la fiche du poste. La comparaison porte sur la révision complète du dernier client qui a contacté le contrôleur.
 
 | État | Interprétation |
 | --- | --- |
@@ -86,7 +94,7 @@ Pour une diffusion publique, demander un certificat **Code Signing** au nom lég
 
 Sur un poste de signature Windows isolé, installer les outils de signature du SDK Windows, WiX 4.0.6 et le logiciel du fournisseur. Conserver la clé privée dans le token ou le service de signature. Le VPS et le dépôt ne doivent recevoir ni la clé ni son code PIN. Si le service fournit uniquement une intégration de signature distante avec une DLL dédiée, utiliser sa procédure dans la fonction `Set-ReleaseSignature` à la place du sélecteur d’empreinte.
 
-Ouvrir PowerShell à la racine d’une copie vérifiée de WeRemote. Partir de l’EXE portable du même commit et contrôler son empreinte avant de le signer.
+Ouvrir PowerShell à la racine d’une copie vérifiée de WeRemote. Utiliser une nouvelle compilation dont le numéro n’a jamais été distribué. Importer l’artefact vérifié avec `package_console.py` dans cette copie de travail avant la signature. Le numéro du MSI doit correspondre à celui déjà intégré dans l’EXE.
 
 ```powershell
 Get-Command signtool.exe, wix.exe
@@ -95,9 +103,9 @@ Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
     Format-Table Subject, Thumbprint, NotAfter
 
 $empreinteCertificat = (Read-Host 'Empreinte du certificat choisi').Replace(' ', '')
-$numeroPublication = [int](Read-Host 'Nouveau numéro de build MSI, supérieur au dernier distribué')
 $web = '.\cmd\directory\web'
 $manifest = Get-Content "$web\windows.json" -Raw | ConvertFrom-Json
+$numeroPublication = ([version]$manifest.packageVersion).Build
 if ((Get-FileHash "$web\WeRemote.exe" -Algorithm SHA256).Hash -ne $manifest.sha256) {
     throw 'Empreinte du client incorrecte'
 }

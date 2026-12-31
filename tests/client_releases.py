@@ -11,9 +11,19 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "infrastructure"))
 import release_notes as notes
 import windows_release as windows
+sys.path.insert(0, str(notes.ROOT / "integrations" / "tailremote"))
+import windows as native
 
 
 class Releases(unittest.TestCase):
+    def test_windows_version(self):
+        self.assertEqual(native.client_version("2.6.1", 62), "2.6.62")
+        self.assertEqual(native.client_version("2.6.1", 63), "2.6.63")
+        self.assertEqual(native.client_version("3.10.5", 65535), "3.10.65535")
+        for invalid in (-1, 0, 65536):
+            with self.assertRaises(ValueError):
+                native.client_version("2.6.1", invalid)
+
     def test_curated(self):
         android = notes.notes("android-v0.9.0", "100")
         self.assertIn("Firebase", android)

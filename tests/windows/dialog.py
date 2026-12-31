@@ -101,6 +101,9 @@ def dialog(register):
         wait(lambda: visible(control) and user.IsWindowEnabled(item(control)), f"button {control}")
         user.SendMessageW(item(control), 0xF5, 0, 0)  # BM_CLICK
 
+    def checked(control):
+        return user.SendMessageW(item(control), 0xF0, 0, 0) == 1  # BM_GETCHECK
+
     def fill(control, value):
         buf = c.create_unicode_buffer(value)
         assert user.SendMessageW(item(control), 0x0C, 0, c.addressof(buf))  # WM_SETTEXT
@@ -145,7 +148,7 @@ def dialog(register):
                 wait(lambda: not confirmation(), 'reset decision')
             wait(lambda: visible(6102) and visible(6103), 'new invitation')
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\WeRemote\TailRemote") as profile:
-                for name in ('Identity', 'Grant', 'AvailableGrant'):
+                for name in ('Identity', 'Grant', 'AvailableGrant', 'PasswordSharing'):
                     try:
                         winreg.QueryValueEx(profile, name)
                         raise AssertionError('stale enrollment after reset')
@@ -217,10 +220,23 @@ def dialog(register):
             wait(lambda: visible(6126), 'password configured')
             activate(35)
             wait(lambda: visible(6113) and status().startswith('En ligne'), 'password availability')
+            assert all(visible(i) and not checked(i) for i in (6131, 6132))
+            click(6131)
+            assert checked(6131) and not checked(6132)
+            click(6132)
+            click(6131)
+            assert not checked(6131) and checked(6132)
+            click(6131)
+            assert checked(6131) and checked(6132)
             check_directory_only()
         else:
             assert not visible(6102)
-            wait(lambda: visible(6113), 'automatic availability after restart')
+            wait(Path(sys.argv[3] + '.automatic').exists, 'automatic password session after restart')
+            assert all(not visible(i) for i in (6131, 6132))
+            assert all(visible(i) and checked(i) and not user.IsWindowEnabled(item(i)) for i in (6119, 6120))
+            click(6108)
+            wait(lambda: visible(6113) and visible(6131), 'automatic availability after withdrawal')
+            assert checked(6131) and checked(6132)
             marker = Path(sys.argv[3] + '.poll')
             wait(marker.exists, 'delayed background renewal')
             try:
@@ -235,6 +251,12 @@ def dialog(register):
             assert not visible(6107) and not visible(6129), 'late request survived stop'
             click(6126)
             wait(lambda: not visible(6126), 'password removed')
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\WeRemote\TailRemote") as profile:
+                try:
+                    winreg.QueryValueEx(profile, 'PasswordSharing')
+                    raise AssertionError('stale sharing permissions after password removal')
+                except FileNotFoundError:
+                    pass
             activate(35)
             wait(lambda: visible(6113) and status().startswith('En ligne'), 'available')
             user.SendMessageW(root, 0x10, 0, 0)  # close to tray

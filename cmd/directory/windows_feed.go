@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -148,13 +149,33 @@ func (f *windowsFeed) reload(folder string) error {
 	return nil
 }
 
+// Keep the mapping after sync replaces a download, even across restarts.
+// Only record verified packages, never a version asserted by a device.
+// Different builds of the same source revision are indistinguishable.
+func (d directory) recordWindows(m windowsManifest) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, err := d.db.ExecContext(ctx, `INSERT INTO windows_releases(revision,package_version) VALUES ($1,$2)
+		ON CONFLICT (revision) DO UPDATE SET package_version=''
+		WHERE windows_releases.package_version<>excluded.package_version AND windows_releases.package_version<>''`, m.Revision, m.PackageVersion)
+	return err
+}
+
 func (d *directory) configureWindowsFeed(folder string) {
 	f := &windowsFeed{}
 	d.windows = f
 	// An unavailable GitHub or cache must never prevent console startup.
+	var recorded *windowsPair
 	reload := func() {
 		if err := f.reload(folder); err != nil {
 			log.Printf("Windows, conservation de la dernière version validée (%T)", err)
+		}
+		if current := f.current.Load(); current != nil && current != recorded {
+			if err := d.recordWindows(current.Manifest); err != nil {
+				log.Printf("catalogue Windows indisponible (%T)", err)
+				return
+			}
+			recorded = current
 		}
 	}
 	reload()
@@ -165,13 +186,13 @@ func (d *directory) configureWindowsFeed(folder string) {
 	}()
 }
 
-func (d directory) windowsMetadata() any {
+func (d directory) windowsMetadata() windowsManifest {
 	if d.windows != nil {
 		if p := d.windows.current.Load(); p != nil {
 			return p.Manifest
 		}
 	}
-	return windowsBuild
+	return embeddedWindows()
 }
 
 func (d directory) windowsPackage(name string) func(http.ResponseWriter, *http.Request, string) {

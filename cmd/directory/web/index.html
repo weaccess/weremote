@@ -444,7 +444,7 @@
 
  <div id="fleet" class="table">
   <table aria-label="Parc informatique">
-   <thead><tr class="row labels"><th></th><th><button id="sort">Poste <span data-i="switch"></span></button></th><th>Site et groupe</th><th>État</th><th class="last">Dernière présence</th><th class="act">Action</th></tr></thead>
+   <thead><tr class="row labels"><th></th><th><button id="sort">Poste <span data-i="switch"></span></button></th><th>Site et groupe</th><th>État</th><th>Version</th><th class="last">Dernière présence</th><th class="act">Action</th></tr></thead>
    <tbody></tbody>
   </table>
   <p id="empty" class="empty"></p>
@@ -518,6 +518,7 @@
  <form method="dialog" class="stack">
   <h2>Filtres du parc</h2>
   <label>Groupe<select id="group"></select></label>
+  <label>Mises à jour<select id="updateFilter"><option value="">Tous les postes</option><option value="available">À mettre à jour</option><option value="current">À jour</option><option value="newer">Version plus récente</option><option value="unknown">Version inconnue</option></select></label>
   <label>Client Windows<select id="clientFilter"><option value="">Toutes les versions</option><option value="same">Même révision</option><option value="different">Révision différente</option><option value="unknown">Révision inconnue</option></select></label>
   <label>Accès<select id="availability"><option value="">Tous les accès</option><option value="control">Prise en main disponible</option><option value="password">Mot de passe actif</option></select></label>
   <label class="absenceFilter"><input id="inactiveFilter" type="checkbox">Sans contact depuis plus de 90 jours</label>
