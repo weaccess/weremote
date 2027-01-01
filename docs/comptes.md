@@ -108,6 +108,8 @@ La base enregistre l’avis dans la même transaction que le compte. Si le relai
 
 Dans cette version, utiliser le site comme premier niveau, par exemple le nom du client, et le groupe comme second niveau. Un groupe vide autorise tous les groupes du site. La correspondance respecte les majuscules. Déplacer ou renommer un site ou groupe modifie le périmètre des techniciens, y compris l’historique des postes affectés. Vérifier les droits après chaque changement de classement.
 
+Les mêmes droits s’appliquent au [déverrouillage Windows](windows-service.md). Un technicien ne peut pas accéder à un poste sans site. Si un changement de site ou de groupe lui retire l’accès au PC, le contrôleur annule sa demande ou interrompt sa prise en main. Remettre le PC dans son périmètre ne relance pas l’intervention.
+
 La session Web dure au maximum quatre heures. La déconnexion, l’expiration et la révocation interrompent les prises en main correspondantes. Les autorisations sur le poste restent nécessaires.
 
 ## Clôture définitive d’une organisation

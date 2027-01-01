@@ -40,7 +40,7 @@ func (d directory) lockAvailability(w http.ResponseWriter, r *http.Request) {
  AND screen_locked AND password_ready AND control_capable AND ready_until>now()
  AND revoked IS NULL AND expires>now()
  RETURNING tenant,CASE WHEN lock_phase='screen' AND decision='approved' AND password_session
- AND decision_until>now() THEN request_id ELSE '' END`, parent, fp, logon).Scan(&org, &id)
+ AND decision_until>now() AND EXISTS (SELECT 1`+deviceSession+`) THEN request_id ELSE '' END`, parent, fp, logon).Scan(&org, &id)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(403)
 		return
