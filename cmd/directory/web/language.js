@@ -217,7 +217,6 @@ const en = {
   "Assistance Android avec gestes": "Android session with gestures",
   "Assistance Android terminée": "Android support session ended",
   "Déverrouillage · Reprise du bureau…": "Unlocking · Resuming desktop…",
-  "Accès réservé au propriétaire.": "Only the organization owner can unlock this PC.",
   "Déverrouillage activé": "Remote unlock enabled",
   "Déverrouillage indisponible sur ce poste.": "Remote unlock unavailable on this PC.",
   "Écran verrouillé": "Locked screen",

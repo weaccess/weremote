@@ -1426,7 +1426,7 @@ def check(folder, compose, env, offline):
     assert lockbeat(service)[0]==204
     locked,=devices(a)
     assert locked['id']==lock_path.split('/')[-1] and locked['lockedAccess'] and locked['password']
-    assert len(devices(teammate))==1 and not devices(teammate)[0].get('password') and devices(b)==[]
+    assert devices(teammate)==[locked] and devices(b)==[]
     for route in ['/requests','/control']:
         assert call('POST',lock_path+route,a)[0]==409
     def open_lock(operator, password=lock_pw):
@@ -1436,8 +1436,7 @@ def check(folder, compose, env, offline):
         sql("UPDATE console_sessions SET created=now()-interval '1 hour' WHERE token_hash=decode('%s','hex')" % session_hash)
         assert not call('GET','/api/devices',token)[1]['account']['recent']
     assert open_lock('')==401
-    for token in [teammate,b]:
-        assert open_lock(token)==409
+    assert open_lock(b)==409
     assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
     age_session(a)
     assert network_change(a,[current['ip']])[0]==403
@@ -1462,7 +1461,8 @@ def check(folder, compose, env, offline):
         assert devices(a)[0]['decision']=='expired'
         assert heartbeat(4,panel)[0]==204 and lockbeat(service)[0]==204
         sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
-        assert open_lock(a)==200
+        assert open_lock(teammate)==200
+        assert lockbeat(service)[1]['X-WeRemote-State']=='approved'
     sql("UPDATE devices SET lock_phase='switching',decision_until=now() WHERE tenant='alpha'")
     assert 'X-WeRemote-Request' not in heartbeat(4,{**panel,'X-WeRemote-Desktop':'open'})[1]
     assert devices(a)[0]['decision']=='expired'
@@ -1471,7 +1471,7 @@ def check(folder, compose, env, offline):
     assert lockbeat(service)[0]==403 and heartbeat(4,panel)[0]==403
     sql("DELETE FROM devices WHERE tenant='alpha'")
     sql("UPDATE console_sessions SET created=now() WHERE token_hash=decode('%s','hex')" % hashlib.sha256(a.encode()).hexdigest())
-    print('PASS: single enrollment, bound service, owner restriction, stale or mismatched handoff, revocation')
+    print('PASS: single enrollment, owner and admin unlock, stale or mismatched handoff, revocation')
     member=call('GET','/api/team',a)[1][0]
     assert auth('team/disable',b,id=member['id'])[0]==404
     assert auth('team/disable',a,id=member['id'])[0]==204
@@ -1595,9 +1595,27 @@ def check(folder, compose, env, offline):
     assert call('POST','/api/android-package/qr')[0]==401
     assert call('POST','/api/android-package/qr',a)[0]==404
     assert call('GET','/android/assist',tech)[0]==403
-    sql("UPDATE devices SET team='Other' WHERE tenant='alpha'")
-    assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
-    sql("UPDATE devices SET team='Compta' WHERE tenant='alpha'")
+    # A technician can unlock only within the assigned site and optional group.
+    status,headers=call('POST','/v1/password',client=winner,body=lock_pw)
+    assert status==204
+    panel,service=pair(winner,headers['X-WeRemote-Grant'])
+    lock_path=path
+    assert heartbeat(winner,panel)[0]==204 and lockbeat(service)[0]==204
+    assert devices(tech)[0]['password'] and open_lock(tech)==200
+    assert lockbeat(service)[1]['X-WeRemote-State']=='approved'
+    assert call('PATCH',path,a,body=change)[0]==204
+    assert devices(tech)[0]['decision']=='approved'
+    for site,group in [('Lyon','Other'),('Paris','Compta'),('','Compta')]:
+        moved=json.dumps({'details':{'site':site,'group':group}}).encode()
+        assert call('PATCH',path,a,body=moved)[0]==204
+        assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
+        assert open_lock(tech)==404
+    assert call('PATCH',path,a,body=change)[0]==204
+    assert devices(tech)[0]['decision']=='cancelled'
+    assert 'X-WeRemote-Request' not in lockbeat(service)[1]
+    assert call('POST','/v1/unavailable',client=winner)[0]==204
+    assert call('POST','/v1/password',client=winner)[0]==204
+    print('PASS: scoped technician unlock, no access across sites or groups, no revival on reassignment')
     tech_id=next(x['id'] for x in call('GET','/api/team',a)[1] if x['email']==address('alpha','tech'))
     assert auth('team/access',a,id=tech_id,role='technician',site='Marseille')[0]==204
     assert call('GET','/api/devices',tech)[0]==401
@@ -1733,7 +1751,9 @@ def check(folder, compose, env, offline):
     with sync_playwright() as pw:
         owner_backup=auth('backup',a)[1][0]
         other_admin=signup('alpha','backup',join_token(a,'alpha','backup'))
-        if os.getenv('WEREMOTE_CONTROL_TEST') in ('password','lock'):
+        if os.getenv('WEREMOTE_CONTROL_TEST')=='lock':
+            standby=signup('alpha','second',join_token(a,'alpha','second','technician','Lyon'))
+        elif os.getenv('WEREMOTE_CONTROL_TEST')=='password':
             standby=signup('alpha','second',join_token(a,'alpha','second'))
         launch={}
         if os.getenv('WEREMOTE_SHARED_TEST'):
@@ -2172,6 +2192,12 @@ def check(folder, compose, env, offline):
 
             switching=os.getenv('WEREMOTE_CONTROL_TEST')=='lock'
             fixed = switching or os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
+            operator=address('alpha')
+            if switching:
+                # Exercise the entire handoff with the site-wide technician.
+                a,standby=standby,a
+                operator=address('alpha','second')
+                page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
             if fixed:
                 age_session(a)
                 assert call('POST', '/v1/unavailable', client=winner)[0] == 204
@@ -2185,6 +2211,7 @@ def check(folder, compose, env, offline):
             page.reload()
             page.wait_for_selector('#directory:visible')
             if switching:
+                assert page.locator('body.technician').count()==1
                 page.click('.machine')
                 assert page.locator('.connect').count()==0
                 assert page.get_by_text('Identifiants Windows requis après connexion.',exact=True).is_visible()
@@ -2391,7 +2418,11 @@ def check(folder, compose, env, offline):
                             assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
                             assert page.inner_text('#requestTime')==''
                             print('PASS: live video frames and renewed lease beyond 60 seconds')
-                        if fixed:
+                        if switching:
+                            moved=json.dumps({'details':{'site':'Paris','group':'Compta','alias':'Accueil'}}).encode()
+                            assert call('PATCH',control.removesuffix('/control'),standby,body=moved)[0]==204
+                            assert devices(a)==[]
+                        elif fixed:
                             assert auth('logout',a)[0]==204
                             assert call('GET','/api/devices',a)[0]==401
                         else:
@@ -2403,6 +2434,7 @@ def check(folder, compose, env, offline):
                         assert page.evaluate('document.getElementById("tailVisionRow").hidden')
                         print('PASS: monitor controls, scale, fullscreen and cleanup')
                         print('PASS: native TailRTC video, pointer and key events,',
+                              'technician session stopped on site change' if switching else
                               'password session stopped on logout' if fixed else 'code session stopped in viewer')
             if switching:
                 display_stream(3)
@@ -2413,11 +2445,16 @@ def check(folder, compose, env, offline):
                 cap={**cap,'X-WeRemote-Desktop':'open'}
                 status,resumed=heartbeat(winner,cap)
                 assert status==204 and resumed['X-WeRemote-Request']==rid and resumed['X-WeRemote-Grant']==new_grant
-                assert resumed['X-WeRemote-Operator']==address('alpha')
+                assert resumed['X-WeRemote-Operator']==operator
                 assert lockbeat(service)[0]==403
                 forbidden(3)
                 assert devices(a)[0]['lockPhase']=='desktop'
             display_stream(winner)
+            if switching:
+                restored=json.dumps({'details':{'site':'Lyon','group':'Compta','alias':'Accueil'}}).encode()
+                assert call('PATCH',control.removesuffix('/control'),standby,body=restored)[0]==204
+                assert devices(a)[0]['decision']=='cancelled'
+                assert auth('logout',a)[0]==204
             if fixed:
                 a=standby
                 page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
@@ -2505,7 +2542,7 @@ def check(folder, compose, env, offline):
     print('PASS: persisted terms and mandatory licensing after restart, unlicensed users keep console access')
     if os.getenv('WEREMOTE_CONTROL_TEST'):
         events=call('GET','/api/history',a)[1]
-        assert len(events)==1 and events[0]['operator']==address('alpha') and events[0]['ended'] and not events[0]['active']
+        assert len(events)==1 and events[0]['operator']==operator and events[0]['ended'] and not events[0]['active']
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204

@@ -63,7 +63,12 @@ func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant s
 			return
 		}
 	}
-	res, err := d.db.ExecContext(r.Context(), `UPDATE devices SET alias=coalesce($3,alias), site=coalesce($4,site),
+	tx, err := d.db.BeginTx(r.Context(), nil)
+	if internal(w, err) {
+		return
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(r.Context(), `UPDATE devices SET alias=coalesce($3,alias), site=coalesce($4,site),
         team=coalesce($5,team),favorite=coalesce($6,favorite) WHERE tenant=$1 AND id=$2 AND revoked IS NULL AND (NOT locked_access OR $7)`,
 		tenant, r.PathValue("id"), alias, site, group, patch.Favorite, current(r).Owner)
 	if internal(w, err) {
@@ -71,6 +76,19 @@ func (d directory) updateDevice(w http.ResponseWriter, r *http.Request, tenant s
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		w.WriteHeader(404)
+		return
+	}
+	// A move out of scope ends the request in the same commit, even if the
+	// device moves back before the next relay check or desktop handoff.
+	if patch.Details != nil {
+		_, err = tx.ExecContext(r.Context(), `UPDATE devices SET decision='cancelled',pin_hash=NULL
+          WHERE tenant=$1 AND id=$2 AND NOT android AND decision IN ('pending','confirming','approved')
+          AND NOT EXISTS (SELECT 1`+deviceSession+`)`, tenant, r.PathValue("id"))
+		if internal(w, err) {
+			return
+		}
+	}
+	if internal(w, tx.Commit()) {
 		return
 	}
 	w.WriteHeader(204)
