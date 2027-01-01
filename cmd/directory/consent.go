@@ -70,12 +70,13 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND NOT android AND revoked IS NULL AND expires>clock_timestamp()
  AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND NOT a.disabled AND a.tenant=devices.tenant
+ AND (NOT devices.screen_locked OR a.owner)
  AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))))
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
- AND NOT locked_access AND screen_locked=$10 AND (NOT screen_locked OR ($6<>'' AND $9 AND lock_until>clock_timestamp()))
+ AND NOT locked_access AND screen_locked=$9 AND (NOT screen_locked OR ($6<>'' AND lock_until>clock_timestamp()))
  AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, canOpenLock(r), r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
