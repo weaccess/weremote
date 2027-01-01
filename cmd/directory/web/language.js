@@ -220,7 +220,6 @@ const en = {
   "Accès réservé au propriétaire.": "Only the organization owner can unlock this PC.",
   "Déverrouillage activé": "Remote unlock enabled",
   "Déverrouillage indisponible sur ce poste.": "Remote unlock unavailable on this PC.",
-  "Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.": "Sign in again with a second factor. Access requires a sign-in within the last five minutes.",
   "Écran verrouillé": "Locked screen",
   "Identifiants Windows requis après connexion.": "Windows credentials required after connecting.",
   "Le service Windows permet le déverrouillage à distance. Cette option est désactivée par défaut.": "The Windows service supports remote unlock. This option is off by default.",

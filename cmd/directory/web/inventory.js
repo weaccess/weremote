@@ -196,8 +196,8 @@ export function inventory({api,refresh,format,back,connect,password,request,canc
       ${d.linked && !d.lockedAccess?'<div class="info">'+icon('shield')+t('Déverrouillage activé')+'</div>':''}
       ${primary?'<button class="btn primary wide connect" '+disabled+'>'+(d.password?t('Code unique'):t('Se connecter'))+' '+icon('up')+'</button>':''}
       ${primary?'<div class="info">'+icon('shield')+t('Accord local demandé')+'</div>':''}
-      ${d.lockedAccess?'<div class="info">'+icon('shield')+(!d.linked?t('Déverrouillage indisponible sur ce poste.'):!d.owner?t('Accès réservé au propriétaire.'):d.lockAllowed?t('Identifiants Windows requis après connexion.'):t('Reconnectez-vous avec un second facteur depuis moins de cinq minutes pour activer cet accès.'))+'</div>':''}
-      ${join && d.control && d.password && (!d.lockedAccess || d.lockAllowed)?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
+      ${d.lockedAccess?'<div class="info">'+icon('shield')+(!d.linked?t('Déverrouillage indisponible sur ce poste.'):!d.owner?t('Accès réservé au propriétaire.'):t('Identifiants Windows requis après connexion.'))+'</div>':''}
+      ${join && d.control && d.password && (!d.lockedAccess || (d.owner && d.linked))?'<button class="btn wide password" '+disabled+'>'+t('Mot de passe')+'</button>':''}
       ${canNotify(d)?'<button class="btn primary wide connect" '+disabled+'>'+icon('bell')+t('Notifier et demander une assistance')+'</button><div class="info">'+t('Le téléphone reste hors ligne tant qu’il ne répond pas à l’annuaire.')+'</div>':''}
       ${d.android && d.state==='offline' && !canNotify(d)?'<div class="info">'+t('Ouvrez WeRemote Assistance sur le téléphone pour le rendre disponible.')+'</div>':''}
       ${live(d)?'<button class="btn wide cancel">'+t('Arrêter la demande')+'</button>':''}

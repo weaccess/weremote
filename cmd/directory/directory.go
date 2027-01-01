@@ -427,8 +427,6 @@ func (d directory) legacyDevicePin(r *http.Request) bool {
 	return d.db.QueryRowContext(r.Context(), query, fp).Scan(&found) == nil && found
 }
 
-func canOpenLock(r *http.Request) bool { return current(r).Owner && current(r).Recent }
-
 func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-WeRemote-Access") != "" {
 		w.WriteHeader(403)

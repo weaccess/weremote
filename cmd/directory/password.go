@@ -79,7 +79,7 @@ func (d directory) checkPassword(w http.ResponseWriter, r *http.Request, tenant 
       WHERE tenant=$1 AND id=$2 AND NOT locked_access AND screen_locked=$4 AND (NOT screen_locked OR ($3 AND lock_until>now())) AND password_ready AND control_capable AND password_hash IS NOT NULL
       AND password_grant IS NOT NULL AND revoked IS NULL AND expires>now() AND ready_until>now()
       AND (password_next IS NULL OR password_next<=clock_timestamp())
-      RETURNING password_hash,password_grant`, tenant, r.PathValue("id"), canOpenLock(r), r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&hash, &grant)
+      RETURNING password_hash,password_grant`, tenant, r.PathValue("id"), current(r).Owner, r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&hash, &grant)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return ""

@@ -1429,17 +1429,26 @@ def check(folder, compose, env, offline):
     assert len(devices(teammate))==1 and not devices(teammate)[0].get('password') and devices(b)==[]
     for route in ['/requests','/control']:
         assert call('POST',lock_path+route,a)[0]==409
-    def open_lock(operator):
-        return call('POST',lock_path+'/password',operator,body=lock_pw,extra={'X-WeRemote-Desktop':'locked'})[0]
+    def open_lock(operator, password=lock_pw):
+        return call('POST',lock_path+'/password',operator,body=password,extra={'X-WeRemote-Desktop':'locked'})[0]
+    def age_session(token):
+        session_hash=hashlib.sha256(token.encode()).hexdigest()
+        sql("UPDATE console_sessions SET created=now()-interval '1 hour' WHERE token_hash=decode('%s','hex')" % session_hash)
+        assert not call('GET','/api/devices',token)[1]['account']['recent']
+    assert open_lock('')==401
     for token in [teammate,b]:
         assert open_lock(token)==409
     assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
-    sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    age_session(a)
     assert network_change(a,[current['ip']])[0]==403
     assert activate(a,issue('alpha'))==403
+    assert heartbeat(4,panel)[0]==204 and lockbeat(service)[0]==204
+    assert open_lock(a,lock_pw+b'wrong')==403
     assert open_lock(a)==409
-    sql("UPDATE console_sessions SET created=now() WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
     assert open_lock(a)==200
+    assert not call('GET',networks,a)[1]['recent']
+    print('PASS: an older owner session can unlock with the device password without refreshing administrative rights')
     status,headers=lockbeat(service)
     assert status==204 and headers['X-WeRemote-State']=='approved' and headers['X-WeRemote-Grant']==fingerprint(3)
     locked_panel = heartbeat(4,panel)[1]
@@ -1461,6 +1470,7 @@ def check(folder, compose, env, offline):
     assert call('POST',lock_path+'/revoke',a)[0]==404
     assert lockbeat(service)[0]==403 and heartbeat(4,panel)[0]==403
     sql("DELETE FROM devices WHERE tenant='alpha'")
+    sql("UPDATE console_sessions SET created=now() WHERE token_hash=decode('%s','hex')" % hashlib.sha256(a.encode()).hexdigest())
     print('PASS: single enrollment, bound service, owner restriction, stale or mismatched handoff, revocation')
     member=call('GET','/api/team',a)[1][0]
     assert auth('team/disable',b,id=member['id'])[0]==404
@@ -2163,6 +2173,7 @@ def check(folder, compose, env, offline):
             switching=os.getenv('WEREMOTE_CONTROL_TEST')=='lock'
             fixed = switching or os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
             if fixed:
+                age_session(a)
                 assert call('POST', '/v1/unavailable', client=winner)[0] == 204
                 new_grant = password_config(secret)[1]['X-WeRemote-Grant']
                 assert new_grant != grant
@@ -2176,6 +2187,7 @@ def check(folder, compose, env, offline):
             if switching:
                 page.click('.machine')
                 assert page.locator('.connect').count()==0
+                assert page.get_by_text('Identifiants Windows requis après connexion.',exact=True).is_visible()
                 page.wait_for_selector('.password')
             else:
                 page.wait_for_selector('.connect')
