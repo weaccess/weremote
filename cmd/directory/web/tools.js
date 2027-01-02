@@ -8,7 +8,7 @@ const video = $('screen'), audio = $('audio'), toolbar = $('toolbar');
 const desktop = createDesktopView($('stage'),video,$('desktopExtent'),()=>window.devicePixelRatio || 1);
 const flyouts = ['displays','scalePanel','clipboard'];
 
-export function attachTools(channel, signal, status, quality) {
+export function attachTools(channel, signal, status, request) {
   let displays = [], current, hideTimer, clipTimer, waiting = '', pinned = false;
   const on = (el,event,handler) => el.addEventListener(event,handler,{signal});
   const send = msg => {
@@ -36,13 +36,50 @@ export function attachTools(channel, signal, status, quality) {
   }
   function toggle(id) { show($(id).hidden?id:null); }
   const panel=$('viewer');
+  const quality=$('quality'), qualityStatus=$('qualityStatus');
+  let liveQuality=false, pendingQuality, qualityTimer, legacyTimer;
+  quality.value=request.quality;
+  quality.disabled=true;
+  qualityStatus.textContent='';
   function resolutionHint() {
     // Ignore small differences from codec alignment. A display switch can
     // update the monitor list and the video dimensions in either order.
     const reduced=current && video.videoWidth && video.videoHeight &&
       (video.videoWidth<current.width*0.98 || video.videoHeight<current.height*0.98);
-    $('resolutionHint').hidden=!reduced || quality==='native' || ['auto','fit'].includes($('scale').value);
+    $('resolutionHint').hidden=!liveQuality || !reduced || request.quality==='native' || ['auto','fit'].includes($('scale').value);
   }
+  // The host advertises the current preset on wr:list and acknowledges a
+  // change on the same ordered channel. Only carry confirmed choices across
+  // the lock-screen handoff. A stale monitor list cannot acknowledge a change.
+  function confirmQuality(value) {
+    if(!['auto','native','eco'].includes(value) || (pendingQuality && value!==pendingQuality)) return;
+    clearTimeout(legacyTimer);
+    clearTimeout(qualityTimer);
+    liveQuality=true;
+    pendingQuality=null;
+    request.quality=quality.value=value;
+    quality.disabled=false;
+    qualityStatus.textContent='';
+    resolutionHint();
+  }
+  function qualityFailed() {
+    clearTimeout(qualityTimer);
+    pendingQuality=null;
+    quality.value=request.quality;
+    quality.disabled=false;
+    qualityStatus.textContent=t('Le poste n’a pas confirmé le changement de qualité.');
+  }
+  on(quality,'change',()=>{
+    if(!liveQuality || pendingQuality || !['auto','native','eco'].includes(quality.value)) return;
+    pendingQuality=quality.value;
+    quality.disabled=true;
+    qualityStatus.textContent=t('Changement de qualité en cours…');
+    if(!send('quality:'+pendingQuality)) return qualityFailed();
+    qualityTimer=setTimeout(()=>{
+      qualityFailed();
+      send('list');
+    },5000);
+  });
   function sizeViewer() {
     if (!video.videoWidth || !video.videoHeight || document.fullscreenElement===panel) return;
     const cssWidth=video.videoWidth/(window.devicePixelRatio || 1);
@@ -216,6 +253,12 @@ export function attachTools(channel, signal, status, quality) {
     return true;
   }
   function requestInfo() {
+    // Older clients can still use the selection on the next connection.
+    legacyTimer=setTimeout(()=>{
+      if(liveQuality) return;
+      quality.disabled=false;
+      qualityStatus.textContent=t('Ce choix s’appliquera à la prochaine connexion. Mettez à jour le client Windows pour changer la qualité en direct.');
+    },2500);
     let tries=0;
     const poll=()=>{
       if (!send('list') || ++tries>=4) return;
@@ -227,6 +270,8 @@ export function attachTools(channel, signal, status, quality) {
   else on(channel,'open',requestInfo);
   on(channel,'message',async ({data})=>{
     if(typeof data!=='string' || !data.startsWith('wr:')) return;
+    if(data.startsWith('wr:quality:')) return confirmQuality(data.slice('wr:quality:'.length));
+    if(data==='wr:error:quality' && pendingQuality) return qualityFailed();
     if(data==='wr:shortcuts') {shortcuts=true;return;}
     if(data==='wr:tailvision:normal') return showMode('normal');
     if(data==='wr:tailvision:saver') return showMode('saver');
@@ -265,6 +310,11 @@ export function attachTools(channel, signal, status, quality) {
     }
   });
   signal.addEventListener('abort',()=>{
+    clearTimeout(qualityTimer);
+    clearTimeout(legacyTimer);
+    if(pendingQuality) quality.value=request.quality;
+    quality.disabled=true;
+    qualityStatus.textContent='';
     clearTimeout(hideTimer);
     clearTimeout(clipTimer);
     clearTimeout(pasteTimer);

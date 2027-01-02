@@ -35,6 +35,9 @@ $(BUILD)/pattern/.ready: Makefile
 	  -c:v libx265 -profile:v main -pix_fmt yuv420p -preset ultrafast -tune zerolatency \
 	  -x265-params 'pools=none:frame-threads=1:log-level=error:repeat-headers=1:open-gop=0' \
 	  -force_key_frames 'expr:gte(n,0)' -forced-idr 1 -f image2 -start_number 0 $(BUILD)/pattern/%02d.h265
+	# An alternate IDR lets the directory tests change size on the same track.
+	ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=s=320x180:r=10 -frames:v 1 -c:v libx264 -profile:v baseline -preset ultrafast -tune zerolatency -f h264 $(BUILD)/pattern/eco.h264
+	ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=s=320x180:r=10 -frames:v 1 -c:v libx265 -profile:v main -preset ultrafast -tune zerolatency -x265-params 'pools=none:frame-threads=1:log-level=error' -f hevc $(BUILD)/pattern/eco.h265
 	touch $@
 
 lab: build
