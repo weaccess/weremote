@@ -232,6 +232,9 @@ def dialog(register):
         else:
             assert not visible(6102)
             wait(Path(sys.argv[3] + '.automatic').exists, 'automatic password session after restart')
+            # The WebSocket may open before render() finishes switching from
+            # saved preferences to the read-only controls of this session.
+            wait(lambda: visible(6108) and user.IsWindowEnabled(item(6108)), 'automatic session controls')
             assert all(not visible(i) for i in (6131, 6132))
             assert all(visible(i) and checked(i) and not user.IsWindowEnabled(item(i)) for i in (6119, 6120))
             click(6108)
