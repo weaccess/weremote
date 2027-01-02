@@ -1,4 +1,4 @@
-// TailRemote v2.6.1 (AGPL-3.0), web/rtc-stats.js. Only the pure helper
+// TailRemote v2.6.2 (AGPL-3.0), web/rtc-stats.js. Only the pure helper
 // needed by codec.js is shared by the lab and the authenticated viewer.
 export function findSelectedCandidatePair(stats) {
   if (!stats) return null;

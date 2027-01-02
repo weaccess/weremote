@@ -2,7 +2,7 @@
 
 ## Essai sur un poste pilote
 
-1. Mettre à jour la console et le client Windows. Dans **Déploiement → Windows**, vérifier que la version TailRemote indiquée est **2.6.1**. La version du MSI utilise le numéro de compilation en troisième position. Vérifier également la révision dans la fiche du poste.
+1. Mettre à jour la console et le client Windows. Dans **Déploiement → Windows**, vérifier la version TailRemote indiquée. Ce protocole s’applique à la 2.6.1 et à la [2.6.2](tailremote-2.6.2.md). La version du MSI utilise le numéro de compilation en troisième position. Vérifier également la révision dans la fiche du poste.
 2. Ouvrir une session autorisée. Avec WeRemote 2.6.72 ou version ultérieure, choisir **Affichage → Qualité vidéo → Définition native**, puis **Échelle → 100 % · Pixels réels**. Le panneau affiche la résolution reçue, le codec, le débit, la cadence et le temps avant la première image.
 3. Dans **Affichage → TailVision**, commencer en **Standard**. Lire un texte fin, faire défiler la page et arrêter le défilement. Refaire le même essai en **Économie de données**, avec le même écran, la même échelle et le même codec. Observer le débit pendant le mouvement et le temps que met le texte à redevenir net.
 4. Revenir à **Standard** pour retrouver le plafond du profil actif. Le changement s’applique à la session en cours. Une nouvelle session commence en mode standard.

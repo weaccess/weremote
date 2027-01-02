@@ -2,6 +2,12 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.6.75
+
+- Intégration de [TailRemote 2.6.2](https://github.com/LewisOrton/tailremote/releases/tag/v2.6.2). Sur les postes NVIDIA, le client dispose d’une seconde méthode pour activer l’encodeur matériel H.264 ou H.265. Sur AMD, il adapte le débit pour réduire le trafic quand le bureau est immobile.
+- La capture audio Windows démarre de manière asynchrone et reste soumise à l’autorisation du poste.
+- Retrouvez **Affichage → Qualité vidéo** pour changer de profil sans vous reconnecter avec la console à jour. Le MSI et l’EXE conservent l’inscription du poste.
+
 ## windows-v2.6.72
 
 - Pendant une prise en main Windows, ouvrez **Affichage → Qualité vidéo** pour passer entre **Automatique**, **Définition native** et **Économique** sans vous reconnecter.
