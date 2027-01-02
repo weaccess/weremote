@@ -332,6 +332,7 @@ const en = {
   "Auto · 100 % si possible": "Auto · 100% when possible",
   "Adapter à la fenêtre": "Fit to window",
   "100 % · Pixels réels": "100% · Actual pixels",
+  "Le flux est réduit. Pour plus de détails, essayez « Définition native » dans Qualité vidéo avant la prochaine connexion.": "The video is downscaled. For more detail, try Native resolution under Video quality before the next connection.",
   "Presse-papiers texte": "Text clipboard",
   "Cliquez dans le bureau, puis utilisez Ctrl+C pour copier la sélection distante ou Ctrl+V pour y coller du texte. Les boutons ci-dessous transfèrent uniquement le presse-papiers.": "Click the desktop, then press Ctrl+C to copy the remote selection or Ctrl+V to paste text. The buttons below transfer clipboard contents only.",
   "Ce navigateur → PC distant": "This browser → Remote PC",

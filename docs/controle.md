@@ -63,16 +63,19 @@ Le choix **Qualité vidéo** s’applique à la prochaine connexion. Commencer p
 
 | Profil | Définition demandée | Débit vidéo maximal |
 | --- | --- | --- |
-| Automatique | Adaptée à l’écran de l’administrateur en pixels physiques | 50 Mbit/s |
+| Automatique | Limites de l’écran du technicien en pixels physiques, relevées si nécessaire à 2 560 × 1 440 en paysage ou 1 440 × 2 560 en portrait | 50 Mbit/s |
 | Définition native | Taille de l’écran distant dans les limites du codec | 50 Mbit/s |
 | Économique | Jusqu’à 1920 × 1080 | 4 Mbit/s |
+
+Sur un petit écran, **Automatique** conserve des détails pour le zoom. Par exemple, un technicien sur un portable de 1 366 × 768 peut recevoir les 1 920 × 1 080 pixels du bureau distant. Le lecteur réduit l’image pour l’afficher en entier et utilise les pixels reçus lorsqu’on agrandit la vue. La capture ne dépasse jamais la définition du poste distant. Une définition plus élevée peut augmenter le débit et la charge de décodage.
 
 TailRemote ajuste le débit avec une cible de 30 images/s. Le lecteur privilégie H.265 avec repli H.264. La définition réelle dépend de la source et des capacités de décodage. Si l’image saccade, essayer **Économique**. En l’absence d’image, vérifier l’accès au relais (TURN/TLS ou tunnel 28789) et la disponibilité de l’écran Windows.
 
 En plein écran, remonter la souris en haut au centre pour afficher la barre flottante. L’épingle la garde visible.
 
 - **Écran** permet de choisir un moniteur parmi ceux détectés au démarrage de la session. Le partage commence sur l’écran principal.
-- **Affichage** affiche la définition reçue, le codec, le débit et la cadence. Par défaut, **Auto · 100 % si possible** ajuste le lecteur à la taille du flux reçu en tenant compte du zoom du navigateur et de la mise à l’échelle de l’écran. Chaque pixel reçu occupe un pixel physique si la place suffit. Sinon, le bureau entier reste visible à échelle réduite. **Adapter à la fenêtre** permet aussi d’agrandir un petit bureau. **100 % · Pixels réels** et les zooms de 125 à 200 % permettent de défiler dans une image plus grande que la fenêtre. Agrandir l’image ne recrée pas les détails absents du flux.
+- **Affichage** indique la définition reçue, le codec, le débit et la cadence. Par défaut, **Auto · 100 % si possible** affiche un pixel physique par pixel reçu si la place suffit. Sinon, le bureau entier reste visible à échelle réduite. **Adapter à la fenêtre** permet aussi d’agrandir un petit bureau.
+- **Affichage → Échelle** conserve autant que possible la zone centrale lors du zoom. Pour lire du texte fin, essayer **100 % · Pixels réels** ou **200 %**. À 200 %, le lecteur double les pixels sur chaque axe sans lissage. À 125 % et 150 %, il conserve le lissage pour éviter des traits irréguliers. Si le lecteur signale une définition réduite, essayer **Qualité vidéo → Définition native** avant la prochaine connexion.
 - **Affichage → TailVision** permet de comparer le mode standard et le mode économie de données sur les clients Windows compatibles. Voir le [protocole de test](tailremote-2.6.1.md).
 - **Son** active ou coupe le son du PC distant après autorisation. Le microphone reste hors partage.
 - **Texte** propose deux boutons pour transférer le contenu du presse-papiers sans le coller. Autoriser l’accès au presse-papiers dans le navigateur si nécessaire.
