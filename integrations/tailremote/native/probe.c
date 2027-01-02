@@ -33,6 +33,9 @@ static atomic_bool ping, send_audio;
 // Test-only replies travel over the same ordered channel as the native host.
 // The pattern generator never reads or writes an operating system clipboard.
 static atomic_int tool;
+static atomic_int quality_request;
+enum { REPORT = 1, AUTOMATIC, NATIVE, ECONOMY };
+static const char *profiles[] = {"wr:quality:auto", "wr:quality:native", "wr:quality:eco"};
 static int test_tools;
 enum { WRITE, READ, COPY };
 static const char *replies[] = {"wr:written", "wr:text:Texte reçu", "wr:copied:Sélection distante"};
@@ -40,6 +43,11 @@ static const char *replies[] = {"wr:written", "wr:text:Texte reçu", "wr:copied:
 static void message(void *unused, const uint8_t *data, size_t size) {
     (void)unused;
     if (test_tools) {
+        if (size == 7 && !memcmp(data,"wr:list",7)) atomic_store(&quality_request, REPORT);
+        for (int i = AUTOMATIC; i <= ECONOMY; i++) {
+            const char *cmd = profiles[i - AUTOMATIC];
+            if (size == strlen(cmd) && !memcmp(data, cmd, size)) atomic_store(&quality_request, i);
+        }
         if (size == 10 && !memcmp(data,"wr:audio:1",10)) atomic_store(&send_audio, 1);
         if (size == 10 && !memcmp(data,"wr:audio:0",10)) atomic_store(&send_audio, 0);
         if (size >= 9 && !memcmp(data,"wr:write:",9)) atomic_store(&tool, WRITE + 1);
@@ -76,11 +84,14 @@ int main(void) {
     if (hevc && stats.negotiated_h265_profile_id > 1) goto invalid_pattern;
     // A three-second loop of independent Annex B keyframes.
     enum { COUNT = 30 };
-    static uint8_t pattern[COUNT][128 * 1024];
-    size_t sizes[COUNT];
-    for (unsigned i = 0; i < COUNT; i++) {
+    static uint8_t pattern[COUNT+1][128 * 1024];
+    size_t sizes[COUNT+1];
+    int quality = strstr(offer, "a=x-weremote-video:native ") ? NATIVE :
+                  strstr(offer, "a=x-weremote-video:auto ") ? AUTOMATIC : ECONOMY;
+    for (unsigned i = 0; i < COUNT + (test_tools ? 1u : 0u); i++) {
         char path[32];
-        snprintf(path, sizeof(path), "pattern/%02u.%s", i, hevc ? "h265" : "h264");
+        if (i == COUNT) snprintf(path, sizeof(path), "pattern/eco.%s", hevc ? "h265" : "h264");
+        else snprintf(path, sizeof(path), "pattern/%02u.%s", i, hevc ? "h265" : "h264");
         FILE *file = fopen(path, "rb");
         if (!file) goto invalid_pattern;
         sizes[i] = fread(pattern[i], 1, sizeof(pattern[i]), file);
@@ -95,7 +106,13 @@ int main(void) {
         if (atomic_exchange(&ping, 0)) tailrtc_send_datachannel(rtc, "pong", 4);
         int reply = atomic_exchange(&tool, 0);
         if (reply) tailrtc_send_datachannel(rtc, replies[reply-1], strlen(replies[reply-1]));
-        unsigned index = (i - 1) % COUNT;
+        int change = atomic_exchange(&quality_request, 0);
+        if (change) {
+            if (change != REPORT) quality = change;
+            const char *ack = profiles[quality - AUTOMATIC];
+            tailrtc_send_datachannel(rtc, ack, strlen(ack));
+        }
+        unsigned index = test_tools && quality == ECONOMY ? COUNT : (i - 1) % COUNT;
         tailrtc_video_frame_t frame = {
             .codec = stats.negotiated_codec, .data = pattern[index], .len = sizes[index],
             .is_keyframe = 1, .rtp_timestamp_90khz = 9000 * i

@@ -164,7 +164,7 @@ export function openViewer(request, stop) {
     pc=new RTCPeerConnection({iceServers:[turn],iceTransportPolicy:'relay',iceCandidatePoolSize:1});
     const input=pc.createDataChannel('input');
     const mouse=pc.createDataChannel('mouse',{ordered:false,maxRetransmits:0});
-    const clipboard=attachTools(input,signal,notice,request.quality);
+    const clipboard=attachTools(input,signal,notice,request);
     attachInput(input,mouse,signal,clipboard);
     pc.ontrack=e=>{
       if(!signal.aborted) (e.track.kind==='audio'?$('audio'):video).srcObject=new MediaStream([e.track]);
@@ -190,19 +190,16 @@ export function openViewer(request, stop) {
     tr.setCodecPreferences(sortVideoCodecs(codecs,preferred,hevc));
     pc.addTransceiver('audio',{direction:'recvonly'});
     const physical=n=>Math.min(16384,Math.max(320,2*Math.floor(n*window.devicePixelRatio/2)));
-    let width=physical(window.screen.width), height=physical(window.screen.height);
-    if (request.quality==='auto') {
-      // Capture bounds are negotiated only once. Keep enough source pixels for
-      // zoom on a small viewer. The host still caps at the source and codec.
-      const portrait=display?.pixelHeight>display?.pixelWidth;
-      width=Math.max(width,portrait?1440:2560);
-      height=Math.max(height,portrait?2560:1440);
-    }
+    // Negotiate the automatic bounds up front, even if the viewer returns
+    // to Auto only later. Codec limits still apply to every profile.
+    const portrait=display?.pixelHeight>display?.pixelWidth;
+    const width=Math.max(physical(window.screen.width),portrait?1440:2560);
+    const height=Math.max(physical(window.screen.height),portrait?2560:1440);
     const geometry=display?.pixelWidth && display.pixelHeight ? display : {pixelWidth:width,pixelHeight:height};
     // Probe both decoders, including AVC when HEVC was offered but unavailable on the host.
     const {hevcLevel}=await setViewerOffer(pc,geometry,30,'auto');
     let body=pc.localDescription.sdp.replace(/^a=candidate:.*\r\n/gm,'');
-    if (['auto','native'].includes(request.quality)) {
+    if (['auto','native','eco'].includes(request.quality)) {
       const profile='a=x-weremote-video:'+request.quality+' '+width+' '+height+' '+(hevcLevel || 0);
       body=body.replace(/\r\nm=/,'\r\n'+profile+'\r\nm=');
     }

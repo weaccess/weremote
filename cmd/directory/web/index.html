@@ -269,6 +269,14 @@
     <button id="revealBar" hidden aria-label="Afficher les commandes" title="Afficher les commandes"></button>
     <div class="flyout" id="displays" role="dialog" aria-label="Écrans disponibles" hidden></div>
     <div class="flyout" id="scalePanel" role="dialog" aria-label="Affichage" hidden>
+     <label>Qualité vidéo
+      <select id="quality" aria-describedby="qualityStatus" disabled>
+       <option value="auto">Automatique</option>
+       <option value="native">Définition native</option>
+       <option value="eco">Économique</option>
+      </select>
+     </label>
+     <p id="qualityStatus" role="status"></p>
      <label>Échelle
       <select id="scale">
        <option value="auto">Auto · 100 % si possible</option>
@@ -287,7 +295,7 @@
      </label>
      <p id="tailVisionHint" hidden>Débit vidéo limité à 3 Mbit/s maximum pour cette session.</p>
      <span id="streamInfo"></span>
-     <p id="resolutionHint" hidden>Le flux est réduit. Pour plus de détails, essayez « Définition native » dans Qualité vidéo avant la prochaine connexion.</p>
+     <p id="resolutionHint" hidden>Le flux est réduit. Pour plus de détails, essayez « Définition native ».</p>
     </div>
     <div class="flyout" id="clipboard" role="dialog" aria-label="Presse-papiers texte" hidden>
      <strong>Presse-papiers texte</strong>
@@ -317,12 +325,6 @@
   <button class="side-button" id="deploy" aria-haspopup="dialog" aria-controls="deployment"><span data-i="download"></span>Déploiement</button>
  </nav>
  <div class="base">
-  <label for="quality" class="muted">Qualité vidéo</label>
-  <select id="quality" title="Appliquée à la prochaine session">
-   <option value="auto">Automatique</option>
-   <option value="native">Définition native</option>
-   <option value="eco">Économique</option>
-  </select>
   <div class="identity"><span class="avatar" data-i="shield"></span><span class="truncate"><button class="authLink" id="account">Mon compte</button><small><button id="logout">Déconnexion</button></small></span></div>
  </div>
 </aside>

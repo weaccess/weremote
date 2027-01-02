@@ -345,8 +345,18 @@ export function createDesktopView(stage, video, extent, getHostScale) {
     applyLayout(imageWidth, imageHeight, imageLeft, imageTop);
   }
 
+  // Keep the part being read in view when changing zoom or stream resolution.
+  function measureAtCenter() {
+    const center = (size, visible, scroll) => size > visible ? (scroll + visible / 2) / size : 0.5;
+    const x = center(imageWidth, viewport.width, stage.scrollLeft);
+    const y = center(imageHeight, viewport.height, stage.scrollTop);
+    measure();
+    if (viewMode === 'fit' || viewMode === 'auto') stage.scrollTo(0, 0);
+    else stage.scrollTo(imageWidth * x - stage.clientWidth / 2, imageHeight * y - stage.clientHeight / 2);
+  }
+
   new ResizeObserver(measure).observe(stage);
-  video.addEventListener('resize', measure);
+  video.addEventListener('resize', measureAtCenter);
   video.addEventListener('emptied', measure);
   window.addEventListener('resize', measure);
   let densityQuery = null;
@@ -380,19 +390,13 @@ export function createDesktopView(stage, video, extent, getHostScale) {
     },
     get viewMode() { return viewMode; },
     setViewMode(next) {
-      // Keep the part being read in view, even when the new scale adds scrollbars.
-      const center = (size, visible, scroll) => size > visible ? (scroll + visible / 2) / size : 0.5;
-      const x = center(imageWidth, viewport.width, stage.scrollLeft);
-      const y = center(imageHeight, viewport.height, stage.scrollTop);
       viewMode = next;
       const scrollable = next !== 'fit' && next !== 'auto';
       stage.classList.toggle('actualPixels', scrollable);
       // Exact 2x gives every source pixel a 2x2 block. Keep interpolation
       // at fractional scales to avoid irregular character strokes.
       video.style.imageRendering = next === '200' ? 'pixelated' : '';
-      measure();
-      if (scrollable) stage.scrollTo(imageWidth * x - stage.clientWidth / 2, imageHeight * y - stage.clientHeight / 2);
-      else stage.scrollTo(0, 0);
+      measureAtCenter();
     },
   };
 }
