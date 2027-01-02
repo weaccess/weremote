@@ -380,10 +380,19 @@ export function createDesktopView(stage, video, extent, getHostScale) {
     },
     get viewMode() { return viewMode; },
     setViewMode(next) {
+      // Keep the part being read in view, even when the new scale adds scrollbars.
+      const center = (size, visible, scroll) => size > visible ? (scroll + visible / 2) / size : 0.5;
+      const x = center(imageWidth, viewport.width, stage.scrollLeft);
+      const y = center(imageHeight, viewport.height, stage.scrollTop);
       viewMode = next;
-      stage.classList.toggle('actualPixels', next !== 'fit' && next !== 'auto');
-      stage.scrollTo(0, 0);
+      const scrollable = next !== 'fit' && next !== 'auto';
+      stage.classList.toggle('actualPixels', scrollable);
+      // Exact 2x gives every source pixel a 2x2 block. Keep interpolation
+      // at fractional scales to avoid irregular character strokes.
+      video.style.imageRendering = next === '200' ? 'pixelated' : '';
       measure();
+      if (scrollable) stage.scrollTo(imageWidth * x - stage.clientWidth / 2, imageHeight * y - stage.clientHeight / 2);
+      else stage.scrollTo(0, 0);
     },
   };
 }

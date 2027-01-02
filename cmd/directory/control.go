@@ -62,10 +62,8 @@ type control struct {
 const permitted = ` request_id=$1 AND NOT locked_access AND viewer_hash IS NOT NULL
  AND ((lock_phase='screen' AND screen_locked AND lock_until>clock_timestamp() AND service_fp=$2)
    OR (lock_phase IN ('','desktop') AND NOT screen_locked AND fingerprint=$2))
- AND EXISTS (SELECT 1 FROM console_sessions s JOIN admins a ON a.id=s.admin_id
- WHERE s.token_hash=devices.console_session AND NOT a.disabled AND a.tenant=devices.tenant
- AND (devices.lock_phase='' OR (a.owner AND devices.password_session AND devices.password_ready))
- AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))) AND s.expires>clock_timestamp())
+ AND (lock_phase='' OR (password_session AND password_ready))
+ AND EXISTS (SELECT 1` + deviceSession + `)
  AND revoked IS NULL AND expires>clock_timestamp() AND decision='approved'
  AND decision_until>clock_timestamp() AND ready_until>clock_timestamp()`
 
@@ -120,6 +118,7 @@ func (d directory) attach(w http.ResponseWriter, r *http.Request) {
 			updated, err := d.db.ExecContext(end, `UPDATE devices SET lock_phase='switching',decision_until=least(decision_until,now()+interval '5 seconds')
              WHERE request_id=$1 AND service_fp=$2 AND lock_phase='screen' AND decision='approved'
              AND password_ready AND password_session AND control_used AND ready_until>now()
+             AND EXISTS (SELECT 1`+deviceSession+`)
              AND decision_until>now() AND revoked IS NULL AND expires>now()`, id, fp)
 			if err != nil {
 				d.pilot.seats.release(seat)

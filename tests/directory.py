@@ -354,15 +354,19 @@ def synthetic_desktop(page,ws,offer):
                             break
 
                 ws.send(answer)
-                threading.Thread(target=receive, daemon=True).start()
-                threading.Thread(target=send, daemon=True).start()
-                for _ in range(120):
-                    if page.evaluate("document.querySelector('video').videoWidth > 0"):
-                        break
-                    page.wait_for_timeout(100)
-                else:
-                    raise AssertionError(page.text_content('#viewerStatus'))
-                yield ended
+                # During the handoff the lock screen may still be streaming.
+                # Close WebSocket first, then drain both workers before closing UDP.
+                with ThreadPoolExecutor(max_workers=2) as pool, contextlib.closing(ws):
+                    workers = [pool.submit(receive), pool.submit(send)]
+                    for _ in range(120):
+                        if page.evaluate("document.querySelector('video').videoWidth > 0"):
+                            break
+                        page.wait_for_timeout(100)
+                    else:
+                        raise AssertionError(page.text_content('#viewerStatus'))
+                    yield ended
+                for worker in workers:
+                    worker.result()
         finally:
             probe.terminate()
 
@@ -1426,20 +1430,28 @@ def check(folder, compose, env, offline):
     assert lockbeat(service)[0]==204
     locked,=devices(a)
     assert locked['id']==lock_path.split('/')[-1] and locked['lockedAccess'] and locked['password']
-    assert len(devices(teammate))==1 and not devices(teammate)[0].get('password') and devices(b)==[]
+    assert devices(teammate)==[locked] and devices(b)==[]
     for route in ['/requests','/control']:
         assert call('POST',lock_path+route,a)[0]==409
-    def open_lock(operator):
-        return call('POST',lock_path+'/password',operator,body=lock_pw,extra={'X-WeRemote-Desktop':'locked'})[0]
-    for token in [teammate,b]:
-        assert open_lock(token)==409
+    def open_lock(operator, password=lock_pw):
+        return call('POST',lock_path+'/password',operator,body=password,extra={'X-WeRemote-Desktop':'locked'})[0]
+    def age_session(token):
+        session_hash=hashlib.sha256(token.encode()).hexdigest()
+        sql("UPDATE console_sessions SET created=now()-interval '1 hour' WHERE token_hash=decode('%s','hex')" % session_hash)
+        assert not call('GET','/api/devices',token)[1]['account']['recent']
+    assert open_lock('')==401
+    assert open_lock(b)==409
     assert call('POST',lock_path+'/password',a,body=lock_pw)[0]==409
-    sql("UPDATE console_sessions SET created=now()-interval '6 minutes' WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    age_session(a)
     assert network_change(a,[current['ip']])[0]==403
     assert activate(a,issue('alpha'))==403
+    assert heartbeat(4,panel)[0]==204 and lockbeat(service)[0]==204
+    assert open_lock(a,lock_pw+b'wrong')==403
     assert open_lock(a)==409
-    sql("UPDATE console_sessions SET created=now() WHERE admin_id IN (SELECT id FROM admins WHERE tenant='alpha' AND owner)")
+    sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
     assert open_lock(a)==200
+    assert not call('GET',networks,a)[1]['recent']
+    print('PASS: an older owner session can unlock with the device password without refreshing administrative rights')
     status,headers=lockbeat(service)
     assert status==204 and headers['X-WeRemote-State']=='approved' and headers['X-WeRemote-Grant']==fingerprint(3)
     locked_panel = heartbeat(4,panel)[1]
@@ -1453,7 +1465,8 @@ def check(folder, compose, env, offline):
         assert devices(a)[0]['decision']=='expired'
         assert heartbeat(4,panel)[0]==204 and lockbeat(service)[0]==204
         sql("UPDATE devices SET password_next=now() WHERE tenant='alpha'")
-        assert open_lock(a)==200
+        assert open_lock(teammate)==200
+        assert lockbeat(service)[1]['X-WeRemote-State']=='approved'
     sql("UPDATE devices SET lock_phase='switching',decision_until=now() WHERE tenant='alpha'")
     assert 'X-WeRemote-Request' not in heartbeat(4,{**panel,'X-WeRemote-Desktop':'open'})[1]
     assert devices(a)[0]['decision']=='expired'
@@ -1461,7 +1474,8 @@ def check(folder, compose, env, offline):
     assert call('POST',lock_path+'/revoke',a)[0]==404
     assert lockbeat(service)[0]==403 and heartbeat(4,panel)[0]==403
     sql("DELETE FROM devices WHERE tenant='alpha'")
-    print('PASS: single enrollment, bound service, owner restriction, stale or mismatched handoff, revocation')
+    sql("UPDATE console_sessions SET created=now() WHERE token_hash=decode('%s','hex')" % hashlib.sha256(a.encode()).hexdigest())
+    print('PASS: single enrollment, owner and admin unlock, stale or mismatched handoff, revocation')
     member=call('GET','/api/team',a)[1][0]
     assert auth('team/disable',b,id=member['id'])[0]==404
     assert auth('team/disable',a,id=member['id'])[0]==204
@@ -1585,9 +1599,27 @@ def check(folder, compose, env, offline):
     assert call('POST','/api/android-package/qr')[0]==401
     assert call('POST','/api/android-package/qr',a)[0]==404
     assert call('GET','/android/assist',tech)[0]==403
-    sql("UPDATE devices SET team='Other' WHERE tenant='alpha'")
-    assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
-    sql("UPDATE devices SET team='Compta' WHERE tenant='alpha'")
+    # A technician can unlock only within the assigned site and optional group.
+    status,headers=call('POST','/v1/password',client=winner,body=lock_pw)
+    assert status==204
+    panel,service=pair(winner,headers['X-WeRemote-Grant'])
+    lock_path=path
+    assert heartbeat(winner,panel)[0]==204 and lockbeat(service)[0]==204
+    assert devices(tech)[0]['password'] and open_lock(tech)==200
+    assert lockbeat(service)[1]['X-WeRemote-State']=='approved'
+    assert call('PATCH',path,a,body=change)[0]==204
+    assert devices(tech)[0]['decision']=='approved'
+    for site,group in [('Lyon','Other'),('Paris','Compta'),('','Compta')]:
+        moved=json.dumps({'details':{'site':site,'group':group}}).encode()
+        assert call('PATCH',path,a,body=moved)[0]==204
+        assert devices(tech)==[] and call('POST',path+'/requests',tech)[0]==404
+        assert open_lock(tech)==404
+    assert call('PATCH',path,a,body=change)[0]==204
+    assert devices(tech)[0]['decision']=='cancelled'
+    assert 'X-WeRemote-Request' not in lockbeat(service)[1]
+    assert call('POST','/v1/unavailable',client=winner)[0]==204
+    assert call('POST','/v1/password',client=winner)[0]==204
+    print('PASS: scoped technician unlock, no access across sites or groups, no revival on reassignment')
     tech_id=next(x['id'] for x in call('GET','/api/team',a)[1] if x['email']==address('alpha','tech'))
     assert auth('team/access',a,id=tech_id,role='technician',site='Marseille')[0]==204
     assert call('GET','/api/devices',tech)[0]==401
@@ -1723,7 +1755,9 @@ def check(folder, compose, env, offline):
     with sync_playwright() as pw:
         owner_backup=auth('backup',a)[1][0]
         other_admin=signup('alpha','backup',join_token(a,'alpha','backup'))
-        if os.getenv('WEREMOTE_CONTROL_TEST') in ('password','lock'):
+        if os.getenv('WEREMOTE_CONTROL_TEST')=='lock':
+            standby=signup('alpha','second',join_token(a,'alpha','second','technician','Lyon'))
+        elif os.getenv('WEREMOTE_CONTROL_TEST')=='password':
             standby=signup('alpha','second',join_token(a,'alpha','second'))
         launch={}
         if os.getenv('WEREMOTE_SHARED_TEST'):
@@ -2162,7 +2196,14 @@ def check(folder, compose, env, offline):
 
             switching=os.getenv('WEREMOTE_CONTROL_TEST')=='lock'
             fixed = switching or os.getenv('WEREMOTE_CONTROL_TEST') == 'password'
+            operator=address('alpha')
+            if switching:
+                # Exercise the entire handoff with the site-wide technician.
+                a,standby=standby,a
+                operator=address('alpha','second')
+                page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
             if fixed:
+                age_session(a)
                 assert call('POST', '/v1/unavailable', client=winner)[0] == 204
                 new_grant = password_config(secret)[1]['X-WeRemote-Grant']
                 assert new_grant != grant
@@ -2174,8 +2215,10 @@ def check(folder, compose, env, offline):
             page.reload()
             page.wait_for_selector('#directory:visible')
             if switching:
+                assert page.locator('body.technician').count()==1
                 page.click('.machine')
                 assert page.locator('.connect').count()==0
+                assert page.get_by_text('Identifiants Windows requis après connexion.',exact=True).is_visible()
                 page.wait_for_selector('.password')
             else:
                 page.wait_for_selector('.connect')
@@ -2195,7 +2238,8 @@ def check(folder, compose, env, offline):
                 }
             }""")
             page.context.grant_permissions(['clipboard-read','clipboard-write'])
-            page.select_option('#quality', 'native')
+            # Cover automatic capture on a small viewer, including the handoff.
+            page.select_option('#quality', 'auto' if switching else 'native')
             if fixed:
                 page.click('.password')
                 page.fill('#password', secret.decode())
@@ -2237,7 +2281,8 @@ def check(folder, compose, env, offline):
                     assert call('GET', path, a)[0] == 404
                     offer = ws.recv(timeout=9)
                     assert 'candidate:' not in offer
-                    assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
+                    profile='auto 2560 1440' if switching else 'native'
+                    assert 'a=x-weremote-video:'+profile+' ' in offer and 'm=audio ' in offer
                     with synthetic_desktop(page,ws,offer) as ended:
                         page.wait_for_timeout(500)
                         page.wait_for_selector('#streamInfo:has-text("Première image")',state='attached')
@@ -2254,6 +2299,8 @@ def check(folder, compose, env, offline):
                         page.wait_for_selector('#toolbar:not(.collapsed)')
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
+                            page.evaluate("receiveTool('wr:info:0,0,3840x2160*')")
+                            assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
                             page.click('#expand')
                             page.wait_for_selector('#viewer:fullscreen')
                             return
@@ -2280,40 +2327,55 @@ def check(folder, compose, env, offline):
                             assert not page.evaluate('messages.some(([,b]) => String(b).startsWith("wr:write:"))')
                             assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
                             print('PASS: password session forwards keys without sharing clipboard text')
-                        else:
-                            page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
-                            assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
-                            page.click('#sound')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
-                            page.click('#sound')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
-                            page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
-                            page.evaluate("receiveTool('wr:text:non sollicité')")
-                            assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
-                            page.click('#clipboardButton')
-                            page.click('#toHost')
-                            page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
-                            page.click('#fromHost')
-                            assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
-                            page.wait_for_selector('#clipResult:has-text("sur ce poste")')
-                            assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
-                            page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
-                            page.click('#toHost')
-                            page.wait_for_selector('#clipResult:has-text("trop long")')
-                            assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
-                            page.click('#clipboardButton')
-                            page.evaluate("receiveTool('wr:shortcuts')")
-                            page.click('video')
-                            page.keyboard.press('Control+c')
-                            page.wait_for_selector('#viewerStatus:has-text("Texte copié")')
-                            assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
-                            page.evaluate("navigator.clipboard.writeText('Coller café')")
-                            page.keyboard.press('Control+v')
-                            page.wait_for_timeout(300)
-                            assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
-                            assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
-                            print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
+                            page.evaluate("keyEvents.length=0")
+                        # The desktop announces the permissions chosen on the PC,
+                        # independently of whether a code or a password authorized it.
+                        page.evaluate("receiveTool('wr:info:1,0,3840x2160*')")
+                        assert page.is_enabled('#sound') and page.is_disabled('#clipboardButton')
+                        page.evaluate("receiveTool('wr:info:0,1,3840x2160*')")
+                        assert page.is_disabled('#sound') and page.is_enabled('#clipboardButton')
+                        page.evaluate("receiveTool('wr:info:1,1,3840x2160*,1920x1080')")
+                        assert page.is_enabled('#sound') and page.is_enabled('#clipboardButton')
+                        page.click('#sound')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:audio:1")')
+                        page.wait_for_function('''() => {
+                            const a=document.getElementById('audio')
+                            return !a.muted && !a.paused && a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.muted===false
+                        }''')
+                        page.click('#sound')
+                        assert page.evaluate("document.getElementById('audio').muted")
+                        print('PASS: independent permissions and Opus playback on the unlocked desktop')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:audio:0")')
+                        page.evaluate("navigator.clipboard.writeText('Depuis Chromium')")
+                        page.evaluate("receiveTool('wr:text:non sollicité')")
+                        assert page.evaluate('navigator.clipboard.readText()') == 'Depuis Chromium'
+                        page.click('#clipboardButton')
+                        page.click('#toHost')
+                        page.wait_for_selector('#clipResult:has-text("sur le PC distant")')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:write:Depuis Chromium")')
+                        page.click('#fromHost')
+                        assert page.evaluate('messages.some(([,b]) => b === "wr:read")')
+                        page.wait_for_selector('#clipResult:has-text("sur ce poste")')
+                        assert page.evaluate("navigator.clipboard.readText()") == 'Texte reçu'
+                        page.evaluate("navigator.clipboard.writeText('é'.repeat(8193))")
+                        page.click('#toHost')
+                        page.wait_for_selector('#clipResult:has-text("trop long")')
+                        assert page.evaluate('messages.filter(([,b]) => String(b).startsWith("wr:write:")).length') == 1
+                        page.click('#clipboardButton')
+                        page.evaluate("receiveTool('wr:shortcuts')")
+                        page.click('video')
+                        page.keyboard.press('Control+c')
+                        assert page.evaluate('messages.some(([,b])=>b==="wr:copy")')
+                        # The transient notice can be replaced when video playback resumes.
+                        # Wait for the acknowledged transfer and verify the actual clipboard.
+                        page.wait_for_selector('#clipResult:has-text("Texte copié sur ce poste")', state='attached')
+                        assert page.evaluate('navigator.clipboard.readText()') == 'Sélection distante'
+                        page.evaluate("navigator.clipboard.writeText('Coller café')")
+                        page.keyboard.press('Control+v')
+                        page.wait_for_function("() => keyEvents.some(([action,key])=>action===6 && key==='KeyV')")
+                        assert page.evaluate('messages.some(([,b])=>b==="wr:write:Coller café")')
+                        assert page.evaluate("keyEvents.filter(([,key])=>key==='KeyV')") == [[5,'KeyV'],[6,'KeyV']]
+                        print('PASS: Chromium clipboard and keyboard shortcuts via native SCTP, manual and oversized transfers')
                         assert page.input_value('#scale')=='auto'
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width")==640
                         page.set_viewport_size({'width':500,'height':650})
@@ -2344,9 +2406,28 @@ def check(folder, compose, env, offline):
                         print('PASS: TailVision hidden for legacy clients, confirmed modes and failed change')
                         page.select_option('#scale','actual')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
+                        assert page.is_visible('#resolutionHint')==switching
+                        page.set_viewport_size({'width':500,'height':500})
+                        page.wait_for_function('document.getElementById("stage").clientWidth<=500')
+                        page.select_option('#scale','125')
+                        assert page.locator('#screen').bounding_box()['width']==800
                         page.select_option('#scale','150')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
+                        assert page.eval_on_selector('#screen','v=>getComputedStyle(v).imageRendering')=='auto'
+                        center='s=>(s.scrollLeft+s.clientWidth/2)/s.scrollWidth'
+                        page.eval_on_selector('#stage','s=>s.scrollLeft=140')
+                        before=page.eval_on_selector('#stage',center)
+                        page.select_option('#scale','200')
+                        assert page.locator('#screen').bounding_box()['width']==1280
+                        assert page.eval_on_selector('#screen','v=>getComputedStyle(v).imageRendering')=='pixelated'
+                        assert abs(page.eval_on_selector('#stage',center)-before)<.005
+                        page.evaluate("receiveTool('wr:info:1,1,640x360*')")
+                        assert page.is_hidden('#resolutionHint')
                         page.select_option('#scale','fit')
+                        assert page.eval_on_selector('#screen','v=>getComputedStyle(v).imageRendering')=='auto'
+                        assert page.eval_on_selector('#stage','s=>!s.scrollLeft && !s.scrollTop')
+                        page.set_viewport_size({'width':1280,'height':720})
+                        print('PASS: small-screen zoom, stable focus, integer rendering and reduced stream hint')
                         page.click('#qualityButton')
                         page.click('#expand')
                         page.wait_for_selector('#viewer:fullscreen')
@@ -2362,7 +2443,11 @@ def check(folder, compose, env, offline):
                             assert page.evaluate("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames") > frames
                             assert page.inner_text('#requestTime')==''
                             print('PASS: live video frames and renewed lease beyond 60 seconds')
-                        if fixed:
+                        if switching:
+                            moved=json.dumps({'details':{'site':'Paris','group':'Compta','alias':'Accueil'}}).encode()
+                            assert call('PATCH',control.removesuffix('/control'),standby,body=moved)[0]==204
+                            assert devices(a)==[]
+                        elif fixed:
                             assert auth('logout',a)[0]==204
                             assert call('GET','/api/devices',a)[0]==401
                         else:
@@ -2374,6 +2459,7 @@ def check(folder, compose, env, offline):
                         assert page.evaluate('document.getElementById("tailVisionRow").hidden')
                         print('PASS: monitor controls, scale, fullscreen and cleanup')
                         print('PASS: native TailRTC video, pointer and key events,',
+                              'technician session stopped on site change' if switching else
                               'password session stopped on logout' if fixed else 'code session stopped in viewer')
             if switching:
                 display_stream(3)
@@ -2384,11 +2470,16 @@ def check(folder, compose, env, offline):
                 cap={**cap,'X-WeRemote-Desktop':'open'}
                 status,resumed=heartbeat(winner,cap)
                 assert status==204 and resumed['X-WeRemote-Request']==rid and resumed['X-WeRemote-Grant']==new_grant
-                assert resumed['X-WeRemote-Operator']==address('alpha')
+                assert resumed['X-WeRemote-Operator']==operator
                 assert lockbeat(service)[0]==403
                 forbidden(3)
                 assert devices(a)[0]['lockPhase']=='desktop'
             display_stream(winner)
+            if switching:
+                restored=json.dumps({'details':{'site':'Lyon','group':'Compta','alias':'Accueil'}}).encode()
+                assert call('PATCH',control.removesuffix('/control'),standby,body=restored)[0]==204
+                assert devices(a)[0]['decision']=='cancelled'
+                assert auth('logout',a)[0]==204
             if fixed:
                 a=standby
                 page.context.add_cookies([dict(name='__Host-weremote',value=a,url=origin+'/' if shared else 'https://localhost/',secure=True,httpOnly=True,sameSite='Strict')])
@@ -2476,7 +2567,7 @@ def check(folder, compose, env, offline):
     print('PASS: persisted terms and mandatory licensing after restart, unlicensed users keep console access')
     if os.getenv('WEREMOTE_CONTROL_TEST'):
         events=call('GET','/api/history',a)[1]
-        assert len(events)==1 and events[0]['operator']==address('alpha') and events[0]['ended'] and not events[0]['active']
+        assert len(events)==1 and events[0]['operator']==operator and events[0]['ended'] and not events[0]['active']
         assert not call('GET','/api/history',new_b)[1]
         print('PASS: closed session history and shared metadata survive controller restart')
     assert presence(winner) == 403 and presence(other) == 204

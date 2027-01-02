@@ -17,6 +17,16 @@ import (
 var requestID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var confirmation = regexp.MustCompile(`^[0-9]{6}$`)
 
+// Check the operator against the current device assignment, including after
+// a screen-to-desktop handoff. Owners have the admin role. A technician must
+// have an exact, non-empty site and may be restricted to one group there.
+const deviceScope = `a.tenant=devices.tenant AND NOT a.disabled AND
+ (a.role='admin' OR (a.role='technician' AND devices.site<>'' AND devices.site=a.scope_site
+ AND (a.scope_team='' OR devices.team=a.scope_team)))`
+
+const deviceSession = ` FROM console_sessions s JOIN admins a ON a.id=s.admin_id
+ WHERE s.token_hash=devices.console_session AND s.expires>clock_timestamp() AND ` + deviceScope
+
 func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string) {
 	// Legacy login strings are not verified email identities.
 	if !current(r).VerifiedEmail || !validEmail(current(r).Login) {
@@ -69,13 +79,12 @@ func (d directory) request(w http.ResponseWriter, r *http.Request, tenant string
  UPDATE devices SET lock_phase=CASE WHEN screen_locked THEN 'screen' ELSE '' END,console_session=$7,request_id=$3,password_session=($6<>''),decision=CASE WHEN $6<>'' THEN 'approved' ELSE 'pending' END,pin_hash=$4,viewer_hash=$5,control_used=false,
  decision_until=clock_timestamp()+interval '60 seconds'
  WHERE tenant=$1 AND id=$2 AND NOT android AND revoked IS NULL AND expires>clock_timestamp()
- AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND NOT a.disabled AND a.tenant=devices.tenant
- AND (a.role<>'technician' OR (devices.site=a.scope_site AND devices.site<>'' AND (a.scope_team='' OR devices.team=a.scope_team))))
+ AND EXISTS (SELECT 1 FROM admins a WHERE a.id=$8 AND `+deviceScope+`)
  AND ready_until>clock_timestamp() AND ($5::bytea IS NULL OR control_capable)
- AND NOT locked_access AND screen_locked=$10 AND (NOT screen_locked OR ($6<>'' AND $9 AND lock_until>clock_timestamp()))
+ AND NOT locked_access AND screen_locked=$9 AND (NOT screen_locked OR ($6<>'' AND lock_until>clock_timestamp()))
  AND ($6='' OR (password_ready AND password_grant=$6))
  AND (decision IS NULL OR decision NOT IN ('pending','confirming','approved') OR decision_until<=clock_timestamp())
- RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, canOpenLock(r), r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&until)
+ RETURNING decision_until`, tenant, r.PathValue("id"), id, pinHash, hash, grant, sessionHash(r), current(r).ID, r.Header.Get("X-WeRemote-Desktop") == "locked").Scan(&until)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return
@@ -102,9 +111,8 @@ func (d directory) cancel(w http.ResponseWriter, r *http.Request, tenant string)
 
 // Resolve the initiating account in the same statement as the device state.
 // Never display user-supplied names, client headers or another tenant's email.
-const requestingAccount = `CASE WHEN d.decision IN ('pending','confirming','approved') THEN
- coalesce((SELECT a.email FROM console_sessions s JOIN admins a ON s.admin_id=a.id
- WHERE s.token_hash=d.console_session AND s.expires>now() AND a.tenant=d.tenant AND NOT a.disabled),'')
+const requestingAccount = `CASE WHEN devices.decision IN ('pending','confirming','approved') THEN
+ coalesce((SELECT a.email` + deviceSession + `),'')
  ELSE '' END`
 
 // A readiness lease can only be renewed by the certificate holder. A gap
@@ -131,7 +139,7 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
        AND ready_until>now() AS resume
  FROM devices WHERE fingerprint=$1 AND NOT locked_access AND revoked IS NULL AND expires>now() FOR UPDATE
  )
- UPDATE devices d SET
+ UPDATE devices SET
  password_ready=p.opted,screen_locked=$8,
  service_fp=CASE WHEN p.opted THEN $5 END,lock_logon=$6,lock_instance=$7,
  lock_until=CASE WHEN $8 AND p.opted AND p.same_panel AND ready_until>now() THEN lock_until END,
@@ -149,7 +157,7 @@ func (d directory) availability(w http.ResponseWriter, r *http.Request) {
     WHEN decision='approved' AND control_used AND ready_until>now() AND lock_phase<>'switching'
     AND decision_until>now() THEN now()+interval '30 seconds' ELSE decision_until END,
  pin_hash=CASE WHEN ready_until>now() AND decision_until>now() THEN pin_hash END
- FROM previous p WHERE d.fingerprint=p.fingerprint
+ FROM previous p WHERE devices.fingerprint=p.fingerprint
  RETURNING tenant,coalesce(request_id,''),coalesce(decision,''),viewer_hash IS NOT NULL,lock_phase,
  CASE WHEN password_session AND password_ready AND decision='approved' THEN password_grant ELSE '' END, `+requestingAccount,
 		digest(r.TLS.PeerCertificates[0].Raw), capable, grant, clientRevision(r), service, logon, instance, locked).Scan(&org, &id, &state, &control, &phase, &authorized, &operator)

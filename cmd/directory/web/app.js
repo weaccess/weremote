@@ -424,7 +424,6 @@ async function refresh() {
   $('apkDigest').textContent=nextDigest;
   $('digest').textContent=data.windows.sha256;
   $('installerDigest').textContent=data.windows.installerSha256;
-  for (const d of devices) Object.assign(d,{lockAllowed:data.account.owner && data.account.recent,owner:data.account.owner});
   $('source').href='https://github.com/weaccess/tailremote/tree/'+data.windows.revision;
   $('updated').textContent = t('Actualisé à ') + new Date().toLocaleTimeString(locale);
   render();

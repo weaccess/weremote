@@ -2,6 +2,13 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.6.66
+
+- Les sessions par mot de passe peuvent partager le son du PC et le presse-papiers texte. Quand le poste indique **Prêt**, cocher les options souhaitées sur le PC avant de se connecter. Dans le lecteur, cliquer sur **Son** pour écouter le PC.
+- Les deux choix sont désactivés par défaut et conservés dans le profil Windows jusqu’au remplacement ou à la suppression du mot de passe. Les sessions par code gardent leurs propres autorisations.
+- Le service de déverrouillage ne partage ni le son ni le presse-papiers. Les options s’appliquent au bureau une fois la session Windows déverrouillée.
+- L’EXE portable et le MSI conservent l’inscription du poste. La console existante prend déjà en charge les deux fonctions.
+
 ## android-v0.10.1
 
 - L’application communique sa version à l’annuaire lors de l’inscription et à chaque signal de présence. La nouvelle colonne **Version** du parc indique si une mise à jour est disponible.

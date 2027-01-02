@@ -8,7 +8,7 @@ const video = $('screen'), audio = $('audio'), toolbar = $('toolbar');
 const desktop = createDesktopView($('stage'),video,$('desktopExtent'),()=>window.devicePixelRatio || 1);
 const flyouts = ['displays','scalePanel','clipboard'];
 
-export function attachTools(channel, signal, status) {
+export function attachTools(channel, signal, status, quality) {
   let displays = [], current, hideTimer, clipTimer, waiting = '', pinned = false;
   const on = (el,event,handler) => el.addEventListener(event,handler,{signal});
   const send = msg => {
@@ -36,6 +36,13 @@ export function attachTools(channel, signal, status) {
   }
   function toggle(id) { show($(id).hidden?id:null); }
   const panel=$('viewer');
+  function resolutionHint() {
+    // Ignore small differences from codec alignment. A display switch can
+    // update the monitor list and the video dimensions in either order.
+    const reduced=current && video.videoWidth && video.videoHeight &&
+      (video.videoWidth<current.width*0.98 || video.videoHeight<current.height*0.98);
+    $('resolutionHint').hidden=!reduced || quality==='native' || ['auto','fit'].includes($('scale').value);
+  }
   function sizeViewer() {
     if (!video.videoWidth || !video.videoHeight || document.fullscreenElement===panel) return;
     const cssWidth=video.videoWidth/(window.devicePixelRatio || 1);
@@ -49,6 +56,8 @@ export function attachTools(channel, signal, status) {
   }
   $('scale').value='auto';
   desktop.setViewMode('auto');
+  resolutionHint();
+  on(video,'resize',resolutionHint);
   on(video,'resize',sizeViewer);
   on(window,'resize',sizeViewer);
   on(document,'fullscreenchange',sizeViewer);
@@ -81,6 +90,7 @@ export function attachTools(channel, signal, status) {
   on($('scale'),'change',()=>{
     sizeViewer();
     desktop.setViewMode($('scale').value);
+    resolutionHint();
   });
   // Older clients never advertise this session-local control. Only a reply
   // from the agent confirms a mode change, including after a display switch.
@@ -229,6 +239,7 @@ export function attachTools(channel, signal, status) {
         return m?[{id:String(i),name:t('Écran ')+(i+1),width:+m[1],height:+m[2],active:!!m[3]}]:[];
       });
       current=displays.find(d=>d.active);
+      resolutionHint();
       renderDisplays();
       $('sound').disabled=sound!=='1';
       $('clipboardButton').disabled=clipboard!=='1';

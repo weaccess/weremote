@@ -134,13 +134,13 @@ func (d directory) list(w http.ResponseWriter, r *http.Request, tenant string) {
  CASE WHEN last_seen < now()-interval '2160 hours'
       THEN floor(extract(epoch FROM now()-last_seen)/86400)::int ELSE 0 END,
  coalesce(ready_until>now() AND (NOT android OR android_key IS NOT NULL)
-    AND (NOT screen_locked OR ($5 AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
+    AND (NOT screen_locked OR (service_fp IS NOT NULL AND lock_until>now() AND password_ready)) AND revoked IS NULL AND expires>now(),false),
  coalesce(request_id,''),
  CASE WHEN decision IN ('pending','confirming','approved') AND (revoked IS NOT NULL OR expires<=now() OR
     decision_until<=now() OR ready_until<=now()) THEN 'expired' ELSE coalesce(decision,'') END,
- decision_until,control_capable,coalesce(password_ready AND (NOT screen_locked OR ($5 AND lock_until>now())) AND ready_until>now() AND revoked IS NULL AND expires>now(),false)
+ decision_until,control_capable,coalesce(password_ready AND (NOT screen_locked OR (service_fp IS NOT NULL AND lock_until>now())) AND ready_until>now() AND revoked IS NULL AND expires>now(),false)
  FROM devices LEFT JOIN windows_releases ON windows_releases.revision=devices.client_revision
- WHERE tenant=$1 AND NOT locked_access AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group, current(r).Owner)
+ WHERE tenant=$1 AND NOT locked_access AND ($2<>'technician' OR (site=$3 AND site<>'' AND ($4='' OR team=$4))) ORDER BY hostname,id`, tenant, current(r).Role, current(r).Site, current(r).Group)
 	if internal(w, err) {
 		return
 	}
@@ -426,8 +426,6 @@ func (d directory) legacyDevicePin(r *http.Request) bool {
 	var found bool
 	return d.db.QueryRowContext(r.Context(), query, fp).Scan(&found) == nil && found
 }
-
-func canOpenLock(r *http.Request) bool { return current(r).Owner && current(r).Recent }
 
 func (d directory) enroll(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-WeRemote-Access") != "" {
