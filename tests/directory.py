@@ -354,15 +354,19 @@ def synthetic_desktop(page,ws,offer):
                             break
 
                 ws.send(answer)
-                threading.Thread(target=receive, daemon=True).start()
-                threading.Thread(target=send, daemon=True).start()
-                for _ in range(120):
-                    if page.evaluate("document.querySelector('video').videoWidth > 0"):
-                        break
-                    page.wait_for_timeout(100)
-                else:
-                    raise AssertionError(page.text_content('#viewerStatus'))
-                yield ended
+                # During the handoff the lock screen may still be streaming.
+                # Close WebSocket first, then drain both workers before closing UDP.
+                with ThreadPoolExecutor(max_workers=2) as pool, contextlib.closing(ws):
+                    workers = [pool.submit(receive), pool.submit(send)]
+                    for _ in range(120):
+                        if page.evaluate("document.querySelector('video').videoWidth > 0"):
+                            break
+                        page.wait_for_timeout(100)
+                    else:
+                        raise AssertionError(page.text_content('#viewerStatus'))
+                    yield ended
+                for worker in workers:
+                    worker.result()
         finally:
             probe.terminate()
 
