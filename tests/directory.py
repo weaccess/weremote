@@ -354,15 +354,19 @@ def synthetic_desktop(page,ws,offer):
                             break
 
                 ws.send(answer)
-                threading.Thread(target=receive, daemon=True).start()
-                threading.Thread(target=send, daemon=True).start()
-                for _ in range(120):
-                    if page.evaluate("document.querySelector('video').videoWidth > 0"):
-                        break
-                    page.wait_for_timeout(100)
-                else:
-                    raise AssertionError(page.text_content('#viewerStatus'))
-                yield ended
+                # During the handoff the lock screen may still be streaming.
+                # Close WebSocket first, then drain both workers before closing UDP.
+                with ThreadPoolExecutor(max_workers=2) as pool, contextlib.closing(ws):
+                    workers = [pool.submit(receive), pool.submit(send)]
+                    for _ in range(120):
+                        if page.evaluate("document.querySelector('video').videoWidth > 0"):
+                            break
+                        page.wait_for_timeout(100)
+                    else:
+                        raise AssertionError(page.text_content('#viewerStatus'))
+                    yield ended
+                for worker in workers:
+                    worker.result()
         finally:
             probe.terminate()
 
@@ -2234,7 +2238,8 @@ def check(folder, compose, env, offline):
                 }
             }""")
             page.context.grant_permissions(['clipboard-read','clipboard-write'])
-            page.select_option('#quality', 'native')
+            # Cover automatic capture on a small viewer, including the handoff.
+            page.select_option('#quality', 'auto' if switching else 'native')
             if fixed:
                 page.click('.password')
                 page.fill('#password', secret.decode())
@@ -2276,7 +2281,8 @@ def check(folder, compose, env, offline):
                     assert call('GET', path, a)[0] == 404
                     offer = ws.recv(timeout=9)
                     assert 'candidate:' not in offer
-                    assert 'a=x-weremote-video:native ' in offer and 'm=audio ' in offer
+                    profile='auto 2560 1440' if switching else 'native'
+                    assert 'a=x-weremote-video:'+profile+' ' in offer and 'm=audio ' in offer
                     with synthetic_desktop(page,ws,offer) as ended:
                         page.wait_for_timeout(500)
                         page.wait_for_selector('#streamInfo:has-text("Première image")',state='attached')
@@ -2400,9 +2406,28 @@ def check(folder, compose, env, offline):
                         print('PASS: TailVision hidden for legacy clients, confirmed modes and failed change')
                         page.select_option('#scale','actual')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
+                        assert page.is_visible('#resolutionHint')==switching
+                        page.set_viewport_size({'width':500,'height':500})
+                        page.wait_for_function('document.getElementById("stage").clientWidth<=500')
+                        page.select_option('#scale','125')
+                        assert page.locator('#screen').bounding_box()['width']==800
                         page.select_option('#scale','150')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 960
+                        assert page.eval_on_selector('#screen','v=>getComputedStyle(v).imageRendering')=='auto'
+                        center='s=>(s.scrollLeft+s.clientWidth/2)/s.scrollWidth'
+                        page.eval_on_selector('#stage','s=>s.scrollLeft=140')
+                        before=page.eval_on_selector('#stage',center)
+                        page.select_option('#scale','200')
+                        assert page.locator('#screen').bounding_box()['width']==1280
+                        assert page.eval_on_selector('#screen','v=>getComputedStyle(v).imageRendering')=='pixelated'
+                        assert abs(page.eval_on_selector('#stage',center)-before)<.005
+                        page.evaluate("receiveTool('wr:info:1,1,640x360*')")
+                        assert page.is_hidden('#resolutionHint')
                         page.select_option('#scale','fit')
+                        assert page.eval_on_selector('#screen','v=>getComputedStyle(v).imageRendering')=='auto'
+                        assert page.eval_on_selector('#stage','s=>!s.scrollLeft && !s.scrollTop')
+                        page.set_viewport_size({'width':1280,'height':720})
+                        print('PASS: small-screen zoom, stable focus, integer rendering and reduced stream hint')
                         page.click('#qualityButton')
                         page.click('#expand')
                         page.wait_for_selector('#viewer:fullscreen')

@@ -164,7 +164,7 @@ export function openViewer(request, stop) {
     pc=new RTCPeerConnection({iceServers:[turn],iceTransportPolicy:'relay',iceCandidatePoolSize:1});
     const input=pc.createDataChannel('input');
     const mouse=pc.createDataChannel('mouse',{ordered:false,maxRetransmits:0});
-    const clipboard=attachTools(input,signal,notice);
+    const clipboard=attachTools(input,signal,notice,request.quality);
     attachInput(input,mouse,signal,clipboard);
     pc.ontrack=e=>{
       if(!signal.aborted) (e.track.kind==='audio'?$('audio'):video).srcObject=new MediaStream([e.track]);
@@ -190,7 +190,14 @@ export function openViewer(request, stop) {
     tr.setCodecPreferences(sortVideoCodecs(codecs,preferred,hevc));
     pc.addTransceiver('audio',{direction:'recvonly'});
     const physical=n=>Math.min(16384,Math.max(320,2*Math.floor(n*window.devicePixelRatio/2)));
-    const width=physical(window.screen.width), height=physical(window.screen.height);
+    let width=physical(window.screen.width), height=physical(window.screen.height);
+    if (request.quality==='auto') {
+      // Capture bounds are negotiated only once. Keep enough source pixels for
+      // zoom on a small viewer. The host still caps at the source and codec.
+      const portrait=display?.pixelHeight>display?.pixelWidth;
+      width=Math.max(width,portrait?1440:2560);
+      height=Math.max(height,portrait?2560:1440);
+    }
     const geometry=display?.pixelWidth && display.pixelHeight ? display : {pixelWidth:width,pixelHeight:height};
     // Probe both decoders, including AVC when HEVC was offered but unavailable on the host.
     const {hevcLevel}=await setViewerOffer(pc,geometry,30,'auto');
