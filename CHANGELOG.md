@@ -2,6 +2,12 @@
 
 Les numéros Windows correspondent aux versions du MSI. Les versions Android suivent le numéro de l’APK.
 
+## windows-v2.6.72
+
+- Pendant une prise en main Windows, ouvrez **Affichage → Qualité vidéo** pour passer entre **Automatique**, **Définition native** et **Économique** sans vous reconnecter.
+- Le lecteur conserve l’écran sélectionné, l’échelle et le mode TailVision. Il affiche la définition reçue et signale si le poste ne confirme pas le changement.
+- Mettez à jour la console et le client Windows. L’EXE et le MSI conservent l’inscription du poste. Avec un ancien client, le choix s’applique à la prochaine connexion.
+
 ## windows-v2.6.66
 
 - Les sessions par mot de passe peuvent partager le son du PC et le presse-papiers texte. Quand le poste indique **Prêt**, cocher les options souhaitées sur le PC avant de se connecter. Dans le lecteur, cliquer sur **Son** pour écouter le PC.

@@ -2234,12 +2234,12 @@ def check(folder, compose, env, offline):
                     if (bytes[0]===5 || bytes[0]===6) keyEvents.push([bytes[0],new TextDecoder().decode(bytes.slice(4))])
                   }
                   window.messages.push([this.label, typeof data==='string'?data:new Uint8Array(data)[0]])
+                  if (window.dropQuality && typeof data==='string' && data.startsWith('wr:quality:')) return
                   return send.call(this, data)
                 }
             }""")
             page.context.grant_permissions(['clipboard-read','clipboard-write'])
-            # Cover automatic capture on a small viewer, including the handoff.
-            page.select_option('#quality', 'auto' if switching else 'native')
+            assert page.locator('#scalePanel #quality').count()==1 and not page.locator('#left #quality').count()
             if fixed:
                 page.click('.password')
                 page.fill('#password', secret.decode())
@@ -2281,8 +2281,8 @@ def check(folder, compose, env, offline):
                     assert call('GET', path, a)[0] == 404
                     offer = ws.recv(timeout=9)
                     assert 'candidate:' not in offer
-                    profile='auto 2560 1440' if switching else 'native'
-                    assert 'a=x-weremote-video:'+profile+' ' in offer and 'm=audio ' in offer
+                    profile='native' if switching and client!=3 else 'auto'
+                    assert 'a=x-weremote-video:'+profile+' 2560 1440 ' in offer and 'm=audio ' in offer
                     with synthetic_desktop(page,ws,offer) as ended:
                         page.wait_for_timeout(500)
                         page.wait_for_selector('#streamInfo:has-text("Première image")',state='attached')
@@ -2297,10 +2297,23 @@ def check(folder, compose, env, offline):
                         # Reveal it as a user would before trying to pin it or go full screen.
                         page.hover('#viewer', position={'x':20,'y':8})
                         page.wait_for_selector('#toolbar:not(.collapsed)')
+                        def quality(value, width):
+                            page.select_option('#quality',value)
+                            page.wait_for_function("""([value,width])=>{
+                                const q=document.getElementById('quality')
+                                return !q.disabled && q.value===value && document.getElementById('screen').videoWidth===width
+                                    && messages.some(([label,b])=>label==='input' && b==='wr:quality:'+value)
+                            }""",arg=[value,width])
+                            assert not page.text_content('#qualityStatus')
+                            assert not ended.is_set()
                         if switching and client==3:
                             assert devices(a)[0]['lockPhase']=='screen'
+                            assert lockbeat(service)[0]==204
                             page.evaluate("receiveTool('wr:info:0,0,3840x2160*')")
                             assert page.is_disabled('#sound') and page.is_disabled('#clipboardButton')
+                            page.click('#qualityButton')
+                            quality('native',640)
+                            page.click('#qualityButton')
                             page.click('#expand')
                             page.wait_for_selector('#viewer:fullscreen')
                             return
@@ -2388,6 +2401,22 @@ def check(folder, compose, env, offline):
                         page.click('[data-display-id="1"]')
                         assert page.evaluate('messages.some(([,b]) => b === "wr:display:1")')
                         page.click('#qualityButton')
+                        assert page.input_value('#quality')==profile
+                        page.evaluate("window.originalTrack=document.getElementById('screen').srcObject.getVideoTracks()[0]")
+                        page.evaluate("window.dropQuality=true")
+                        page.select_option('#quality','eco')
+                        assert page.is_disabled('#quality')
+                        page.evaluate("v=>receiveTool('wr:quality:'+v)",profile)
+                        assert page.is_disabled('#quality')
+                        page.evaluate("receiveTool('wr:error:quality'); window.dropQuality=false")
+                        assert page.input_value('#quality')==profile and page.is_enabled('#quality')
+                        assert 'pas confirmé' in page.text_content('#qualityStatus')
+                        quality('eco',320)
+                        quality('native',640)
+                        quality('auto',640)
+                        assert page.evaluate("document.getElementById('screen').srcObject.getVideoTracks()[0]===originalTrack && originalTrack.readyState==='live'")
+                        assert len(call('GET','/api/history',a)[1])==1
+                        print('PASS: live video quality, failed change, ordered acknowledgements and resize on one track')
                         assert page.is_hidden('#tailVisionRow')
                         page.evaluate("receiveTool('wr:tailvision:normal')")
                         assert page.is_visible('#tailVision') and page.input_value('#tailVision')=='normal'
@@ -2406,7 +2435,7 @@ def check(folder, compose, env, offline):
                         print('PASS: TailVision hidden for legacy clients, confirmed modes and failed change')
                         page.select_option('#scale','actual')
                         assert page.evaluate("document.querySelector('video').getBoundingClientRect().width") == 640
-                        assert page.is_visible('#resolutionHint')==switching
+                        assert page.is_visible('#resolutionHint')
                         page.set_viewport_size({'width':500,'height':500})
                         page.wait_for_function('document.getElementById("stage").clientWidth<=500')
                         page.select_option('#scale','125')
